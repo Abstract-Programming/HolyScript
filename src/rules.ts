@@ -511,20 +511,6 @@ function arrowCardinalityRule(rule: Rule, _state: State) {
   return false
 }
 
-function removeTrivialRule(rule: Rule, state: State) {
-  if (isExprTypeRule(rule)) {
-    return false
-  }
-
-  if (refsEqual(rule.left, rule.right)) {
-    removeRule(state.rules, rule)
-
-    return true
-  }
-
-  return false
-}
-
 function exprEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
