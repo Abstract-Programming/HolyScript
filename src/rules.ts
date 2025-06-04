@@ -1,0 +1,883 @@
+import * as F from '@awerlogus/data-types/lib/function.js'
+import * as I from '@awerlogus/data-types/lib/iterable.js'
+import * as O from '@awerlogus/data-types/lib/option.js'
+
+// MODULE Library
+
+// SECTION Types
+
+type Equal<T> = (x: T, y: T) => boolean
+
+// SECTION Library
+
+const mutMap = <T>(array: Array<T>, func: (elem: T) => T) => {
+  const length = array.length
+
+  for (let i = 0; i < length; ++i) {
+    array[i] = func(array[i])
+  }
+}
+
+const zipArrays = <T1, T2, R>(array1: ReadonlyArray<T1>, array2: ReadonlyArray<T2>, zipper: (a: T1, b: T2) => R): Array<R> => {
+  const result: Array<R> = []
+
+  const minLength = Math.min(array1.length, array2.length)
+
+  for (let i = 0; i < minLength; ++i) {
+    result.push(zipper(array1[i], array2[i]))
+  }
+
+  return result
+}
+
+const diffArrays = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArray<T>): Array<T> => {
+  const set = new Set(array2)
+
+  return array1.filter(el => !set.has(el))
+}
+
+const intersectArrays = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArray<T>, eq: Equal<T>): Array<T> => {
+  const result: Array<T> = []
+
+  for (const item1 of array1) {
+    for (const item2 of array2) {
+      if (eq(item1, item2)) {
+        result.push(item1)
+      }
+    }
+  }
+
+  return result
+}
+
+// MODULE References
+
+// SECTION Types
+
+type ExprRef = Readonly<{ type: 'expr', id: number }>
+
+type ParamRef = Readonly<{ type: 'param', id: number }>
+
+type ResultRef = Readonly<{ type: 'result', id: number }>
+
+type ArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<Ref>, result: Ref }>
+
+type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
+
+type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
+
+type Ref = ExprRef | ParamRef | ResultRef | ArrowRef | UnionRef | IntersectionRef
+
+type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprRef | ExprArrowRef>, result: ExprRef | ExprArrowRef }>
+
+type ParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ParamRef | ParamArrowRef>, result: ParamRef | ParamArrowRef }>
+
+// SECTION Library
+
+// Constructors
+
+export const exprRef = (id: number): Ref => ({ type: 'expr', id })
+
+export const paramRef = (id: number): Ref => ({ type: 'param', id })
+
+export const resultRef = (id: number): Ref => ({ type: 'result', id })
+
+export const arrowRef = (params: ReadonlyArray<Ref>, result: Ref): Ref => ({ type: 'arrow', params, result })
+
+export const unionRef = (refs: ReadonlyArray<Ref>): Ref => _unionRef(refs.flatMap(ref => isUnionRef(ref) ? ref.refs : [ref]))
+
+const _unionRef = (refs: ReadonlyArray<Ref>): Ref => __unionRef(uniqueRefs(refs))
+
+const __unionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ? refs[0] : ___unionRef(refs)
+
+const ___unionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'union', refs })
+
+export const intersectionRef = (refs: ReadonlyArray<Ref>): Ref => _intersectionRef(refs.flatMap(ref => isIntersectionRef(ref) ? ref.refs : [ref]))
+
+const _intersectionRef = (refs: ReadonlyArray<Ref>): Ref => __intersectionRef(uniqueRefs(refs))
+
+const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ? refs[0] : ___intersectionRef(refs)
+
+const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
+
+const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
+
+// Predicates
+
+const isExprRef = (ref: Ref): ref is ExprRef => ref.type === 'expr'
+
+const isParamRef = (ref: Ref): ref is ParamRef => ref.type === 'param'
+
+const isResultRef = (ref: Ref): ref is ResultRef => ref.type === 'result'
+
+const isArrowRef = (ref: Ref): ref is ArrowRef => ref.type === 'arrow'
+
+const isUnionRef = (ref: Ref): ref is UnionRef => ref.type === 'union'
+
+const isIntersectionRef = (ref: Ref): ref is IntersectionRef => ref.type === 'intersection'
+
+const isExprArrowRef = (ref: Ref): ref is ExprArrowRef => {
+  if (!isArrowRef(ref)) {
+    return false
+  }
+
+  for (const param of ref.params) {
+    if (!isExprRef(param) && !isExprArrowRef(param)) {
+      return false
+    }
+  }
+
+  if (!isExprRef(ref.result) && !isExprArrowRef(ref.result)) {
+    return false
+  }
+
+  return true
+}
+
+const isParamArrowRef = (ref: Ref): ref is ParamArrowRef => {
+  if (!isArrowRef(ref)) {
+    return false
+  }
+
+  for (const param of ref.params) {
+    if (!isParamRef(param) && !isParamArrowRef(param)) {
+      return false
+    }
+  }
+
+  if (!isParamRef(ref.result) && !isParamArrowRef(ref.result)) {
+    return false
+  }
+
+  return true
+}
+
+// Serialization
+
+const serializeExprRef = (ref: ExprRef): string => `$${ref.id}`
+
+const serializeParamRef = (ref: ParamRef): string => `'${ref.id}`
+
+const serializeResultRef = (ref: ResultRef): string => `#${ref.id}`
+
+const serializeArrowRef = (ref: ArrowRef): string => `[(${ref.params.map(serializeRef).join(', ')}) => ${serializeRef(ref.result)}]`
+
+const serializeUnionRef = (ref: UnionRef): string => `[${ref.refs.map(serializeRef).join(' | ')}]`
+
+const serializeIntersectionRef = (ref: IntersectionRef): string => `[${ref.refs.map(serializeRef).join(' & ')}]`
+
+const serializeRef = (ref: Ref): string => {
+  switch (ref.type) {
+    case 'expr': return serializeExprRef(ref)
+    case 'param': return serializeParamRef(ref)
+    case 'result': return serializeResultRef(ref)
+    case 'arrow': return serializeArrowRef(ref)
+    case 'union': return serializeUnionRef(ref)
+    case 'intersection': return serializeIntersectionRef(ref)
+    default: F.absurd(ref)
+  }
+}
+
+const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id})`
+
+const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id})`
+
+const serializeResultRefAsConstructor = (ref: ResultRef): string => `resultRef(${ref.id})`
+
+const serializeArrowRefAsConstructor = (ref: ArrowRef): string => `arrowRef([${ref.params.map(serializeRefAsConstructor).join(', ')}], ${serializeRefAsConstructor(ref.result)})`
+
+const serializeUnionRefAsConstructor = (ref: UnionRef): string => `unionRef([${ref.refs.map(serializeRefAsConstructor).join(', ')}])`
+
+const serializeIntersectionRefAsConstructor = (ref: IntersectionRef): string => `intersectionRef([${ref.refs.map(serializeRefAsConstructor).join(', ')}])`
+
+const serializeRefAsConstructor = (ref: Ref): string => {
+  switch (ref.type) {
+    case 'expr': return serializeExprRefAsConstructor(ref)
+    case 'param': return serializeParamRefAsConstructor(ref)
+    case 'result': return serializeResultRefAsConstructor(ref)
+    case 'arrow': return serializeArrowRefAsConstructor(ref)
+    case 'union': return serializeUnionRefAsConstructor(ref)
+    case 'intersection': return serializeIntersectionRefAsConstructor(ref)
+    default: F.absurd(ref)
+  }
+}
+
+// Equality
+
+const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref2.id
+
+const resultRefsEqual = (ref1: ResultRef, ref2: ResultRef): boolean => ref1.id === ref2.id
+
+const paramRefsEqual = (ref1: ParamRef, ref2: ParamRef): boolean => ref1.id === ref2.id
+
+const arrowRefsEqual = (ref1: ArrowRef, ref2: ArrowRef): boolean => refArraysEqual(ref1.params, ref2.params) && refsEqual(ref1.result, ref2.result)
+
+const unionRefsEqual = (ref1: UnionRef, ref2: UnionRef): boolean => uniqueRefs([...ref1.refs, ...ref2.refs]).length === ref1.refs.length
+
+const intersectionRefsEqual = (ref1: IntersectionRef, ref2: IntersectionRef): boolean => uniqueRefs([...ref1.refs, ...ref2.refs]).length === ref1.refs.length
+
+const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
+  switch (ref1.type) {
+    case 'expr': return isExprRef(ref2) && exprRefsEqual(ref1, ref2)
+    case 'result': return isResultRef(ref2) && resultRefsEqual(ref1, ref2)
+    case 'param': return isParamRef(ref2) && paramRefsEqual(ref1, ref2)
+    case 'arrow': return isArrowRef(ref2) && arrowRefsEqual(ref1, ref2)
+    case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
+    case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
+    default: F.absurd(ref1)
+  }
+}
+
+const refsEqualC = (ref1: Ref) => (ref2: Ref) => refsEqual(ref1, ref2)
+
+const refArraysEqual = (refs1: ReadonlyArray<Ref>, refs2: ReadonlyArray<Ref>) => refs1.length === refs2.length && zipArrays(refs1, refs2, refsEqual).every(Boolean)
+
+const uniqueRefs = (refs: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
+  const result: Array<Ref> = []
+
+  for (const ref of refs) {
+    if (!result.some(refsEqualC(ref))) {
+      result.push(ref)
+    }
+  }
+
+  return result
+}
+
+// Ref replacement
+
+const replaceRefInExprRef = (ref: ExprRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
+const replaceRefInParamRef = (ref: ParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
+const replaceRefInResultRef = (ref: ResultRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
+const replaceRefInsideArrowRef = (ref: ArrowRef, from: Ref, to: Ref): Ref => arrowRef(ref.params.map(param => replaceRef(param, from, to)), replaceRef(ref.result, from, to))
+
+const replaceRefInArrowRef = (ref: ArrowRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : replaceRefInsideArrowRef(ref, from, to)
+
+const replaceUnionRefInUnionRef = (ref: UnionRef, from: UnionRef, to: Ref): Ref => {
+  if (ref.refs.length < from.refs.length) {
+    return ref
+  }
+
+  const overlaps = intersectArrays(ref.refs, from.refs, refsEqual)
+
+  if (overlaps.length !== from.refs.length) {
+    return ref
+  }
+
+  return unionRef([...diffArrays(ref.refs, overlaps), to])
+}
+
+const replaceRefInUnionRef = (ref: UnionRef, from: Ref, to: Ref): Ref => isUnionRef(from)
+  ? replaceUnionRefInUnionRef(ref, from, to)
+  : unionRef(ref.refs.map(subRef => replaceRef(subRef, from, to)))
+
+const replaceIntersectionRefInIntersectionRef = (ref: IntersectionRef, from: IntersectionRef, to: Ref): Ref => {
+  if (ref.refs.length < from.refs.length) {
+    return ref
+  }
+
+  const overlaps = intersectArrays(ref.refs, from.refs, refsEqual)
+
+  if (overlaps.length !== from.refs.length) {
+    return ref
+  }
+
+  return intersectionRef([...diffArrays(ref.refs, overlaps), to])
+}
+
+const replaceRefInIntersectionRef = (ref: IntersectionRef, from: Ref, to: Ref): Ref => isIntersectionRef(from)
+  ? replaceIntersectionRefInIntersectionRef(ref, from, to)
+  : intersectionRef(ref.refs.map(subRef => replaceRef(subRef, from, to)))
+
+const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
+  switch (inRef.type) {
+    case 'expr': return replaceRefInExprRef(inRef, from, to)
+    case 'result': return replaceRefInResultRef(inRef, from, to)
+    case 'param': return replaceRefInParamRef(inRef, from, to)
+    case 'arrow': return replaceRefInArrowRef(inRef, from, to)
+    case 'union': return replaceRefInUnionRef(inRef, from, to)
+    case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)
+    default: F.absurd(inRef)
+  }
+}
+
+// MODULE Rules
+
+// SECTION Types
+
+type EqualityRule = Readonly<{ left: Ref, type: '=', right: Ref }>
+
+type SubtypeRule = Readonly<{ left: Ref, type: '<:', right: Ref }>
+
+type AssignabilityRule = Readonly<{ left: Ref, type: ':-', right: Ref }>
+
+type ExprTypeRule = Readonly<{ left: string, type: ':', right: Ref }>
+
+type Rule = EqualityRule | SubtypeRule | AssignabilityRule | ExprTypeRule
+
+// SECTION Library
+
+// Constructors
+
+export const equalityRule = (left: Ref, right: Ref): EqualityRule => ({ left, type: '=', right })
+
+export const subtypeRule = (left: Ref, right: Ref): SubtypeRule => ({ left, type: '<:', right })
+
+export const assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => ({ left, type: ':-', right })
+
+export const exprTypeRule = (left: string, right: Ref): ExprTypeRule => ({ left, type: ':', right })
+
+// Predicates
+
+const isEqualityRule = (rule: Rule): rule is EqualityRule => rule.type === '='
+
+const isSubtypeRule = (rule: Rule): rule is SubtypeRule => rule.type === '<:'
+
+const isAssignabilityRule = (rule: Rule): rule is AssignabilityRule => rule.type === ':-'
+
+const isExprTypeRule = (rule: Rule): rule is ExprTypeRule => rule.type === ':'
+
+// Serialization
+
+const serializeEqualityRule = (rule: EqualityRule): string => `${serializeRef(rule.left)} ${rule.type} ${serializeRef(rule.right)}`
+
+const serializeSubtypeRule = (rule: SubtypeRule): string => `${serializeRef(rule.left)} ${rule.type} ${serializeRef(rule.right)}`
+
+const serializeAssignabilityRule = (rule: AssignabilityRule): string => `${serializeRef(rule.left)} ${rule.type} ${serializeRef(rule.right)}`
+
+const serializeExprTypeRule = (rule: ExprTypeRule): string => `${rule.left}${rule.type} ${serializeRef(rule.right)}`
+
+const serializeRule = (rule: Rule): string => {
+  switch (rule.type) {
+    case '=': return serializeEqualityRule(rule)
+    case '<:': return serializeSubtypeRule(rule)
+    case ':-': return serializeAssignabilityRule(rule)
+    case ':': return serializeExprTypeRule(rule)
+    default: F.absurd(rule)
+  }
+}
+
+const serializeEqualityRuleAsConstructor = (rule: EqualityRule): string => `equalityRule(${serializeRefAsConstructor(rule.left)}, ${serializeRefAsConstructor(rule.right)})`
+
+const serializeSubtypeRuleAsConstructor = (rule: SubtypeRule): string => `subtypeRule(${serializeRefAsConstructor(rule.left)}, ${serializeRefAsConstructor(rule.right)})`
+
+const serializeAssignabilityRuleAsConstructor = (rule: AssignabilityRule): string => `assignabilityRule(${serializeRefAsConstructor(rule.left)}, ${serializeRefAsConstructor(rule.right)})`
+
+const serializeExprTypeRuleAsConstructor = (rule: ExprTypeRule): string => `exprTypeRule('${rule.left}', ${serializeRefAsConstructor(rule.right)})`
+
+const serializeRuleAsConstructor = (rule: Rule): string => {
+  switch (rule.type) {
+    case '=': return serializeEqualityRuleAsConstructor(rule)
+    case '<:': return serializeSubtypeRuleAsConstructor(rule)
+    case ':-': return serializeAssignabilityRuleAsConstructor(rule)
+    case ':': return serializeExprTypeRuleAsConstructor(rule)
+    default: F.absurd(rule)
+  }
+}
+
+// Ref replacement
+
+const replaceRefInEqualityRule = (rule: EqualityRule, from: Ref, to: Ref): Rule => equalityRule(replaceRef(rule.left, from, to), replaceRef(rule.right, from, to))
+
+const replaceRefInSubtypeRule = (rule: SubtypeRule, from: Ref, to: Ref): Rule => subtypeRule(replaceRef(rule.left, from, to), replaceRef(rule.right, from, to))
+
+const replaceRefInAssignabilityRule = (rule: AssignabilityRule, from: Ref, to: Ref): Rule => assignabilityRule(replaceRef(rule.left, from, to), replaceRef(rule.right, from, to))
+
+const replaceRefInExprTypeRule = (rule: ExprTypeRule, from: Ref, to: Ref): Rule => exprTypeRule(rule.left, replaceRef(rule.right, from, to))
+
+const replaceRefInRule = (rule: Rule, from: Ref, to: Ref): Rule => {
+  switch (rule.type) {
+    case '=': return replaceRefInEqualityRule(rule, from, to)
+    case '<:': return replaceRefInSubtypeRule(rule, from, to)
+    case ':-': return replaceRefInAssignabilityRule(rule, from, to)
+    case ':': return replaceRefInExprTypeRule(rule, from, to)
+    default: F.absurd(rule)
+  }
+}
+
+// MODULE Rule unification
+
+// SECTION Types
+
+type State = {
+  nextRefId: number
+  rules: Array<Rule>
+}
+
+type RuleUnifier = (rule: Rule, state: State) => boolean
+
+// SECTION Library
+
+const addRule = (rules: Array<Rule>, rule: Rule) => rules.push(rule)
+
+const addRules = (rules: Array<Rule>, rulesToAdd: ReadonlyArray<Rule>) => rules.push(...rulesToAdd)
+
+const removeRule = (rules: Array<Rule>, rule: Rule) => {
+  const index = rules.indexOf(rule)
+
+  if (index !== -1) {
+    rules.splice(index, 1)
+  }
+}
+
+const removeRules = (rules: Array<Rule>, rulesToRemove: Array<Rule>) => {
+  for (const ruleToRemove of rulesToRemove) {
+    removeRule(rules, ruleToRemove)
+  }
+}
+
+const replaceRule = (rules: Array<Rule>, from: Rule, to: Rule) => {
+  removeRule(rules, from)
+  addRule(rules, to)
+}
+
+const replaceRefInRules = (rules: Array<Rule>, from: Ref, to: Ref) => mutMap(rules, rule => replaceRefInRule(rule, from, to))
+
+const nextRefId = (state: State) => state.nextRefId++
+
+// SECTION Methods
+
+const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: State) => {
+  for (const unifier of unifiers) {
+    for (const rule of state.rules) {
+      if (unifier(rule, state)) {
+        return unifier
+      }
+    }
+  }
+
+  return O.none
+}
+
+function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: State) {
+  while (true) {
+    const unifier = stepStateRulesUnification(unifiers, state)
+
+    if (O.isNone(unifier)) {
+      return
+    }
+
+    yield unifier
+  }
+}
+
+const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state: State) => {
+  const result: Array<String> = []
+
+  const dashLine = '-------------------------'
+
+  let step = 0
+
+  const stepLine = `STEP ${step++}`
+
+  const stepsLine = Array.from(state.rules).map(serializeRule).join('\n')
+
+  result.push(dashLine, stepLine, stepsLine)
+
+  for (const unifier of unifyRulesStepByStep(unifiers, state)) {
+    const stepLine = `STEP ${step++}: ${unifier.name}`
+
+    const stepsLine = Array.from(state.rules).map(serializeRule).join('\n')
+
+    result.push(dashLine, stepLine, stepsLine)
+  }
+
+  result.push(dashLine)
+
+  return result.join('\n\n')
+}
+
+export const rulesToConstructors = (rules: ReadonlyArray<Rule>) => `[\n${rules.map(F.flow(serializeRuleAsConstructor, line => `  ${line},`)).join('\n')}\n]`
+
+// MODULE Rule unification testing
+
+function arrowCardinalityRule(rule: Rule, _state: State) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
+    return false
+  }
+
+  if (rule.left.params.length !== rule.right.params.length) {
+    // TODO: proper error handling
+    throw new Error('Arrow cardinality error')
+  }
+
+  return false
+}
+
+function removeTrivialRule(rule: Rule, state: State) {
+  if (isExprTypeRule(rule)) {
+    return false
+  }
+
+  if (refsEqual(rule.left, rule.right)) {
+    removeRule(state.rules, rule)
+
+    return true
+  }
+
+  return false
+}
+
+function exprEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.left, rule.right)
+
+  return true
+}
+
+function arrowExprEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  replaceRefInRules(state.rules, rule.right, rule.left)
+
+  return true
+}
+
+function exprArrowEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) || !isArrowRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.left, rule.right)
+
+  return true
+}
+
+function exprArrowsEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isExprArrowRef(rule.left) || !isExprArrowRef(rule.right)) {
+    return false
+  }
+
+  const paramRules = zipArrays(rule.left.params, rule.right.params, equalityRule)
+  const resultRule = equalityRule(rule.left.result, rule.right.result)
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, resultRule)
+  addRules(state.rules, paramRules)
+
+  return true
+}
+
+function exprArrowsAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprArrowRef(rule.left) || !isExprArrowRef(rule.right)) {
+    return false
+  }
+
+  const paramRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
+  const resultRule = assignabilityRule(rule.left.result, rule.right.result)
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, resultRule)
+  addRules(state.rules, paramRules)
+
+  return true
+}
+
+function paramArrowToExprArrowAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamArrowRef(rule.left) || !isExprArrowRef(rule.right)) {
+    return false
+  }
+
+  const paramRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
+  const resultRule = assignabilityRule(rule.left.result, rule.right.result)
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, resultRule)
+  addRules(state.rules, paramRules)
+
+  return true
+}
+
+function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprArrowRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  const params = rule.left.params.map(() => exprRef(nextRefId(state)))
+  const result = exprRef(nextRefId(state))
+
+  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+
+  return true
+}
+
+function multipleParamAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamRef(rule.left)) {
+    return false
+  }
+
+  const rulesToRemove = state.rules.filter(_rule => isAssignabilityRule(_rule) && refsEqual(rule.left, _rule.left))
+
+  if (rulesToRemove.length <= 1) {
+    return false
+  }
+
+  const newRule = assignabilityRule(rule.left, intersectionRef(rulesToRemove.map(rule => rule.right)))
+
+  removeRules(state.rules, rulesToRemove)
+  addRule(state.rules, newRule)
+
+  return true
+}
+
+function paramExprArrowEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isParamRef(rule.left) || !isExprArrowRef(rule.right)) {
+    return false
+  }
+
+  const replaceArrowRefs = (arrowRef: ExprArrowRef) => {
+    const refs = I.concat(arrowRef.params, [arrowRef.result])
+
+    for (const ref of refs) {
+      if (isArrowRef(ref)) {
+        replaceArrowRefs(ref)
+      } else {
+        replaceRefInRules(state.rules, ref, exprRefToParamRef(ref))
+      }
+    }
+  }
+
+  replaceArrowRefs(rule.right)
+
+  return true
+}
+
+function paramParamArrowEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isParamRef(rule.left) || !isParamArrowRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.left, rule.right)
+
+  return true
+}
+
+function multipleExprToParamAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) || !isParamRef(rule.right)) {
+    return false
+  }
+
+  const rulesToRemove = state.rules
+    .filter(_rule => isAssignabilityRule(_rule))
+    .filter(_rule => refsEqual(rule.right, _rule.right))
+
+  if (rulesToRemove.length <= 1) {
+    return false
+  }
+
+  const newRule = assignabilityRule(unionRef(rulesToRemove.map(rule => rule.left)), rule.right)
+
+  removeRules(state.rules, rulesToRemove)
+  addRule(state.rules, newRule)
+
+  return true
+}
+
+function exprToParamAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamRef(rule.right)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) && (!isUnionRef(rule.left) || !rule.left.refs.every(isExprRef))) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.right, rule.left)
+
+  return true
+}
+
+function paramArrowExprAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamArrowRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  const params = rule.left.params.map(() => exprRef(nextRefId(state)))
+  const result = exprRef(nextRefId(state))
+
+  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+
+  return true
+}
+
+function paramArrowsEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isParamArrowRef(rule.left) || !isParamArrowRef(rule.right)) {
+    return false
+  }
+
+  const paramRules = zipArrays(rule.left.params, rule.right.params, equalityRule)
+  const resultRule = equalityRule(rule.left.result, rule.right.result)
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, resultRule)
+  addRules(state.rules, paramRules)
+
+  return true
+}
+
+function paramEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isParamRef(rule.left) || !isParamRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.left, rule.right)
+
+  return true
+}
+
+const unifiers = [
+  arrowCardinalityRule,
+  removeTrivialRule,
+  paramEqualityRule,
+  paramExprArrowEqualityRule,
+  paramParamArrowEqualityRule,
+  paramArrowsEqualityRule,
+  exprEqualityRule,
+  arrowExprEqualityRule,
+  exprArrowEqualityRule,
+  exprArrowsEqualityRule,
+  exprArrowToExprAssignabilityRule,
+  exprArrowsAssignabilityRule,
+  paramArrowToExprArrowAssignabilityRule,
+  paramArrowExprAssignabilityRule,
+  multipleParamAssignabilityRule,
+  multipleExprToParamAssignabilityRule,
+  exprToParamAssignabilityRule,
+]
+
+export const unifyState = (state: State) => ({ state, unifiers: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
+
+export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
+
+// const a = (b, c) => {
+//   b(b, c)
+// }
+
+// const a = (b) => {
+//   d(c)
+//   b(c)
+//   d(b)
+// }
+
+// const a = (b) => {
+//   d(c)
+//   b(e)
+//   d(b)
+// }
+
+// const a = (b) => {
+//  d(b)
+//
+//  с(e)
+//
+//  b(c)
+// }
+
+// const a = (b) => {
+//   const d = b(c)
+//
+//   e(d)
+//   d(f)
+// }
+
+// const a = (b) => {
+//   const d = b(c)
+//   const f = e(d)
+//
+//   d(f)
+// }
+
+// const a = (b) => {
+//   d(b)(c)
+//   b(e)
+// }
+
+// const a = (b) => {
+//   d(b)(c)
+//   b(d)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     d(e)
+//   }
+//
+//   c(b)
+// }
