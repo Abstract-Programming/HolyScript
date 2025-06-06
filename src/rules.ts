@@ -564,12 +564,9 @@ function exprArrowsEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  const paramRules = zipArrays(rule.left.params, rule.right.params, equalityRule)
-  const resultRule = equalityRule(rule.left.result, rule.right.result)
-
   removeRule(state.rules, rule)
-  addRule(state.rules, resultRule)
-  addRules(state.rules, paramRules)
+  zipArrays(rule.left.params, rule.right.params, (left, right) => replaceRefInRules(state.rules, left, right))
+  replaceRefInRules(state.rules, rule.left.result, rule.right.result)
 
   return true
 }
@@ -727,7 +724,7 @@ function exprToParamAssignabilityRule(rule: Rule, state: State) {
     return false
   }
 
-  if (!isExprRef(rule.left) && (!isUnionRef(rule.left) || !rule.left.refs.every(isExprRef))) {
+  if (!isExprRef(rule.left) && (!isUnionRef(rule.left) || !rule.left.refs.some(ref => isExprRef(ref) || isExprArrowRef(ref)))) {
     return false
   }
 
@@ -763,12 +760,9 @@ function paramArrowsEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  const paramRules = zipArrays(rule.left.params, rule.right.params, equalityRule)
-  const resultRule = equalityRule(rule.left.result, rule.right.result)
-
   removeRule(state.rules, rule)
-  addRule(state.rules, resultRule)
-  addRules(state.rules, paramRules)
+  zipArrays(rule.left.params, rule.right.params, (left, right) => replaceRefInRules(state.rules, left, right))
+  replaceRefInRules(state.rules, rule.left.result, rule.right.result)
 
   return true
 }
@@ -788,9 +782,33 @@ function paramEqualityRule(rule: Rule, state: State) {
   return true
 }
 
+function multipleExprAssignabilityRule (rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left)) {
+    return false
+  }
+
+  const rulesToReplace = state.rules.filter(_rule => true
+    && isAssignabilityRule(_rule)
+    && refsEqual(rule.left, _rule.left)
+    && (isExprRef(_rule.right) || isExprArrowRef(_rule.right))
+  )
+
+  if (rulesToReplace.length <= 1) {
+    return false
+  }
+
+  removeRules(state.rules, rulesToReplace)
+  addRule(state.rules, assignabilityRule(rule.left, intersectionRef(rulesToReplace.map(rule => rule.right))))
+
+  return true
+}
+
 const unifiers = [
   arrowCardinalityRule,
-  removeTrivialRule,
   paramEqualityRule,
   paramExprArrowEqualityRule,
   paramParamArrowEqualityRule,
@@ -800,12 +818,13 @@ const unifiers = [
   exprArrowEqualityRule,
   exprArrowsEqualityRule,
   exprArrowToExprAssignabilityRule,
+  paramArrowExprAssignabilityRule,
   exprArrowsAssignabilityRule,
   paramArrowToExprArrowAssignabilityRule,
-  paramArrowExprAssignabilityRule,
+  exprToParamAssignabilityRule,
   multipleParamAssignabilityRule,
   multipleExprToParamAssignabilityRule,
-  exprToParamAssignabilityRule,
+  multipleExprAssignabilityRule,
 ]
 
 export const unifyState = (state: State) => ({ state, unifiers: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
