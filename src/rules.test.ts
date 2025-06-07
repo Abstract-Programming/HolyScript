@@ -766,7 +766,6 @@ Deno.test('Case 20 test', () => {
 
   const result = unifyState({ nextRefId: 100, rules })
 
-
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.unifiers, appliedRules)
 })
