@@ -515,7 +515,7 @@ Deno.test('Case 14 test', () => {
     'paramExprArrowEqualityRule',
     'paramParamArrowEqualityRule',
     'exprArrowEqualityRule',
-    'exprToParamAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -605,8 +605,8 @@ Deno.test('Case 16 test', () => {
     'paramParamArrowEqualityRule',
     'paramParamArrowEqualityRule',
     'exprArrowEqualityRule',
-    'exprToParamAssignabilityRule',
-    'exprToParamAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -649,7 +649,7 @@ Deno.test('Case 17 test', () => {
     'paramArrowExprAssignabilityRule',
     'exprArrowEqualityRule',
     'paramArrowToExprArrowAssignabilityRule',
-    'exprToParamAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -692,7 +692,7 @@ Deno.test('Case 18 test', () => {
     'paramArrowExprAssignabilityRule',
     'exprArrowEqualityRule',
     'paramArrowToExprArrowAssignabilityRule',
-    'exprToParamAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -746,12 +746,11 @@ Deno.test('Case 20 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([arrowRef([exprRef(102)], exprRef(103))], paramRef(8))], resultRef(4))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(102)], exprRef(103))], paramRef(8))),
-    exprTypeRule('c', arrowRef([arrowRef([arrowRef([exprRef(102)], exprRef(103))], exprRef(101))], exprRef(6))),
+    exprTypeRule('$1', arrowRef([arrowRef([arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(6))], paramRef(8))], resultRef(4))),
+    exprTypeRule('b', arrowRef([arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(6))], paramRef(8))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(6))),
     assignabilityRule(paramRef(8), exprRef(101)),
-    assignabilityRule(exprRef(6), exprRef(103)),
-    assignabilityRule(exprRef(102), arrowRef([arrowRef([exprRef(102)], exprRef(103))], exprRef(101))),
+    assignabilityRule(exprRef(100), arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(6))),
   ]
 
   const appliedRules = [
@@ -762,10 +761,49 @@ Deno.test('Case 20 test', () => {
     'paramArrowExprAssignabilityRule',
     'exprArrowEqualityRule',
     'paramArrowToExprArrowAssignabilityRule',
-    'exprToParamAssignabilityRule',
-    'exprArrowToExprAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.unifiers, appliedRules)
+})
+
+Deno.test('Case 21 test', () => {
+  // const a = (b) => {
+  //   b(c)
+  //   c(b)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1)),
+    exprTypeRule('b', paramRef(2)),
+    exprTypeRule('c', exprRef(3)),
+    equalityRule(exprRef(1), arrowRef([paramRef(2)], resultRef(4))),
+    equalityRule(paramRef(2), arrowRef([exprRef(5)], exprRef(6))),
+    assignabilityRule(exprRef(3), exprRef(5)),
+    equalityRule(exprRef(3), arrowRef([exprRef(7)], exprRef(8))),
+    assignabilityRule(paramRef(2), exprRef(7)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(8))], paramRef(6))], resultRef(4))),
+    exprTypeRule('b', arrowRef([arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(8))], paramRef(6))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(8))),
+    assignabilityRule(paramRef(6), exprRef(101)),
+    assignabilityRule(exprRef(100), arrowRef([arrowRef([exprRef(100)], exprRef(101))], exprRef(8))),
+  ]
+
+  const appliedRules = [
+    'paramExprArrowEqualityRule',
+    'paramParamArrowEqualityRule',
     'exprArrowEqualityRule',
-    'exprArrowsAssignabilityRule'
+    'exprArrowEqualityRule',
+    'paramArrowExprAssignabilityRule',
+    'exprArrowEqualityRule',
+    'paramArrowToExprArrowAssignabilityRule',
+    'exprLikeToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
