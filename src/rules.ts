@@ -68,13 +68,17 @@ type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref>
 
 type Ref = ExprRef | ParamRef | ResultRef | ArrowRef | UnionRef | IntersectionRef
 
-type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprRef | ExprArrowRef>, result: ExprRef | ExprArrowRef }>
+type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
-type ParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ParamRef | ParamArrowRef>, result: ParamRef | ParamArrowRef }>
+type ParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ParamLikeRef>, result: ParamLikeRef }>
+
+type ExprParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprParamLikeRef>, result: ExprParamLikeRef }>
 
 type ExprLikeRef = ExprRef | ExprArrowRef
 
 type ParamLikeRef = ParamRef | ParamArrowRef
+
+type ExprParamLikeRef = ExprLikeRef | ParamLikeRef | ExprParamArrowRef
 
 // SECTION Library
 
@@ -156,9 +160,29 @@ const isParamArrowRef = (ref: Ref): ref is ParamArrowRef => {
   return true
 }
 
+const isExprParamArrowRef = (ref: Ref): ref is ExprParamArrowRef => {
+  if (!isArrowRef(ref)) {
+    return false
+  }
+
+  for (const param of ref.params) {
+    if (!isExprParamLikeRef(param)) {
+      return false
+    }
+  }
+
+  if (!isExprParamLikeRef(ref.result)) {
+    return false
+  }
+
+  return true
+}
+
 const isExprLikeRef = (ref: Ref): ref is ExprLikeRef => isExprRef(ref) || isExprArrowRef(ref)
 
 const isParamLikeRef = (ref: Ref): ref is ParamLikeRef => isParamRef(ref) || isParamArrowRef(ref)
+
+const isExprParamLikeRef = (ref: Ref): ref is ExprParamLikeRef => isExprRef(ref) || isParamRef(ref) || isExprParamArrowRef(ref)
 
 // Serialization
 
@@ -544,12 +568,12 @@ function exprArrowEqualityRule(rule: Rule, state: State) {
   return true
 }
 
-function exprArrowsEqualityRule(rule: Rule, state: State) {
+function exprParamArrowsEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
   }
 
-  if (!isExprArrowRef(rule.left) || !isExprArrowRef(rule.right)) {
+  if (!isExprParamArrowRef(rule.left) || !isExprParamArrowRef(rule.right)) {
     return false
   }
 
@@ -566,6 +590,25 @@ function exprArrowsAssignabilityRule(rule: Rule, state: State) {
   }
 
   if (!isExprArrowRef(rule.left) || !isExprArrowRef(rule.right)) {
+    return false
+  }
+
+  const paramRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
+  const resultRule = assignabilityRule(rule.left.result, rule.right.result)
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, resultRule)
+  addRules(state.rules, paramRules)
+
+  return true
+}
+
+function paramArrowsAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamArrowRef(rule.left) || !isParamArrowRef(rule.right)) {
     return false
   }
 
@@ -615,12 +658,12 @@ function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function multipleParamAssignabilityRule(rule: Rule, state: State) {
+function multipleExprOrParamAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isParamRef(rule.left)) {
+  if (!isParamRef(rule.left) && !isExprRef(rule.left)) {
     return false
   }
 
@@ -723,7 +766,7 @@ function exprLikeToParamAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function paramArrowExprAssignabilityRule(rule: Rule, state: State) {
+function paramArrowToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -740,20 +783,39 @@ function paramArrowExprAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
+function paramArrowToParamAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isParamArrowRef(rule.left) || !isParamRef(rule.right)) {
+    return false
+  }
+
+  const params = rule.left.params.map(() => paramRef(nextRefId(state)))
+  const result = paramRef(nextRefId(state))
+
+  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+
+  return true
+}
+
 const unifiers = [
   arrowCardinalityRule,
   paramExprArrowEqualityRule,
   paramParamArrowEqualityRule,
   exprEqualityRule,
   exprArrowEqualityRule,
-  exprArrowsEqualityRule,
+  exprParamArrowsEqualityRule,
   exprArrowToExprAssignabilityRule,
-  paramArrowExprAssignabilityRule,
+  paramArrowToParamAssignabilityRule,
+  paramArrowToExprAssignabilityRule,
   exprArrowsAssignabilityRule,
+  paramArrowsAssignabilityRule,
   paramArrowToExprArrowAssignabilityRule,
-  exprLikeToParamAssignabilityRule,
-  multipleParamAssignabilityRule,
   multipleExprToParamAssignabilityRule,
+  exprLikeToParamAssignabilityRule,
+  multipleExprOrParamAssignabilityRule,
 ]
 
 export const unifyState = (state: State) => ({ state, unifiers: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
