@@ -1017,3 +1017,52 @@ Deno.test('Case 26 test', () => {
 
   assertThrows(() => unifyState({ nextRefId: 100, rules }), 'Arrow cardinality error')
 })
+
+Deno.test('Case 27 test', () => {
+  // const a = (b, c, d) => {
+  //   b(b, c)
+  //   b(c, d)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1)),
+    exprTypeRule('b', paramRef(2)),
+    exprTypeRule('c', paramRef(3)),
+    exprTypeRule('d', paramRef(4)),
+    equalityRule(exprRef(1), arrowRef([paramRef(2), paramRef(3), paramRef(4)], resultRef(5))),
+    equalityRule(paramRef(2), arrowRef([exprRef(6), exprRef(7)], exprRef(8))),
+    assignabilityRule(paramRef(2), exprRef(6)),
+    assignabilityRule(paramRef(3), exprRef(7)),
+    equalityRule(paramRef(2), arrowRef([exprRef(9), exprRef(10)], exprRef(11))),
+    assignabilityRule(paramRef(3), exprRef(9)),
+    assignabilityRule(paramRef(4), exprRef(10)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100), paramRef(101)], paramRef(102)), paramRef(10)], paramRef(11)), paramRef(3), paramRef(4)], resultRef(5))),
+    exprTypeRule('b', arrowRef([arrowRef([paramRef(100), paramRef(101)], paramRef(102)), paramRef(10)], paramRef(11))),
+    exprTypeRule('c', paramRef(3)),
+    exprTypeRule('d', paramRef(4)),
+    assignabilityRule(paramRef(4), paramRef(10)),
+    assignabilityRule(paramRef(11), paramRef(102)),
+    assignabilityRule(paramRef(100), arrowRef([paramRef(100), paramRef(101)], paramRef(102))),
+    assignabilityRule(paramRef(101), paramRef(10)),
+    assignabilityRule(paramRef(3), intersectionRef([paramRef(10), arrowRef([paramRef(100), paramRef(101)], paramRef(102))])),
+  ]
+
+  const appliedRules = [
+    "paramExprArrowEqualityRule",
+    "paramExprArrowEqualityRule",
+    "paramParamArrowEqualityRule",
+    "exprArrowEqualityRule",
+    "exprParamArrowsEqualityRule",
+    "paramArrowToParamAssignabilityRule",
+    "paramParamArrowEqualityRule",
+    "paramArrowsAssignabilityRule",
+    "multipleExprOrParamAssignabilityRule",
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.unifiers, appliedRules)
+})

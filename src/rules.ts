@@ -822,17 +822,6 @@ export const unifyState = (state: State) => ({ state, unifiers: Array.from(unify
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
 
-// const a = () => {
-//   b(c)
-//   d(c, e)
-//   f(b)
-//   f(d)
-// }
-
-// const a = (b, c) => {
-//   b(b, c)
-// }
-
 // const a = (b) => {
 //   d(c)
 //   b(c)
