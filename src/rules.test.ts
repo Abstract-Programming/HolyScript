@@ -985,8 +985,35 @@ Deno.test('Case 25 test', () => {
 
   const result = unifyState({ nextRefId: 100, rules })
 
-  console.log(result.unifiers)
-
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.unifiers, appliedRules)
+})
+
+Deno.test('Case 26 test', () => {
+  // const a = () => {
+  //   b(c)
+  //   d(c, e)
+  //   f(b)
+  //   f(d)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1)),
+    exprTypeRule('b', exprRef(2)),
+    exprTypeRule('c', exprRef(3)),
+    exprTypeRule('d', exprRef(4)),
+    exprTypeRule('e', exprRef(5)),
+    exprTypeRule('f', exprRef(6)),
+    equalityRule(exprRef(1), arrowRef([], resultRef(7))),
+    equalityRule(exprRef(2), arrowRef([exprRef(8)], exprRef(9))),
+    assignabilityRule(exprRef(3), exprRef(8)),
+    equalityRule(exprRef(4), arrowRef([exprRef(10), exprRef(11)], exprRef(12))),
+    assignabilityRule(exprRef(3), exprRef(10)),
+    assignabilityRule(exprRef(5), exprRef(11)),
+    equalityRule(exprRef(6), arrowRef([exprRef(13)], exprRef(14))),
+    assignabilityRule(exprRef(2), exprRef(13)),
+    equalityRule(exprRef(6), arrowRef([exprRef(15)], exprRef(16))),
+    assignabilityRule(exprRef(4), exprRef(15)),
+  ]
+
+  assertThrows(() => unifyState({ nextRefId: 100, rules }), 'Arrow cardinality error')
 })
