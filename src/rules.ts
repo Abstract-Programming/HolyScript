@@ -653,7 +653,7 @@ function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
   const params = rule.left.params.map(() => exprRef(nextRefId(state)))
   const result = exprRef(nextRefId(state))
 
-  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
 
   return true
 }
@@ -778,7 +778,7 @@ function paramArrowToExprAssignabilityRule(rule: Rule, state: State) {
   const params = rule.left.params.map(() => exprRef(nextRefId(state)))
   const result = exprRef(nextRefId(state))
 
-  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
 
   return true
 }
@@ -795,7 +795,22 @@ function paramArrowToParamAssignabilityRule(rule: Rule, state: State) {
   const params = rule.left.params.map(() => paramRef(nextRefId(state)))
   const result = paramRef(nextRefId(state))
 
-  addRule(state.rules, equalityRule(rule.right, arrowRef(params, result)))
+  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
+
+  return true
+}
+
+function exprParamEqualityRule (rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) || !isParamRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.left, rule.right)
 
   return true
 }
@@ -804,6 +819,7 @@ const unifiers = [
   arrowCardinalityRule,
   paramExprArrowEqualityRule,
   paramParamArrowEqualityRule,
+  exprParamEqualityRule,
   exprEqualityRule,
   exprArrowEqualityRule,
   exprParamArrowsEqualityRule,
@@ -821,13 +837,6 @@ const unifiers = [
 export const unifyState = (state: State) => ({ state, unifiers: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
-
-// const a = (b) => {
-//   const d = b(c)
-//
-//   e(d)
-//   d(f)
-// }
 
 // const a = (b) => {
 //   const d = b(c)
