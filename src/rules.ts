@@ -843,9 +843,123 @@ export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(un
 // nested arrows
 
 // const a = (b) => {
+//   return () => {
+//     return b
+//   }
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return d
+//   }
+//
+//   return c(b)
+// }
+
+// const a = (b) => {
 //   const c = (d) => {
 //     d(e)
 //   }
 //
 //   c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return e(d)
+//   }
+//
+//   return c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return e(d)
+//   }
+//
+//   return e(c)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return (e) => {
+//       return f(e, d)
+//     }
+//   }
+//   return c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return (e) => {
+//       return d(e)
+//     }
+//   }
+//
+//   return c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return (e) => {
+//       return e(d)
+//     }
+//   }
+//
+//   return c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     const e = (f) => {
+//       return g(f)
+//     }
+//
+//     return e(d)
+//   }
+//
+//   return c(b)
+// }
+
+// const a = (b) => {
+//   const c = (d) => {
+//     return (e) => {
+//       return f(e, d)
+//     }
+//   }
+//
+//   return c(b)(b)
+// }
+
+// const a = (b, c) => {
+//   const d = (e) => {
+//     return e
+//   }
+//
+//   d(b)
+//   d(c)
+//
+//   return d
+// }
+
+// const a = (b, c) => {
+//   const d = (e) => {
+//     return e
+//   }
+//
+//   return d(b)(c)
+// }
+
+// const a = (b, c) => {
+//   const d = (e) => {
+//     return (f) => {
+//       if (f(e)) {
+//         return d(g(e))(f)
+//       }
+//
+//       return d(c)(f)
+//     }
+//   }
+//
+//   return d(b)(h)
 // }
