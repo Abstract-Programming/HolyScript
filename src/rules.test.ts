@@ -1303,3 +1303,51 @@ Deno.test('Case 32 test', () => {
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.unifiers, appliedRules)
 })
+
+Deno.test('Case 33 test', () => {
+  // const a = (b) => {
+  //   d(b)(c)
+  //   b(e)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1)),
+    exprTypeRule('b', paramRef(2)),
+    exprTypeRule('c', exprRef(3)),
+    exprTypeRule('d', exprRef(4)),
+    exprTypeRule('e', exprRef(5)),
+    equalityRule(exprRef(1), arrowRef([paramRef(2)], resultRef(6))),
+    equalityRule(exprRef(4), arrowRef([exprRef(7)], exprRef(8))),
+    assignabilityRule(paramRef(2), exprRef(7)),
+    equalityRule(exprRef(8), arrowRef([exprRef(9)], exprRef(10))),
+    assignabilityRule(exprRef(3), exprRef(9)),
+    equalityRule(paramRef(2), arrowRef([exprRef(11)], exprRef(12))),
+    assignabilityRule(exprRef(5), exprRef(11)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(5), exprRef(100)])], paramRef(12))], resultRef(6))),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(5), exprRef(100)])], paramRef(12))),
+    exprTypeRule('c', exprRef(3)),
+    exprTypeRule('d', arrowRef([arrowRef([exprRef(100)], exprRef(101))], arrowRef([exprRef(9)], exprRef(10)))),
+    exprTypeRule('e', exprRef(5)),
+    assignabilityRule(exprRef(3), exprRef(9)),
+    assignabilityRule(paramRef(12), exprRef(101)),
+  ]
+
+  const appliedRules = [
+    "paramExprArrowEqualityRule",
+    "paramParamArrowEqualityRule",
+    "exprArrowEqualityRule",
+    "exprArrowEqualityRule",
+    "exprArrowEqualityRule",
+    "paramArrowToExprAssignabilityRule",
+    "paramArrowToExprArrowAssignabilityRule",
+    "multipleExprToParamAssignabilityRule",
+    "exprLikeToParamAssignabilityRule"
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.unifiers, appliedRules)
+})
