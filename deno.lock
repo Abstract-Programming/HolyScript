@@ -20,6 +20,7 @@
       "dependencies": [
         "npm:@awerlogus/data-types@2",
         "npm:@types/deno@^2.3.0",
+        "npm:@types/node@24",
         "npm:parser-ts@0.7"
       ]
     }
