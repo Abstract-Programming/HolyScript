@@ -715,19 +715,41 @@ function arrowsAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
+function exprBoundParamArrowToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprArrowRef(rule.left) || !isExprRef(rule.right)) {
+  if (!isExprBoundParamArrowRef(rule.left) || !isExprRef(rule.right)) {
     return false
   }
 
-  const boundParams = rule.left.params.map(() => exprRef(nextRefId(state)))
+  const params = rule.left.params.map(() => exprRef(nextRefId(state)))
   const result = exprRef(nextRefId(state))
 
-  replaceRefInRules(state.rules, rule.right, arrowRef(boundParams, result))
+  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
+
+  return true
+}
+
+function exprBoundParamArrowToBoundParamAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprBoundParamArrowRef(rule.left) || !isBoundParamRef(rule.right)) {
+    return false
+  }
+
+  const params = rule.left.params.map(() => boundParamRef(nextRefId(state)))
+  const result = boundParamRef(nextRefId(state))
+
+  const boundParamArrow = arrowRef(params, result)
+
+  assert(isBoundParamArrowRef(boundParamArrow))
+
+  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
+  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.right), boundParamLikeRefToFreeParamLikeRef(boundParamArrow))
 
   return true
 }
@@ -755,18 +777,19 @@ function multipleExprOrBoundParamAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function multipleExprToBoundParamAssignabilityRule(rule: Rule, state: State) {
+function multipleExprLikeToBoundParamAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprRef(rule.left) || !isBoundParamRef(rule.right)) {
+  if (!isExprLikeRef(rule.left) || !isBoundParamRef(rule.right)) {
     return false
   }
 
   const rulesToRemove = state.rules
     .filter(_rule => isAssignabilityRule(_rule))
     .filter(_rule => refsEqual(rule.right, _rule.right))
+    .filter(_rule => isExprLikeRef(_rule.left))
 
   if (rulesToRemove.length <= 1) {
     return false
@@ -800,23 +823,6 @@ function exprLikeToBoundParamAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function boundParamArrowToExprAssignabilityRule(rule: Rule, state: State) {
-  if (!isAssignabilityRule(rule)) {
-    return false
-  }
-
-  if (!isBoundParamArrowRef(rule.left) || !isExprRef(rule.right)) {
-    return false
-  }
-
-  const params = rule.left.params.map(() => exprRef(nextRefId(state)))
-  const result = exprRef(nextRefId(state))
-
-  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
-
-  return true
-}
-
 function boundParamArrowToBoundParamAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
@@ -839,6 +845,41 @@ function boundParamArrowToBoundParamAssignabilityRule(rule: Rule, state: State) 
   return true
 }
 
+function exprToBoundParamHavingArrowAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isExprRef(rule.left) || !(isExprBoundParamArrowRef(rule.right) && !isExprArrowRef(rule.right))) {
+    return false
+  }
+
+  const params = rule.right.params.map(() => exprRef(nextRefId(state)))
+  const result = exprRef(nextRefId(state))
+
+  replaceRefInRules(state.rules, rule.left, arrowRef(params, result))
+
+  return true
+}
+
+function unionToArrowAssignabilityRule(rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isUnionRef(rule.left) || !(isArrowRef(rule.right) || isUnionRef(rule.right) || isIntersectionRef(rule.right))) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+
+  for (const ref of rule.left.refs) {
+    addRule(state.rules, assignabilityRule(ref, rule.right))
+  }
+
+  return true
+}
+
 const unifiers = [
   arrowCardinalityRule,
   boundParamExprArrowEqualityRule,
@@ -848,12 +889,14 @@ const unifiers = [
   boundParamsEqualityRule,
   exprArrowEqualityRule,
   arrowsEqualityRule,
-  exprArrowToExprAssignabilityRule,
-  boundParamArrowToBoundParamAssignabilityRule,
-  boundParamArrowToExprAssignabilityRule,
-  arrowsAssignabilityRule,
-  multipleExprToBoundParamAssignabilityRule,
+  unionToArrowAssignabilityRule,
+  multipleExprLikeToBoundParamAssignabilityRule,
+  exprBoundParamArrowToBoundParamAssignabilityRule,
+  exprBoundParamArrowToExprAssignabilityRule,
   exprLikeToBoundParamAssignabilityRule,
+  arrowsAssignabilityRule,
+  boundParamArrowToBoundParamAssignabilityRule,
+  exprToBoundParamHavingArrowAssignabilityRule,
   multipleExprOrBoundParamAssignabilityRule,
 ]
 
@@ -861,9 +904,15 @@ export const unifyState = (state: State) => ({ state, unifiers: Array.from(unify
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
 
+// nested top arrow
 // return types
 // ifs
 // nested arrows
+
+// const a = (b, c, d) => {
+//   b(c)
+//   b(d)
+// }
 
 // const a = (b) => {
 //   return () => {
