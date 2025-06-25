@@ -696,6 +696,21 @@ function boundParamBoundParamArrowEqualityRule(rule: Rule, state: State) {
   return true
 }
 
+function arrowToAtomEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isArrowRef(rule.left) || !(isExprRef(rule.right) || isBoundParamRef(rule.right))) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+  addRule(state.rules, equalityRule(rule.right, rule.left))
+
+  return true
+}
+
 function arrowsAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
@@ -882,6 +897,7 @@ function unionToArrowAssignabilityRule(rule: Rule, state: State) {
 
 const unifiers = [
   arrowCardinalityRule,
+  arrowToAtomEqualityRule,
   boundParamExprArrowEqualityRule,
   boundParamBoundParamArrowEqualityRule,
   exprBoundParamEqualityRule,
