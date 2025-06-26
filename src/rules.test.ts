@@ -7,18 +7,18 @@ Deno.test('Case 1 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(5, 0)], exprRef(6, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 0))
+    assignabilityRule(exprRef(2, 1), exprRef(5, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(4))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(5, 0)], exprRef(6, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(5, 0)),
   ]
 
   const appliedRules = [
@@ -39,22 +39,22 @@ Deno.test('Case 2 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0))
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     exprTypeRule('d', arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), intersectionRef([exprRef(6, 0), exprRef(8, 0)])),
+    assignabilityRule(exprRef(2, 1), intersectionRef([exprRef(6, 0), exprRef(8, 0)])),
   ]
 
   const appliedRules = [
@@ -76,22 +76,22 @@ Deno.test('Case 3 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0), exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(3, 2), exprRef(6, 0)),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0))
+    assignabilityRule(exprRef(3, 1), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', arrowRef([exprRef(6, 0), exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(3, 2), exprRef(6, 0)),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
   ]
 
   const appliedRules = [
@@ -111,22 +111,22 @@ Deno.test('Case 4 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
     assignabilityRule(exprRef(7, 0), exprRef(8, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     exprTypeRule('d', arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     assignabilityRule(exprRef(7, 0), exprRef(8, 0)),
   ]
 
@@ -150,13 +150,13 @@ Deno.test('Case 5 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
     equalityRule(exprRef(4, 0), exprRef(8, 0)),
     equalityRule(exprRef(5, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
     assignabilityRule(exprRef(4, 0), exprRef(9, 0))
@@ -164,11 +164,11 @@ Deno.test('Case 5 test', () => {
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(6))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(7, 0)], exprRef(8, 0))),
     exprTypeRule('d', exprRef(8, 0)),
     exprTypeRule('e', arrowRef([exprRef(9, 0)], exprRef(10, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
     assignabilityRule(exprRef(8, 0), exprRef(9, 0)),
   ]
 
@@ -192,23 +192,23 @@ Deno.test('Case 6 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(3, 2), exprRef(8, 0))
+    assignabilityRule(exprRef(3, 1), exprRef(8, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0)),
-    assignabilityRule(exprRef(3, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(8, 0)),
   ]
 
   const appliedRules = [
@@ -231,23 +231,23 @@ Deno.test('Case 7 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(7, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(3, 2), exprRef(8, 0))
+    assignabilityRule(exprRef(3, 1), exprRef(8, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', arrowRef([exprRef(6, 0)], arrowRef([exprRef(8, 0)], exprRef(9, 0)))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
-    assignabilityRule(exprRef(3, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(8, 0)),
   ]
 
   const appliedRules = [
@@ -269,22 +269,22 @@ Deno.test('Case 8 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(8, 0))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     assignabilityRule(exprRef(7, 0), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
   ]
@@ -310,22 +310,22 @@ Deno.test('Case 9 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(6, 0)),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(8, 0)], exprRef(9, 0))),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0)),
     assignabilityRule(exprRef(9, 0), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(8, 0)),
   ]
@@ -351,14 +351,14 @@ Deno.test('Case 10 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(5, 0)], exprRef(6, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(5, 0)),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(7, 0), exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0)),
   ]
 
   assertThrows(() => unifyState({ nextRefId: 100, rules }), 'Arrow cardinality error')
@@ -370,26 +370,26 @@ Deno.test('Case 11 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0), exprRef(7, 0)], exprRef(8, 0))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(9, 0), exprRef(10, 0)], exprRef(11, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(9, 0)),
-    assignabilityRule(exprRef(3, 2), exprRef(10, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(9, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(10, 0)),
     assignabilityRule(exprRef(11, 0), exprRef(6, 0)),
-    assignabilityRule(exprRef(3, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(7, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2), paramRef(3)], resultRef(5))),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', arrowRef([exprRef(9, 0), exprRef(10, 0)], exprRef(11, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(9, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(9, 0)),
     assignabilityRule(exprRef(11, 0), exprRef(9, 0)),
-    assignabilityRule(exprRef(3, 2), exprRef(10, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(10, 0)),
   ]
 
   const appliedRules = [
@@ -414,19 +414,19 @@ Deno.test('Case 12 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(5, 0), exprRef(6, 0)], exprRef(7, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(5, 0)),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(4))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 0), exprRef(101, 0)], exprRef(102, 0)), exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     assignabilityRule(exprRef(7, 0), exprRef(102, 0)),
     assignabilityRule(exprRef(100, 0), arrowRef([exprRef(100, 0), exprRef(101, 0)], exprRef(102, 0))),
     assignabilityRule(exprRef(101, 0), exprRef(6, 0)),
@@ -453,13 +453,13 @@ Deno.test('Case 13 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(20))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(8, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(10, 0)], exprRef(11, 0))),
@@ -468,11 +468,11 @@ Deno.test('Case 13 test', () => {
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(20))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(11, 0))),
     exprTypeRule('e', exprRef(5, 0)),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     assignabilityRule(exprRef(5, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
     assignabilityRule(exprRef(7, 0), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
@@ -501,16 +501,16 @@ Deno.test('Case 14 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(5, 2)], exprRef(6, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(5, 2))
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(5, 1)], exprRef(6, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(5, 1))
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(6))], resultRef(4))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(6, 2))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(6, 1))),
     exprTypeRule('c', exprRef(3, 0)),
   ]
 
@@ -533,13 +533,13 @@ Deno.test('Case 15 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
     equalityRule(exprRef(8, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
     equalityRule(exprRef(5, 0), arrowRef([exprRef(11, 0)], exprRef(12, 0))),
@@ -548,11 +548,11 @@ Deno.test('Case 15 test', () => {
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([paramRef(2)], resultRef(6))),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([exprRef(7, 0)], arrowRef([exprRef(9, 0)], exprRef(10, 0)))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(100, 0)], arrowRef([exprRef(102, 0)], exprRef(103, 0)))], exprRef(12, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(7, 0)),
     assignabilityRule(exprRef(10, 0), exprRef(103, 0)),
@@ -582,19 +582,19 @@ Deno.test('Case 16 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(6, 2)], exprRef(7, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(6, 2)),
-    equalityRule(exprRef(7, 2), arrowRef([exprRef(8, 2)], exprRef(9, 2))),
-    assignabilityRule(exprRef(4, 0), exprRef(8, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(6, 1)], exprRef(7, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(6, 1)),
+    equalityRule(exprRef(7, 1), arrowRef([exprRef(8, 1)], exprRef(9, 1))),
+    assignabilityRule(exprRef(4, 0), exprRef(8, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([exprRef(4, 0)], paramRef(9)))], resultRef(5))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(4, 0)], exprRef(9, 2)))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(4, 0)], exprRef(9, 1)))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
   ]
@@ -620,22 +620,22 @@ Deno.test('Case 17 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(6, 2)], exprRef(7, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(6, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(6, 1)], exprRef(7, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(6, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(8, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(8, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(7))], resultRef(5))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(7, 2))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(7, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(9, 0))),
-    assignabilityRule(exprRef(7, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(7, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
@@ -661,22 +661,22 @@ Deno.test('Case 18 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(8, 2)], exprRef(9, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(8, 2)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(8, 1)], exprRef(9, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(8, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(9))], resultRef(5))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 2))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(7, 0))),
-    assignabilityRule(exprRef(9, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(9, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
@@ -731,22 +731,22 @@ Deno.test('Case 20 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(5, 0)], exprRef(6, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(7, 2)),
+    assignabilityRule(exprRef(2, 1), exprRef(5, 0)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(7, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(102)], exprRef(6, 0))], paramRef(8))], resultRef(4))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(102, 2)], exprRef(6, 0))], exprRef(8, 2))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(102, 1)], exprRef(6, 0))], exprRef(8, 1))),
     exprTypeRule('c', arrowRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(101, 0))], exprRef(6, 0))),
-    assignabilityRule(exprRef(8, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(8, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(105, 0), exprRef(6, 0)),
-    assignabilityRule(exprRef(102, 2), intersectionRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(101, 0)), exprRef(104, 0)])),
+    assignabilityRule(exprRef(102, 1), intersectionRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(101, 0)), exprRef(104, 0)])),
   ]
 
   const appliedRules = [
@@ -776,22 +776,22 @@ Deno.test('Case 21 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(5, 2)], exprRef(6, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(5, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(5, 1)], exprRef(6, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(5, 1)),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100)], exprRef(8, 0))], paramRef(6))], resultRef(4))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2)], exprRef(8, 0))], exprRef(6, 2))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1)], exprRef(8, 0))], exprRef(6, 1))),
     exprTypeRule('c', arrowRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(103, 0))], exprRef(8, 0))),
-    assignabilityRule(exprRef(6, 2), exprRef(103, 0)),
+    assignabilityRule(exprRef(6, 1), exprRef(103, 0)),
     assignabilityRule(exprRef(105, 0), exprRef(8, 0)),
-    assignabilityRule(exprRef(100, 2), intersectionRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(103, 0)), exprRef(104, 0)])),
+    assignabilityRule(exprRef(100, 1), intersectionRef([arrowRef([arrowRef([exprRef(104, 0)], exprRef(105, 0))], exprRef(103, 0)), exprRef(104, 0)])),
   ]
 
   const appliedRules = [
@@ -820,21 +820,21 @@ Deno.test('Case 22 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(5, 2)], exprRef(6, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(5, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(5, 1)], exprRef(6, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(5, 1)),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(6, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(6, 1), exprRef(7, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100)], exprRef(8, 0))], paramRef(6))], resultRef(4))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2)], exprRef(8, 0))], exprRef(6, 2))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1)], exprRef(8, 0))], exprRef(6, 1))),
     exprTypeRule('c', arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(6, 2), exprRef(7, 0)),
-    assignabilityRule(exprRef(100, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(6, 1), exprRef(7, 0)),
+    assignabilityRule(exprRef(100, 1), exprRef(7, 0)),
   ]
 
   const appliedRules = [
@@ -858,20 +858,20 @@ Deno.test('Case 23 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
     equalityRule(exprRef(3, 0), arrowRef([exprRef(5, 0)], exprRef(6, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(6, 0), exprRef(7, 2)),
+    assignabilityRule(exprRef(2, 1), exprRef(5, 0)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(6, 0), exprRef(7, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(6, 0)], paramRef(8))], resultRef(4))),
-    exprTypeRule('b', arrowRef([exprRef(6, 0)], exprRef(8, 2))),
+    exprTypeRule('b', arrowRef([exprRef(6, 0)], exprRef(8, 1))),
     exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(6, 0))),
-    assignabilityRule(exprRef(8, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(8, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
   ]
 
@@ -896,17 +896,17 @@ Deno.test('Case 24 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(5, 2)], exprRef(6, 2))),
-    assignabilityRule(exprRef(2, 2), exprRef(5, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(5, 1)], exprRef(6, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(5, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100)], paramRef(101))], paramRef(6))], resultRef(4))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2)], exprRef(101, 2))], exprRef(6, 2))),
-    assignabilityRule(exprRef(6, 2), exprRef(101, 2)),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(100, 2)], exprRef(101, 2))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1)], exprRef(101, 1))], exprRef(6, 1))),
+    assignabilityRule(exprRef(6, 1), exprRef(101, 1)),
+    assignabilityRule(exprRef(100, 1), arrowRef([exprRef(100, 1)], exprRef(101, 1))),
   ]
 
   const appliedRules = [
@@ -933,7 +933,7 @@ Deno.test('Case 25 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
@@ -943,25 +943,25 @@ Deno.test('Case 25 test', () => {
     equalityRule(exprRef(5, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(11, 0)], exprRef(12, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(11, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(11, 0)),
     equalityRule(exprRef(5, 0), arrowRef([exprRef(13, 0)], exprRef(14, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(13, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(15, 2)], exprRef(16, 2))),
-    assignabilityRule(exprRef(4, 0), exprRef(15, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(17, 2)], exprRef(18, 2))),
-    assignabilityRule(exprRef(5, 0), exprRef(17, 2)),
+    assignabilityRule(exprRef(2, 1), exprRef(13, 0)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(15, 1)], exprRef(16, 1))),
+    assignabilityRule(exprRef(4, 0), exprRef(15, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(17, 1)], exprRef(18, 1))),
+    assignabilityRule(exprRef(5, 0), exprRef(17, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([unionRef([arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0)), arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))])], paramRef(18))], resultRef(6))),
-    exprTypeRule('b', arrowRef([unionRef([arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0)), arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))])], exprRef(18, 2))),
+    exprTypeRule('b', arrowRef([unionRef([arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0)), arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))])], exprRef(18, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))),
     assignabilityRule(exprRef(100, 0), unionRef([arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0)), arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))])),
     assignabilityRule(exprRef(102, 0), unionRef([arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0)), arrowRef([arrowRef([exprRef(102, 0)], exprRef(103, 0))], exprRef(14, 0))])),
     assignabilityRule(exprRef(3, 0), intersectionRef([arrowRef([exprRef(100, 0)], exprRef(101, 0)), arrowRef([exprRef(102, 0)], exprRef(103, 0))])),
-    assignabilityRule(exprRef(18, 2), intersectionRef([exprRef(101, 0), exprRef(103, 0)])),
+    assignabilityRule(exprRef(18, 1), intersectionRef([exprRef(101, 0), exprRef(103, 0)])),
   ]
 
   const appliedRules = [
@@ -1030,28 +1030,28 @@ Deno.test('Case 27 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
-    exprTypeRule('d', exprRef(4, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
+    exprTypeRule('d', exprRef(4, 1)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3), paramRef(4)], resultRef(5))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(6, 2), exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 2)),
-    assignabilityRule(exprRef(3, 2), exprRef(7, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(9, 2), exprRef(10, 2)], exprRef(11, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(9, 2)),
-    assignabilityRule(exprRef(4, 2), exprRef(10, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(6, 1), exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 1)),
+    assignabilityRule(exprRef(3, 1), exprRef(7, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(9, 1), exprRef(10, 1)], exprRef(11, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(9, 1)),
+    assignabilityRule(exprRef(4, 1), exprRef(10, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100), paramRef(101)], paramRef(102)), paramRef(10)], paramRef(11)), paramRef(3), paramRef(4)], resultRef(5))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2), exprRef(101, 2)], exprRef(102, 2)), exprRef(10, 2)], exprRef(11, 2))),
-    exprTypeRule('c', exprRef(3, 2)),
-    exprTypeRule('d', exprRef(4, 2)),
-    assignabilityRule(exprRef(4, 2), exprRef(10, 2)),
-    assignabilityRule(exprRef(11, 2), exprRef(102, 2)),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(100, 2), exprRef(101, 2)], exprRef(102, 2))),
-    assignabilityRule(exprRef(101, 2), exprRef(10, 2)),
-    assignabilityRule(exprRef(3, 2), intersectionRef([exprRef(10, 2), arrowRef([exprRef(100, 2), exprRef(101, 2)], exprRef(102, 2))])),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1), exprRef(101, 1)], exprRef(102, 1)), exprRef(10, 1)], exprRef(11, 1))),
+    exprTypeRule('c', exprRef(3, 1)),
+    exprTypeRule('d', exprRef(4, 1)),
+    assignabilityRule(exprRef(4, 1), exprRef(10, 1)),
+    assignabilityRule(exprRef(11, 1), exprRef(102, 1)),
+    assignabilityRule(exprRef(100, 1), arrowRef([exprRef(100, 1), exprRef(101, 1)], exprRef(102, 1))),
+    assignabilityRule(exprRef(101, 1), exprRef(10, 1)),
+    assignabilityRule(exprRef(3, 1), intersectionRef([exprRef(10, 1), arrowRef([exprRef(100, 1), exprRef(101, 1)], exprRef(102, 1))])),
   ]
 
   const appliedRules = [
@@ -1080,25 +1080,25 @@ Deno.test('Case 28 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(6, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(8, 2)], exprRef(9, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(8, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(8, 1)], exprRef(9, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(8, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(10, 0)], exprRef(11, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(10, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(10, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(9))], resultRef(5))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 2))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(11, 0))),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
-    assignabilityRule(exprRef(9, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(9, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
@@ -1128,27 +1128,27 @@ Deno.test('Case 29 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(7, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
-    assignabilityRule(exprRef(5, 0), exprRef(9, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(9, 1)], exprRef(10, 1))),
+    assignabilityRule(exprRef(5, 0), exprRef(9, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(11, 0)], exprRef(12, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(11, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(11, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(10))], resultRef(6))),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 2))),
+    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
-    assignabilityRule(exprRef(10, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(10, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
@@ -1178,27 +1178,27 @@ Deno.test('Case 30 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(7, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
-    assignabilityRule(exprRef(5, 0), exprRef(9, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(9, 1)], exprRef(10, 1))),
+    assignabilityRule(exprRef(5, 0), exprRef(9, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(11, 0)], exprRef(12, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(11, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(11, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(10))], resultRef(6))),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 2))),
+    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
-    assignabilityRule(exprRef(10, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(10, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
@@ -1229,29 +1229,29 @@ Deno.test('Case 31 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
-    exprTypeRule('d', exprRef(4, 2)),
+    exprTypeRule('d', exprRef(4, 1)),
     exprTypeRule('e', exprRef(5, 0)),
     exprTypeRule('f', exprRef(6, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(7))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(8, 2)], exprRef(9, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(8, 2)),
-    equalityRule(exprRef(4, 2), exprRef(9, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(8, 1)], exprRef(9, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(8, 1)),
+    equalityRule(exprRef(4, 1), exprRef(9, 1)),
     equalityRule(exprRef(5, 0), arrowRef([exprRef(10, 0)], exprRef(11, 0))),
-    assignabilityRule(exprRef(4, 2), exprRef(10, 0)),
-    equalityRule(exprRef(4, 2), arrowRef([exprRef(12, 2)], exprRef(13, 2))),
-    assignabilityRule(exprRef(6, 0), exprRef(12, 2)),
+    assignabilityRule(exprRef(4, 1), exprRef(10, 0)),
+    equalityRule(exprRef(4, 1), arrowRef([exprRef(12, 1)], exprRef(13, 1))),
+    assignabilityRule(exprRef(6, 0), exprRef(12, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([exprRef(6, 0)], paramRef(13)))], resultRef(7))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(6, 0)], exprRef(13, 2)))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(6, 0)], exprRef(13, 1)))),
     exprTypeRule('c', exprRef(3, 0)),
-    exprTypeRule('d', arrowRef([exprRef(6, 0)], exprRef(13, 2))),
+    exprTypeRule('d', arrowRef([exprRef(6, 0)], exprRef(13, 1))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(11, 0))),
     exprTypeRule('f', exprRef(6, 0)),
-    assignabilityRule(exprRef(13, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(13, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
   ]
 
@@ -1281,27 +1281,27 @@ Deno.test('Case 32 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(3, 0), exprRef(7, 2)),
-    equalityRule(exprRef(4, 2), exprRef(8, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(3, 0), exprRef(7, 1)),
+    equalityRule(exprRef(4, 1), exprRef(8, 1)),
     equalityRule(exprRef(5, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
-    assignabilityRule(exprRef(4, 2), exprRef(9, 0)),
-    equalityRule(exprRef(4, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
-    assignabilityRule(exprRef(10, 0), exprRef(11, 2)),
+    assignabilityRule(exprRef(4, 1), exprRef(9, 0)),
+    equalityRule(exprRef(4, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(10, 0), exprRef(11, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([exprRef(10, 0)], paramRef(12)))], resultRef(6))),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(10, 0)], exprRef(12, 2)))),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(10, 0)], exprRef(12, 1)))),
     exprTypeRule('c', exprRef(3, 0)),
-    exprTypeRule('d', arrowRef([exprRef(10, 0)], exprRef(12, 2))),
+    exprTypeRule('d', arrowRef([exprRef(10, 0)], exprRef(12, 1))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(10, 0))),
-    assignabilityRule(exprRef(12, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(12, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(10, 0)),
   ]
 
@@ -1330,27 +1330,27 @@ Deno.test('Case 33 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(6))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(7, 0)], exprRef(8, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(7, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 0)),
     equalityRule(exprRef(8, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
-    assignabilityRule(exprRef(5, 0), exprRef(11, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(5, 0), exprRef(11, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(12))], resultRef(6))),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(12, 2))),
+    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(12, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], arrowRef([exprRef(9, 0)], exprRef(10, 0)))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
-    assignabilityRule(exprRef(12, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(12, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
@@ -1377,28 +1377,28 @@ Deno.test('Case 34 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', exprRef(4, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(6, 0)], exprRef(7, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 0)),
     equalityRule(exprRef(7, 0), arrowRef([exprRef(8, 0)], exprRef(9, 0))),
     assignabilityRule(exprRef(3, 0), exprRef(8, 0)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(10, 2)], exprRef(11, 2))),
-    assignabilityRule(exprRef(4, 0), exprRef(10, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(10, 1)], exprRef(11, 1))),
+    assignabilityRule(exprRef(4, 0), exprRef(10, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(102)], arrowRef([paramRef(104)], exprRef(9, 0)))], paramRef(11))], resultRef(5))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(104, 2)], exprRef(9, 0)))], exprRef(11, 2))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(104, 1)], exprRef(9, 0)))], exprRef(11, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([arrowRef([exprRef(106, 0)], arrowRef([exprRef(108, 0)], exprRef(109, 0)))], exprRef(101, 0))], arrowRef([exprRef(8, 0)], exprRef(9, 0)))),
     assignabilityRule(exprRef(3, 0), exprRef(8, 0)),
-    assignabilityRule(exprRef(11, 2), exprRef(101, 0)),
+    assignabilityRule(exprRef(11, 1), exprRef(101, 0)),
     assignabilityRule(exprRef(109, 0), exprRef(9, 0)),
-    assignabilityRule(exprRef(102, 2), intersectionRef([arrowRef([arrowRef([exprRef(106, 0)], arrowRef([exprRef(108, 0)], exprRef(109, 0)))], exprRef(101, 0)), exprRef(106, 0)])),
-    assignabilityRule(exprRef(104, 2), intersectionRef([exprRef(8, 0), exprRef(108, 0)])),
+    assignabilityRule(exprRef(102, 1), intersectionRef([arrowRef([arrowRef([exprRef(106, 0)], arrowRef([exprRef(108, 0)], exprRef(109, 0)))], exprRef(101, 0)), exprRef(106, 0)])),
+    assignabilityRule(exprRef(104, 1), intersectionRef([exprRef(8, 0), exprRef(108, 0)])),
   ]
 
   const appliedRules = [
@@ -1433,22 +1433,22 @@ Deno.test('Case 35 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(3))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(4, 2)], exprRef(5, 2))),
-    assignabilityRule(exprRef(2, 2), exprRef(4, 2)),
-    equalityRule(exprRef(5, 2), arrowRef([exprRef(6, 2)], exprRef(7, 2))),
-    assignabilityRule(exprRef(2, 2), exprRef(6, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(4, 1)], exprRef(5, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(4, 1)),
+    equalityRule(exprRef(5, 1), arrowRef([exprRef(6, 1)], exprRef(7, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(6, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100)], arrowRef([paramRef(104)], paramRef(105)))], arrowRef([arrowRef([paramRef(102)], arrowRef([paramRef(106)], paramRef(107)))], paramRef(7)))], resultRef(3))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(104, 2)], exprRef(105, 2)))], arrowRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(106, 2)], exprRef(107, 2)))], exprRef(7, 2)))),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(104, 2)], exprRef(105, 2)))),
-    assignabilityRule(exprRef(102, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(104, 2)], exprRef(105, 2)))),
-    assignabilityRule(exprRef(104, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(106, 2)], exprRef(107, 2)))),
-    assignabilityRule(exprRef(106, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(106, 2)], exprRef(107, 2)))),
-    assignabilityRule(exprRef(7, 2), intersectionRef([exprRef(105, 2), exprRef(107, 2)])),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(104, 1)], exprRef(105, 1)))], arrowRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(106, 1)], exprRef(107, 1)))], exprRef(7, 1)))),
+    assignabilityRule(exprRef(100, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(104, 1)], exprRef(105, 1)))),
+    assignabilityRule(exprRef(102, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(104, 1)], exprRef(105, 1)))),
+    assignabilityRule(exprRef(104, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(106, 1)], exprRef(107, 1)))),
+    assignabilityRule(exprRef(106, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(106, 1)], exprRef(107, 1)))),
+    assignabilityRule(exprRef(7, 1), intersectionRef([exprRef(105, 1), exprRef(107, 1)])),
   ]
 
   const appliedRules = [
@@ -1478,19 +1478,19 @@ Deno.test('Case 36 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(3))),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(4, 2)], exprRef(5, 2))),
-    assignabilityRule(exprRef(2, 2), exprRef(4, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(6, 2)], exprRef(7, 2))),
-    assignabilityRule(exprRef(5, 2), exprRef(6, 2)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(4, 1)], exprRef(5, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(4, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(6, 1)], exprRef(7, 1))),
+    assignabilityRule(exprRef(5, 1), exprRef(6, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(100)], paramRef(101))], paramRef(7))], resultRef(3))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 2)], exprRef(101, 2))], exprRef(7, 2))),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(100, 2)], exprRef(101, 2))),
-    assignabilityRule(exprRef(7, 2), intersectionRef([arrowRef([exprRef(100, 2)], exprRef(101, 2)), exprRef(101, 2)])),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(100, 1)], exprRef(101, 1))], exprRef(7, 1))),
+    assignabilityRule(exprRef(100, 1), arrowRef([exprRef(100, 1)], exprRef(101, 1))),
+    assignabilityRule(exprRef(7, 1), intersectionRef([arrowRef([exprRef(100, 1)], exprRef(101, 1)), exprRef(101, 1)])),
   ]
 
   const appliedRules = [
@@ -1519,37 +1519,37 @@ Deno.test('Case 37 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(6))),
-    equalityRule(exprRef(3, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(7, 2)),
-    equalityRule(exprRef(8, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(9, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(11, 2)),
+    equalityRule(exprRef(3, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(7, 1)),
+    equalityRule(exprRef(8, 1), arrowRef([exprRef(9, 1)], exprRef(10, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(9, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(11, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(13, 0)], exprRef(14, 0))),
     assignabilityRule(exprRef(5, 0), exprRef(13, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(15, 0)], exprRef(16, 0))),
-    assignabilityRule(exprRef(3, 2), exprRef(15, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(15, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(104)], arrowRef([paramRef(112)], paramRef(113)))], paramRef(12)), arrowRef([arrowRef([paramRef(100)], arrowRef([paramRef(108)], exprRef(121, 0)))], arrowRef([arrowRef([paramRef(102)], arrowRef([paramRef(110)], exprRef(123, 0)))], paramRef(10)))], resultRef(6))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 2)], arrowRef([exprRef(112, 2)], exprRef(113, 2)))], exprRef(12, 2))),
-    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(121, 0)))], arrowRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(123, 0)))], exprRef(10, 2)))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 1)], arrowRef([exprRef(112, 1)], exprRef(113, 1)))], exprRef(12, 1))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(121, 0)))], arrowRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(123, 0)))], exprRef(10, 1)))),
     exprTypeRule('d', arrowRef([arrowRef([arrowRef([exprRef(116, 0)], arrowRef([exprRef(120, 0)], exprRef(121, 0)))], arrowRef([arrowRef([exprRef(118, 0)], arrowRef([exprRef(122, 0)], exprRef(123, 0)))], exprRef(115, 0)))], exprRef(16, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(5, 0), arrowRef([arrowRef([exprRef(116, 0)], arrowRef([exprRef(120, 0)], exprRef(121, 0)))], arrowRef([arrowRef([exprRef(118, 0)], arrowRef([exprRef(122, 0)], exprRef(123, 0)))], exprRef(115, 0)))),
-    assignabilityRule(exprRef(104, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(121, 0)))),
-    assignabilityRule(exprRef(112, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(123, 0)))),
-    assignabilityRule(exprRef(100, 2), intersectionRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(121, 0))), exprRef(116, 0)])),
-    assignabilityRule(exprRef(102, 2), intersectionRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(121, 0))), exprRef(118, 0)])),
-    assignabilityRule(exprRef(10, 2), intersectionRef([exprRef(121, 0), exprRef(123, 0), exprRef(113, 2), exprRef(115, 0)])),
-    assignabilityRule(exprRef(108, 2), intersectionRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(123, 0))), exprRef(120, 0)])),
-    assignabilityRule(exprRef(110, 2), intersectionRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(123, 0))), exprRef(122, 0)])),
+    assignabilityRule(exprRef(104, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(121, 0)))),
+    assignabilityRule(exprRef(112, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(123, 0)))),
+    assignabilityRule(exprRef(100, 1), intersectionRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(121, 0))), exprRef(116, 0)])),
+    assignabilityRule(exprRef(102, 1), intersectionRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(121, 0))), exprRef(118, 0)])),
+    assignabilityRule(exprRef(10, 1), intersectionRef([exprRef(121, 0), exprRef(123, 0), exprRef(113, 1), exprRef(115, 0)])),
+    assignabilityRule(exprRef(108, 1), intersectionRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(123, 0))), exprRef(120, 0)])),
+    assignabilityRule(exprRef(110, 1), intersectionRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(123, 0))), exprRef(122, 0)])),
   ]
 
   const appliedRules = [
@@ -1609,38 +1609,38 @@ Deno.test('Case 38 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(6))),
-    equalityRule(exprRef(3, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(7, 2)),
-    equalityRule(exprRef(8, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(9, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(11, 2)),
+    equalityRule(exprRef(3, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(7, 1)),
+    equalityRule(exprRef(8, 1), arrowRef([exprRef(9, 1)], exprRef(10, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(9, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(11, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(13, 0)], exprRef(14, 0))),
     assignabilityRule(exprRef(5, 0), exprRef(13, 0)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(15, 0)], exprRef(16, 0))),
-    assignabilityRule(exprRef(2, 2), exprRef(15, 0)),
+    assignabilityRule(exprRef(2, 1), exprRef(15, 0)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(104)], arrowRef([paramRef(112)], exprRef(117, 0)))], paramRef(12)), arrowRef([arrowRef([paramRef(100)], arrowRef([paramRef(108)], paramRef(109)))], arrowRef([arrowRef([paramRef(102)], arrowRef([paramRef(110)], paramRef(111)))], paramRef(10)))], resultRef(6))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 2)], arrowRef([exprRef(112, 2)], exprRef(117, 0)))], exprRef(12, 2))),
-    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))], arrowRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(111, 2)))], exprRef(10, 2)))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 1)], arrowRef([exprRef(112, 1)], exprRef(117, 0)))], exprRef(12, 1))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))], arrowRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(111, 1)))], exprRef(10, 1)))),
     exprTypeRule('d', arrowRef([arrowRef([arrowRef([exprRef(114, 0)], arrowRef([exprRef(116, 0)], exprRef(117, 0)))], exprRef(107, 0))], exprRef(16, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(5, 0), arrowRef([arrowRef([exprRef(114, 0)], arrowRef([exprRef(116, 0)], exprRef(117, 0)))], exprRef(107, 0))),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))),
-    assignabilityRule(exprRef(102, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))),
-    assignabilityRule(exprRef(12, 2), exprRef(107, 0)),
-    assignabilityRule(exprRef(108, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(111, 2)))),
-    assignabilityRule(exprRef(110, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(111, 2)))),
-    assignabilityRule(exprRef(104, 2), intersectionRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2))), exprRef(114, 0)])),
-    assignabilityRule(exprRef(10, 2), intersectionRef([exprRef(109, 2), exprRef(111, 2), exprRef(117, 0)])),
-    assignabilityRule(exprRef(112, 2), intersectionRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(110, 2)], exprRef(111, 2))), exprRef(116, 0)])),
+    assignabilityRule(exprRef(100, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))),
+    assignabilityRule(exprRef(102, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))),
+    assignabilityRule(exprRef(12, 1), exprRef(107, 0)),
+    assignabilityRule(exprRef(108, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(111, 1)))),
+    assignabilityRule(exprRef(110, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(111, 1)))),
+    assignabilityRule(exprRef(104, 1), intersectionRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1))), exprRef(114, 0)])),
+    assignabilityRule(exprRef(10, 1), intersectionRef([exprRef(109, 1), exprRef(111, 1), exprRef(117, 0)])),
+    assignabilityRule(exprRef(112, 1), intersectionRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(110, 1)], exprRef(111, 1))), exprRef(116, 0)])),
   ]
 
   const appliedRules = [
@@ -1691,37 +1691,37 @@ Deno.test('Case 39 test', () => {
   // }
   const rules = [
     exprTypeRule('$1', exprRef(1, 1)),
-    exprTypeRule('b', exprRef(2, 2)),
-    exprTypeRule('c', exprRef(3, 2)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
     exprTypeRule('d', exprRef(4, 0)),
     exprTypeRule('e', exprRef(5, 0)),
     equalityRule(exprRef(1, 1), arrowRef([paramRef(2), paramRef(3)], resultRef(6))),
-    equalityRule(exprRef(3, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(7, 2)),
-    equalityRule(exprRef(8, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(9, 2)),
-    equalityRule(exprRef(2, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
-    assignabilityRule(exprRef(3, 2), exprRef(11, 2)),
+    equalityRule(exprRef(3, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(7, 1)),
+    equalityRule(exprRef(8, 1), arrowRef([exprRef(9, 1)], exprRef(10, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(9, 1)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(11, 1)),
     equalityRule(exprRef(4, 0), arrowRef([exprRef(13, 0)], exprRef(14, 0))),
     assignabilityRule(exprRef(5, 0), exprRef(13, 0)),
-    equalityRule(exprRef(3, 2), arrowRef([exprRef(15, 2)], exprRef(16, 2))),
-    assignabilityRule(exprRef(4, 0), exprRef(15, 2)),
+    equalityRule(exprRef(3, 1), arrowRef([exprRef(15, 1)], exprRef(16, 1))),
+    assignabilityRule(exprRef(4, 0), exprRef(15, 1)),
   ]
 
   const resultRules = [
     exprTypeRule('$1', arrowRef([arrowRef([arrowRef([paramRef(104)], arrowRef([paramRef(110)], paramRef(111)))], paramRef(12)), arrowRef([arrowRef([paramRef(100)], arrowRef([paramRef(106)], exprRef(113, 0)))], arrowRef([arrowRef([paramRef(102)], arrowRef([paramRef(108)], paramRef(109)))], paramRef(10)))], resultRef(6))),
-    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 2)], arrowRef([exprRef(110, 2)], exprRef(111, 2)))], exprRef(12, 2))),
-    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(106, 2)], exprRef(113, 0)))], arrowRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))], exprRef(10, 2)))),
+    exprTypeRule('b', arrowRef([arrowRef([exprRef(104, 1)], arrowRef([exprRef(110, 1)], exprRef(111, 1)))], exprRef(12, 1))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(106, 1)], exprRef(113, 0)))], arrowRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))], exprRef(10, 1)))),
     exprTypeRule('d', arrowRef([exprRef(13, 0)], arrowRef([exprRef(112, 0)], exprRef(113, 0)))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(5, 0), exprRef(13, 0)),
-    assignabilityRule(exprRef(102, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(106, 2)], exprRef(113, 0)))),
-    assignabilityRule(exprRef(104, 2), arrowRef([exprRef(100, 2)], arrowRef([exprRef(106, 2)], exprRef(113, 0)))),
-    assignabilityRule(exprRef(108, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))),
-    assignabilityRule(exprRef(110, 2), arrowRef([exprRef(102, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2)))),
-    assignabilityRule(exprRef(100, 2), intersectionRef([arrowRef([exprRef(100, 2)], arrowRef([exprRef(106, 2)], exprRef(113, 0))), exprRef(13, 0)])),
-    assignabilityRule(exprRef(10, 2), intersectionRef([exprRef(113, 0), exprRef(109, 2), exprRef(111, 2)])),
-    assignabilityRule(exprRef(106, 2), intersectionRef([arrowRef([exprRef(102, 2)], arrowRef([exprRef(108, 2)], exprRef(109, 2))), exprRef(112, 0)])),
+    assignabilityRule(exprRef(102, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(106, 1)], exprRef(113, 0)))),
+    assignabilityRule(exprRef(104, 1), arrowRef([exprRef(100, 1)], arrowRef([exprRef(106, 1)], exprRef(113, 0)))),
+    assignabilityRule(exprRef(108, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))),
+    assignabilityRule(exprRef(110, 1), arrowRef([exprRef(102, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1)))),
+    assignabilityRule(exprRef(100, 1), intersectionRef([arrowRef([exprRef(100, 1)], arrowRef([exprRef(106, 1)], exprRef(113, 0))), exprRef(13, 0)])),
+    assignabilityRule(exprRef(10, 1), intersectionRef([exprRef(113, 0), exprRef(109, 1), exprRef(111, 1)])),
+    assignabilityRule(exprRef(106, 1), intersectionRef([arrowRef([exprRef(102, 1)], arrowRef([exprRef(108, 1)], exprRef(109, 1))), exprRef(112, 0)])),
   ]
 
   const appliedRules = [
