@@ -1,5 +1,4 @@
 import * as F from '@awerlogus/data-types/lib/function.js'
-import * as I from '@awerlogus/data-types/lib/iterable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import assert from 'node:assert'
 
@@ -55,13 +54,11 @@ const intersectArrays = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArray<T>, 
 
 // SECTION Types
 
-type ExprRef = Readonly<{ type: 'expr', id: number }>
+type ExprRef = Readonly<{ type: 'expr', id: number, depth: number }>
+
+type ParamRef = Readonly<{ type: 'param', id: number }>
 
 type ResultRef = Readonly<{ type: 'result', id: number }>
-
-type FreeParamRef = Readonly<{ type: 'free-param', id: number }>
-
-type BoundParamRef = Readonly<{ type: 'bound-param', id: number }>
 
 type ArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<Ref>, result: Ref }>
 
@@ -69,35 +66,25 @@ type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
 
 type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
 
-type Ref = ExprRef | ResultRef | FreeParamRef | BoundParamRef | ArrowRef | UnionRef | IntersectionRef
+type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef
 
 type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
-type FreeParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<FreeParamLikeRef>, result: FreeParamLikeRef }>
-
-type BoundParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<BoundParamLikeRef>, result: BoundParamLikeRef }>
-
-type ExprBoundParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprBoundParamLikeRef>, result: ExprBoundParamLikeRef }>
+type ParamArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ParamLikeRef>, result: ParamLikeRef }>
 
 type ExprLikeRef = ExprRef | ExprArrowRef
 
-type FreeParamLikeRef = FreeParamRef | FreeParamArrowRef
-
-type BoundParamLikeRef = BoundParamRef | BoundParamArrowRef
-
-type ExprBoundParamLikeRef = ExprLikeRef | BoundParamLikeRef | ExprBoundParamArrowRef
+type ParamLikeRef = ParamRef | ParamArrowRef
 
 // SECTION Library
 
 // Constructors
 
-export const exprRef = (id: number): Ref => ({ type: 'expr', id })
+export const exprRef = (id: number, depth: number): Ref => ({ type: 'expr', id, depth })
+
+export const paramRef = (id: number): Ref => ({ type: 'param', id })
 
 export const resultRef = (id: number): Ref => ({ type: 'result', id })
-
-export const freeParamRef = (id: number): Ref => ({ type: 'free-param', id })
-
-export const boundParamRef = (id: number): Ref => ({ type: 'bound-param', id })
 
 export const arrowRef = (params: ReadonlyArray<Ref>, result: Ref): Ref => ({ type: 'arrow', params, result })
 
@@ -117,30 +104,50 @@ const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ?
 
 const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
 
-const exprRefToBoundParamRef = (ref: ExprRef): Ref => boundParamRef(ref.id)
+const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
 
-const boundParamRefToFreeParamRef = (ref: BoundParamRef): Ref => freeParamRef(ref.id)
-
-const boundParamLikeRefToFreeParamLikeRef = (ref: BoundParamLikeRef): Ref => {
-  if (isBoundParamRef(ref)) {
-    return boundParamRefToFreeParamRef(ref)
+const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
+  if (isExprRef(ref)) {
+    return exprRefToParamRef(ref)
   }
 
-  const params = ref.params.map(boundParamLikeRefToFreeParamLikeRef)
-  const result = boundParamLikeRefToFreeParamLikeRef(ref.result)
+  const params = ref.params.map(exprLikeRefToParamLikeRef)
+  const result = exprLikeRefToParamLikeRef(ref.result)
 
   return arrowRef(params, result)
+}
+
+// Getters
+
+const minExprLikeRefDepth = (ref: ExprLikeRef): number => {
+  if (isExprRef(ref)) {
+    return ref.depth
+  }
+
+  const paramDepths = ref.params.map(minExprLikeRefDepth)
+  const resultDepth = minExprLikeRefDepth(ref.result)
+
+  return Math.min(...paramDepths, resultDepth)
+}
+
+const maxExprLikeRefDepth = (ref: ExprLikeRef): number => {
+  if (isExprRef(ref)) {
+    return ref.depth
+  }
+
+  const paramDepths = ref.params.map(minExprLikeRefDepth)
+  const resultDepth = minExprLikeRefDepth(ref.result)
+
+  return Math.max(...paramDepths, resultDepth)
 }
 
 // Predicates
 
 const isExprRef = (ref: Ref): ref is ExprRef => ref.type === 'expr'
 
+const isParamRef = (ref: Ref): ref is ParamRef => ref.type === 'param'
+
 const isResultRef = (ref: Ref): ref is ResultRef => ref.type === 'result'
-
-const isFreeParamRef = (ref: Ref): ref is FreeParamRef => ref.type === 'free-param'
-
-const isBoundParamRef = (ref: Ref): ref is BoundParamRef => ref.type === 'bound-param'
 
 const isArrowRef = (ref: Ref): ref is ArrowRef => ref.type === 'arrow'
 
@@ -166,57 +173,15 @@ const isExprArrowRef = (ref: Ref): ref is ExprArrowRef => {
   return true
 }
 
-const isBoundParamArrowRef = (ref: Ref): ref is BoundParamArrowRef => {
-  if (!isArrowRef(ref)) {
-    return false
-  }
-
-  for (const boundParam of ref.params) {
-    if (!isBoundParamLikeRef(boundParam)) {
-      return false
-    }
-  }
-
-  if (!isBoundParamLikeRef(ref.result)) {
-    return false
-  }
-
-  return true
-}
-
-const isExprBoundParamArrowRef = (ref: Ref): ref is ExprBoundParamArrowRef => {
-  if (!isArrowRef(ref)) {
-    return false
-  }
-
-  for (const boundParam of ref.params) {
-    if (!isExprBoundParamLikeRef(boundParam)) {
-      return false
-    }
-  }
-
-  if (!isExprBoundParamLikeRef(ref.result)) {
-    return false
-  }
-
-  return true
-}
-
 const isExprLikeRef = (ref: Ref): ref is ExprLikeRef => isExprRef(ref) || isExprArrowRef(ref)
-
-const isBoundParamLikeRef = (ref: Ref): ref is BoundParamLikeRef => isBoundParamRef(ref) || isBoundParamArrowRef(ref)
-
-const isExprBoundParamLikeRef = (ref: Ref): ref is ExprBoundParamLikeRef => isExprRef(ref) || isBoundParamRef(ref) || isExprBoundParamArrowRef(ref)
 
 // Serialization
 
-const serializeExprRef = (ref: ExprRef): string => `$${ref.id}`
+const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
+
+const serializeParamRef = (ref: ParamRef): string => `'${ref.id}`
 
 const serializeResultRef = (ref: ResultRef): string => `#${ref.id}`
-
-const serializeFreeParamRef = (ref: FreeParamRef): string => `\`${ref.id}`
-
-const serializeBoundParamRef = (ref: BoundParamRef): string => `'${ref.id}`
 
 const serializeArrowRef = (ref: ArrowRef): string => `[(${ref.params.map(serializeRef).join(', ')}) => ${serializeRef(ref.result)}]`
 
@@ -227,9 +192,8 @@ const serializeIntersectionRef = (ref: IntersectionRef): string => `[${ref.refs.
 const serializeRef = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRef(ref)
+    case 'param': return serializeParamRef(ref)
     case 'result': return serializeResultRef(ref)
-    case 'free-param': return serializeFreeParamRef(ref)
-    case 'bound-param': return serializeBoundParamRef(ref)
     case 'arrow': return serializeArrowRef(ref)
     case 'union': return serializeUnionRef(ref)
     case 'intersection': return serializeIntersectionRef(ref)
@@ -237,13 +201,11 @@ const serializeRef = (ref: Ref): string => {
   }
 }
 
-const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id})`
+const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id}, ${ref.depth})`
+
+const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id})`
 
 const serializeResultRefAsConstructor = (ref: ResultRef): string => `resultRef(${ref.id})`
-
-const serializeFreeParamRefAsConstructor = (ref: FreeParamRef): string => `freeParamRef(${ref.id})`
-
-const serializeBoundParamRefAsConstructor = (ref: BoundParamRef): string => `boundParamRef(${ref.id})`
 
 const serializeArrowRefAsConstructor = (ref: ArrowRef): string => `arrowRef([${ref.params.map(serializeRefAsConstructor).join(', ')}], ${serializeRefAsConstructor(ref.result)})`
 
@@ -254,9 +216,8 @@ const serializeIntersectionRefAsConstructor = (ref: IntersectionRef): string => 
 const serializeRefAsConstructor = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefAsConstructor(ref)
+    case 'param': return serializeParamRefAsConstructor(ref)
     case 'result': return serializeResultRefAsConstructor(ref)
-    case 'free-param': return serializeFreeParamRefAsConstructor(ref)
-    case 'bound-param': return serializeBoundParamRefAsConstructor(ref)
     case 'arrow': return serializeArrowRefAsConstructor(ref)
     case 'union': return serializeUnionRefAsConstructor(ref)
     case 'intersection': return serializeIntersectionRefAsConstructor(ref)
@@ -268,11 +229,9 @@ const serializeRefAsConstructor = (ref: Ref): string => {
 
 const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref2.id
 
+const paramRefsEqual = (ref1: ParamRef, ref2: ParamRef): boolean => ref1.id === ref2.id
+
 const resultRefsEqual = (ref1: ResultRef, ref2: ResultRef): boolean => ref1.id === ref2.id
-
-const freeParamRefsEqual = (ref1: FreeParamRef, ref2: FreeParamRef): boolean => ref1.id === ref2.id
-
-const boundParamRefsEqual = (ref1: BoundParamRef, ref2: BoundParamRef): boolean => ref1.id === ref2.id
 
 const arrowRefsEqual = (ref1: ArrowRef, ref2: ArrowRef): boolean => refArraysEqual(ref1.params, ref2.params) && refsEqual(ref1.result, ref2.result)
 
@@ -283,9 +242,8 @@ const intersectionRefsEqual = (ref1: IntersectionRef, ref2: IntersectionRef): bo
 const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
   switch (ref1.type) {
     case 'expr': return isExprRef(ref2) && exprRefsEqual(ref1, ref2)
+    case 'param': return isParamRef(ref2) && paramRefsEqual(ref1, ref2)
     case 'result': return isResultRef(ref2) && resultRefsEqual(ref1, ref2)
-    case 'free-param': return isFreeParamRef(ref2) && freeParamRefsEqual(ref1, ref2)
-    case 'bound-param': return isBoundParamRef(ref2) && boundParamRefsEqual(ref1, ref2)
     case 'arrow': return isArrowRef(ref2) && arrowRefsEqual(ref1, ref2)
     case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
     case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
@@ -313,11 +271,9 @@ const uniqueRefs = (refs: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
 
 const replaceRefInExprRef = (ref: ExprRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
+const replaceRefInParamRef = (ref: ParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
 const replaceRefInResultRef = (ref: ResultRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
-
-const replaceRefInFreeParamRef = (ref: FreeParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
-
-const replaceRefInBoundParamRef = (ref: BoundParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
 const replaceRefInsideArrowRef = (ref: ArrowRef, from: Ref, to: Ref): Ref => arrowRef(ref.params.map(boundParam => replaceRef(boundParam, from, to)), replaceRef(ref.result, from, to))
 
@@ -362,9 +318,8 @@ const replaceRefInIntersectionRef = (ref: IntersectionRef, from: Ref, to: Ref): 
 const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
   switch (inRef.type) {
     case 'expr': return replaceRefInExprRef(inRef, from, to)
+    case 'param': return replaceRefInParamRef(inRef, from, to)
     case 'result': return replaceRefInResultRef(inRef, from, to)
-    case 'free-param': return replaceRefInFreeParamRef(inRef, from, to)
-    case 'bound-param': return replaceRefInBoundParamRef(inRef, from, to)
     case 'arrow': return replaceRefInArrowRef(inRef, from, to)
     case 'union': return replaceRefInUnionRef(inRef, from, to)
     case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)
@@ -574,7 +529,7 @@ function arrowCardinalityRule(rule: Rule, _state: State) {
   return false
 }
 
-function arrowsEqualityRule(rule: Rule, state: State) {
+function arrowToArrowEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -593,7 +548,7 @@ function arrowsEqualityRule(rule: Rule, state: State) {
   return true
 }
 
-function exprEqualityRule(rule: Rule, state: State) {
+function exprToExprEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -604,27 +559,14 @@ function exprEqualityRule(rule: Rule, state: State) {
 
   removeRule(state.rules, rule)
   replaceRefInRules(state.rules, rule.left, rule.right)
+  replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprRefToParamRef(rule.right))
+
+  assert(rule.left.depth === rule.right.depth)
 
   return true
 }
 
-function boundParamsEqualityRule(rule: Rule, state: State) {
-  if (!isEqualityRule(rule)) {
-    return false
-  }
-
-  if (!isBoundParamRef(rule.left) || !isBoundParamRef(rule.right)) {
-    return false
-  }
-
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.left, rule.right)
-  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.left), boundParamRefToFreeParamRef(rule.right))
-
-  return true
-}
-
-function exprArrowEqualityRule(rule: Rule, state: State) {
+function exprToArrowEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -636,72 +578,22 @@ function exprArrowEqualityRule(rule: Rule, state: State) {
   removeRule(state.rules, rule)
   replaceRefInRules(state.rules, rule.left, rule.right)
 
-  return true
-}
+  if (isExprLikeRef(rule.right)) {
+    assert(rule.left.depth === minExprLikeRefDepth(rule.right))
+    assert(rule.left.depth === maxExprLikeRefDepth(rule.right))
 
-function exprBoundParamEqualityRule(rule: Rule, state: State) {
-  if (!isEqualityRule(rule)) {
-    return false
+    replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(rule.right))
   }
-
-  if (!isExprRef(rule.left) || !isBoundParamRef(rule.right)) {
-    return false
-  }
-
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.left, rule.right)
 
   return true
 }
 
-function boundParamExprArrowEqualityRule(rule: Rule, state: State) {
+function arrowToExprEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
   }
 
-  if (!isBoundParamRef(rule.left) || !isExprArrowRef(rule.right)) {
-    return false
-  }
-
-  const replaceArrowRefs = (arrowRef: ExprArrowRef) => {
-    const refs = I.concat(arrowRef.params, [arrowRef.result])
-
-    for (const ref of refs) {
-      if (isArrowRef(ref)) {
-        replaceArrowRefs(ref)
-      } else {
-        replaceRefInRules(state.rules, ref, exprRefToBoundParamRef(ref))
-      }
-    }
-  }
-
-  replaceArrowRefs(rule.right)
-
-  return true
-}
-
-function boundParamBoundParamArrowEqualityRule(rule: Rule, state: State) {
-  if (!isEqualityRule(rule)) {
-    return false
-  }
-
-  if (!isBoundParamRef(rule.left) || !isBoundParamArrowRef(rule.right)) {
-    return false
-  }
-
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.left, rule.right)
-  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.left), boundParamLikeRefToFreeParamLikeRef(rule.right))
-
-  return true
-}
-
-function arrowToAtomEqualityRule(rule: Rule, state: State) {
-  if (!isEqualityRule(rule)) {
-    return false
-  }
-
-  if (!isArrowRef(rule.left) || !(isExprRef(rule.right) || isBoundParamRef(rule.right))) {
+  if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
     return false
   }
 
@@ -711,7 +603,7 @@ function arrowToAtomEqualityRule(rule: Rule, state: State) {
   return true
 }
 
-function arrowsAssignabilityRule(rule: Rule, state: State) {
+function arrowToArrowAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -730,51 +622,36 @@ function arrowsAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function exprBoundParamArrowToExprAssignabilityRule(rule: Rule, state: State) {
+function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprBoundParamArrowRef(rule.left) || !isExprRef(rule.right)) {
+  if (!isExprArrowRef(rule.left) || !isExprRef(rule.right)) {
     return false
   }
 
-  const params = rule.left.params.map(() => exprRef(nextRefId(state)))
-  const result = exprRef(nextRefId(state))
+  const depth = rule.right.depth
 
-  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
+  const params = rule.left.params.map(() => exprRef(nextRefId(state), depth))
+  const result = exprRef(nextRefId(state), depth)
+
+  const exprArrow = arrowRef(params, result)
+
+  assert(isExprArrowRef(exprArrow))
+
+  replaceRefInRules(state.rules, rule.right, exprArrow)
+  replaceRefInRules(state.rules, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
 
   return true
 }
 
-function exprBoundParamArrowToBoundParamAssignabilityRule(rule: Rule, state: State) {
+function multipleExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprBoundParamArrowRef(rule.left) || !isBoundParamRef(rule.right)) {
-    return false
-  }
-
-  const params = rule.left.params.map(() => boundParamRef(nextRefId(state)))
-  const result = boundParamRef(nextRefId(state))
-
-  const boundParamArrow = arrowRef(params, result)
-
-  assert(isBoundParamArrowRef(boundParamArrow))
-
-  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
-  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.right), boundParamLikeRefToFreeParamLikeRef(boundParamArrow))
-
-  return true
-}
-
-function multipleExprOrBoundParamAssignabilityRule(rule: Rule, state: State) {
-  if (!isAssignabilityRule(rule)) {
-    return false
-  }
-
-  if (!isBoundParamRef(rule.left) && !isExprRef(rule.left)) {
+  if (!isExprRef(rule.left) && !isExprRef(rule.left)) {
     return false
   }
 
@@ -792,19 +669,21 @@ function multipleExprOrBoundParamAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function multipleExprLikeToBoundParamAssignabilityRule(rule: Rule, state: State) {
+function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprLikeRef(rule.left) || !isBoundParamRef(rule.right)) {
+  if (!isExprLikeRef(rule.left) || !isExprRef(rule.right)) {
     return false
   }
+
+  const depth = rule.right.depth
 
   const rulesToRemove = state.rules
     .filter(_rule => isAssignabilityRule(_rule))
     .filter(_rule => refsEqual(rule.right, _rule.right))
-    .filter(_rule => isExprLikeRef(_rule.left))
+    .filter(_rule => isExprLikeRef(_rule.left) && minExprLikeRefDepth(_rule.left) < depth)
 
   if (rulesToRemove.length <= 1) {
     return false
@@ -818,12 +697,16 @@ function multipleExprLikeToBoundParamAssignabilityRule(rule: Rule, state: State)
   return true
 }
 
-function exprLikeToBoundParamAssignabilityRule(rule: Rule, state: State) {
+function exprLikeToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isBoundParamRef(rule.right)) {
+  if (!isExprRef(rule.right)) {
+    return false
+  }
+
+  if (isExprRef(rule.left) && rule.right.depth <= rule.left.depth) {
     return false
   }
 
@@ -833,90 +716,54 @@ function exprLikeToBoundParamAssignabilityRule(rule: Rule, state: State) {
 
   removeRule(state.rules, rule)
   replaceRefInRules(state.rules, rule.right, rule.left)
-  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.right), rule.left)
+  replaceRefInRules(state.rules, exprRefToParamRef(rule.right), rule.left)
 
   return true
 }
 
-function boundParamArrowToBoundParamAssignabilityRule(rule: Rule, state: State) {
+function exprToLowerDepthArrowAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isBoundParamArrowRef(rule.left) || !isBoundParamRef(rule.right)) {
+  if (!isExprRef(rule.left) || !isExprArrowRef(rule.right)) {
     return false
   }
 
-  const params = rule.left.params.map(() => boundParamRef(nextRefId(state)))
-  const result = boundParamRef(nextRefId(state))
-
-  const boundParamArrow = arrowRef(params, result)
-
-  assert(isBoundParamArrowRef(boundParamArrow))
-
-  replaceRefInRules(state.rules, rule.right, arrowRef(params, result))
-  replaceRefInRules(state.rules, boundParamRefToFreeParamRef(rule.right), boundParamLikeRefToFreeParamLikeRef(boundParamArrow))
-
-  return true
-}
-
-function exprToBoundParamHavingArrowAssignabilityRule(rule: Rule, state: State) {
-  if (!isAssignabilityRule(rule)) {
+  if (maxExprLikeRefDepth(rule.right) <= rule.left.depth) {
     return false
   }
 
-  if (!isExprRef(rule.left) || !(isExprBoundParamArrowRef(rule.right) && !isExprArrowRef(rule.right))) {
-    return false
-  }
+  const depth = rule.left.depth
 
-  const params = rule.right.params.map(() => exprRef(nextRefId(state)))
-  const result = exprRef(nextRefId(state))
+  const params = rule.right.params.map(() => exprRef(nextRefId(state), depth))
+  const result = exprRef(nextRefId(state), depth)
 
-  replaceRefInRules(state.rules, rule.left, arrowRef(params, result))
+  const exprArrow = arrowRef(params, result)
 
-  return true
-}
+  assert(isExprArrowRef(exprArrow))
 
-function unionToArrowAssignabilityRule(rule: Rule, state: State) {
-  if (!isAssignabilityRule(rule)) {
-    return false
-  }
-
-  if (!isUnionRef(rule.left) || !(isArrowRef(rule.right) || isUnionRef(rule.right) || isIntersectionRef(rule.right))) {
-    return false
-  }
-
-  removeRule(state.rules, rule)
-
-  for (const ref of rule.left.refs) {
-    addRule(state.rules, assignabilityRule(ref, rule.right))
-  }
+  replaceRefInRules(state.rules, rule.left, exprArrow)
+  replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(exprArrow))
 
   return true
 }
 
 const unifiers = [
   arrowCardinalityRule,
-  arrowToAtomEqualityRule,
-  boundParamExprArrowEqualityRule,
-  boundParamBoundParamArrowEqualityRule,
-  exprBoundParamEqualityRule,
-  exprEqualityRule,
-  boundParamsEqualityRule,
-  exprArrowEqualityRule,
-  arrowsEqualityRule,
-  unionToArrowAssignabilityRule,
-  multipleExprLikeToBoundParamAssignabilityRule,
-  exprBoundParamArrowToBoundParamAssignabilityRule,
-  exprBoundParamArrowToExprAssignabilityRule,
-  exprLikeToBoundParamAssignabilityRule,
-  arrowsAssignabilityRule,
-  boundParamArrowToBoundParamAssignabilityRule,
-  exprToBoundParamHavingArrowAssignabilityRule,
-  multipleExprOrBoundParamAssignabilityRule,
+  arrowToExprEqualityRule,
+  exprToExprEqualityRule,
+  exprToArrowEqualityRule,
+  arrowToArrowEqualityRule,
+  multipleExprLikeToExprAssignabilityRule,
+  exprArrowToExprAssignabilityRule,
+  exprLikeToExprAssignabilityRule,
+  arrowToArrowAssignabilityRule,
+  exprToLowerDepthArrowAssignabilityRule,
+  multipleExprAssignabilityRule,
 ]
 
-export const unifyState = (state: State) => ({ state, unifiers: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
+export const unifyState = (state: State) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
 
