@@ -529,6 +529,42 @@ function arrowCardinalityRule(rule: Rule, _state: State) {
   return false
 }
 
+function multipleSubtypeRule(rule: Rule, state: State) {
+  if (!isSubtypeRule(rule)) {
+    return false
+  }
+
+  assert(isResultRef(rule.right))
+
+  const rulesToRemove = state.rules
+    .filter(_rule => isSubtypeRule(_rule))
+    .filter(_rule => refsEqual(rule.right, _rule.right))
+
+  if (rulesToRemove.length <= 1) {
+    return false
+  }
+
+  const newRule = subtypeRule(unionRef(rulesToRemove.map(rule => rule.left)), rule.right)
+
+  removeRules(state.rules, rulesToRemove)
+  addRule(state.rules, newRule)
+
+  return true
+}
+
+function subtypeReplacementRule(rule: Rule, state: State) {
+  if (!isSubtypeRule(rule)) {
+    return false
+  }
+
+  assert(isResultRef(rule.right))
+
+  removeRule(state.rules, rule)
+  replaceRefInRules(state.rules, rule.right, rule.left)
+
+  return true
+}
+
 function arrowToArrowEqualityRule(rule: Rule, state: State) {
   if (!isEqualityRule(rule)) {
     return false
@@ -751,6 +787,8 @@ function exprToLowerDepthArrowAssignabilityRule(rule: Rule, state: State) {
 
 const unifiers = [
   arrowCardinalityRule,
+  multipleSubtypeRule,
+  subtypeReplacementRule,
   arrowToExprEqualityRule,
   exprToExprEqualityRule,
   exprToArrowEqualityRule,
