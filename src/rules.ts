@@ -225,6 +225,30 @@ const serializeRefAsConstructor = (ref: Ref): string => {
   }
 }
 
+const serializeExprRefToCode = (ref: ExprRef): string => `$${ref.id}`
+
+const serializeParamRefToCode = (ref: ParamRef): string => `$${ref.id}`
+
+const serializeResultRefToCode = (ref: ResultRef): string => `$${ref.id}`
+
+const serializeArrowRefToCode = (ref: ArrowRef): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param)}`).join(', ')}) => ${serializeRefToCode(ref.result)})`
+
+const serializeUnionRefToCode = (ref: UnionRef): string => ref.refs.map(serializeRefToCode).join(' | ')
+
+const serializeIntersectionRefToCode = (ref: IntersectionRef): string => ref.refs.map(serializeRefToCode).join(' & ')
+
+const serializeRefToCode = (ref: Ref): string => {
+  switch(ref.type) {
+    case 'expr': return serializeExprRefToCode(ref)
+    case 'param': return serializeParamRefToCode(ref)
+    case 'result': return serializeResultRefToCode(ref)
+    case 'arrow': return serializeArrowRefToCode(ref)
+    case 'union': return serializeUnionRefToCode(ref)
+    case 'intersection': return serializeIntersectionRefToCode(ref)
+    default: F.absurd(ref)
+  }
+}
+
 // Equality
 
 const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref2.id
@@ -401,6 +425,18 @@ const serializeRuleAsConstructor = (rule: Rule): string => {
   }
 }
 
+const serializeAssignabilityRuleToCode = (rule: AssignabilityRule): string => `${serializeRefToCode(rule.left)} extends ${serializeRefToCode(rule.right)}`
+
+const serializeExprTypeRuleToCode = (rule: ExprTypeRule): string => `${rule.left}: ${serializeRefToCode(rule.right)}`
+
+const serializeRuleToCode = (rule: Rule): string => {
+  switch (rule.type) {
+    case ':-': return serializeAssignabilityRuleToCode(rule)
+    case ':': return serializeExprTypeRuleToCode(rule)
+    default: F.never()
+  }
+}
+
 // Ref replacement
 
 const replaceRefInEqualityRule = (rule: EqualityRule, from: Ref, to: Ref): Rule => equalityRule(replaceRef(rule.left, from, to), replaceRef(rule.right, from, to))
@@ -509,6 +545,8 @@ const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state
 }
 
 export const rulesToConstructors = (rules: ReadonlyArray<Rule>) => `[\n${rules.map(F.flow(serializeRuleAsConstructor, line => `  ${line},`)).join('\n')}\n]`
+
+export const rulesToCode = (rules: ReadonlyArray<Rule>) => rules.map(serializeRuleToCode).join('\n')
 
 // MODULE Rule unification testing
 
