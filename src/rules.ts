@@ -546,7 +546,7 @@ const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state
 
 export const rulesToConstructors = (rules: ReadonlyArray<Rule>) => `[\n${rules.map(F.flow(serializeRuleAsConstructor, line => `  ${line},`)).join('\n')}\n]`
 
-export const rulesToCode = (rules: ReadonlyArray<Rule>) => rules.map(serializeRuleToCode).join('\n')
+export const rulesToCode = (rules: ReadonlyArray<Rule>) => rules.map(F.flow(serializeRuleToCode, line => `// ${line}`)).join('\n')
 
 // MODULE Rule unification testing
 
