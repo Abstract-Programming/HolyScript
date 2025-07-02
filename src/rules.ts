@@ -843,15 +843,9 @@ export const unifyState = (state: State) => ({ state, appliedRules: Array.from(u
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
 
-// nested top arrow
 // return types
 // ifs
 // nested arrows
-
-// const a = (b, c, d) => {
-//   b(c)
-//   b(d)
-// }
 
 // const a = (b) => {
 //   return () => {
