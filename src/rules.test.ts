@@ -2949,3 +2949,182 @@ Deno.test('Case 57 test', () => {
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
 })
+
+Deno.test('Case 58 test', () => {
+  // const a = (b) => b
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 1)),
+    exprTypeRule('b', exprRef(2, 1)),
+    equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
+    subtypeRule(exprRef(2, 1), resultRef(4)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([paramRef(2)], exprRef(2, 1))),
+    exprTypeRule('b', exprRef(2, 1)),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'exprToArrowEqualityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
+
+Deno.test('Case 59 test', () => {
+  // const a = (b) => {
+  //   return () => {
+  //     return b
+  //   }
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 1)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', exprRef(3, 2)),
+    equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(4))),
+    equalityRule(exprRef(3, 2), arrowRef([], resultRef(5))),
+    subtypeRule(exprRef(3, 2), resultRef(4)),
+    subtypeRule(exprRef(2, 1), resultRef(5)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([paramRef(2)], arrowRef([], exprRef(2, 1)))),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', arrowRef([], exprRef(2, 1))),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
+
+Deno.test('Case 60 test', () => {
+  // const a = (b) => {
+  //   return (c) => {
+  //     return c
+  //   }
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 1)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', exprRef(3, 2)),
+    exprTypeRule('c', exprRef(4, 2)),
+    equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
+    equalityRule(exprRef(3, 2), arrowRef([paramRef(4)], resultRef(6))),
+    subtypeRule(exprRef(3, 2), resultRef(5)),
+    subtypeRule(exprRef(4, 2), resultRef(6)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([paramRef(2)], arrowRef([paramRef(4)], exprRef(4, 2)))),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', arrowRef([paramRef(4)], exprRef(4, 2))),
+    exprTypeRule('c', exprRef(4, 2)),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
+
+Deno.test('Case 61 test', () => {
+  // const a = (b) => {
+  //   return (c) => {
+  //     return b(c)
+  //   }
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 1)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', exprRef(3, 2)),
+    exprTypeRule('c', exprRef(4, 2)),
+    equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
+    equalityRule(exprRef(3, 2), arrowRef([paramRef(4)], resultRef(6))),
+    subtypeRule(exprRef(3, 2), resultRef(5)),
+    equalityRule(exprRef(2, 1), arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    assignabilityRule(exprRef(4, 2), exprRef(7, 1)),
+    subtypeRule(exprRef(8, 1), resultRef(6)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([paramRef(7)], paramRef(8))], arrowRef([paramRef(4)], exprRef(8, 1)))),
+    exprTypeRule('b', arrowRef([exprRef(7, 1)], exprRef(8, 1))),
+    exprTypeRule('$2', arrowRef([paramRef(4)], exprRef(8, 1))),
+    exprTypeRule('c', exprRef(4, 2)),
+    assignabilityRule(exprRef(4, 2), exprRef(7, 1)),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
+
+Deno.test('Case 62 test', () => {
+  // const a = (b) => {
+  //   return (c) => {
+  //     return c(b)
+  //   }
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 1)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', exprRef(3, 2)),
+    exprTypeRule('c', exprRef(4, 2)),
+    equalityRule(exprRef(1, 1), arrowRef([paramRef(2)], resultRef(5))),
+    equalityRule(exprRef(3, 2), arrowRef([paramRef(4)], resultRef(6))),
+    subtypeRule(exprRef(3, 2), resultRef(5)),
+    equalityRule(exprRef(4, 2), arrowRef([exprRef(7, 2)], exprRef(8, 2))),
+    assignabilityRule(exprRef(2, 1), exprRef(7, 2)),
+    subtypeRule(exprRef(8, 2), resultRef(6)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([paramRef(2)], arrowRef([arrowRef([exprRef(2, 1)], paramRef(8))], exprRef(8, 2)))),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('$2', arrowRef([arrowRef([exprRef(2, 1)], paramRef(8))], exprRef(8, 2))),
+    exprTypeRule('c', arrowRef([exprRef(2, 1)], exprRef(8, 2))),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprLikeToExprAssignabilityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})

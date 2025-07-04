@@ -653,9 +653,6 @@ function exprToArrowEqualityRule(rule: Rule, state: State) {
   replaceRefInRules(state.rules, rule.left, rule.right)
 
   if (isExprLikeRef(rule.right)) {
-    assert(rule.left.depth === minExprLikeRefDepth(rule.right))
-    assert(rule.left.depth === maxExprLikeRefDepth(rule.right))
-
     replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(rule.right))
   }
 
@@ -842,16 +839,6 @@ const unifiers = [
 export const unifyState = (state: State) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
-
-// return types
-// ifs
-// nested arrows
-
-// const a = (b) => {
-//   return () => {
-//     return b
-//   }
-// }
 
 // const a = (b) => {
 //   const c = (d) => {
