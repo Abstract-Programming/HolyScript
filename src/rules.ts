@@ -238,7 +238,7 @@ const serializeUnionRefToCode = (ref: UnionRef): string => ref.refs.map(serializ
 const serializeIntersectionRefToCode = (ref: IntersectionRef): string => ref.refs.map(serializeRefToCode).join(' & ')
 
 const serializeRefToCode = (ref: Ref): string => {
-  switch(ref.type) {
+  switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref)
     case 'param': return serializeParamRefToCode(ref)
     case 'result': return serializeResultRefToCode(ref)
