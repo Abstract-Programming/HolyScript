@@ -3780,9 +3780,9 @@ Deno.test('Case 71 test', () => {
     equalityRule(exprRef(4, 1), exprRef(5, 1)),
     equalityRule(exprRef(5, 1), arrowRef([paramRef(6)], resultRef(8))),
     equalityRule(exprRef(2, 0), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
-    assignabilityRule(exprRef(6, 2), exprRef(2, 0)),
+    assignabilityRule(exprRef(6, 2), exprRef(9, 0)),
     equalityRule(exprRef(4, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
-    assignabilityRule(exprRef(3, 1), exprRef(12, 1)),
+    assignabilityRule(exprRef(3, 1), exprRef(11, 1)),
   ]
 
   const resultRules = [
@@ -3792,8 +3792,8 @@ Deno.test('Case 71 test', () => {
     exprTypeRule('c', arrowRef([paramRef(6)], voidRef)),
     exprTypeRule('$2', arrowRef([paramRef(6)], voidRef)),
     exprTypeRule('d', exprRef(6, 2)),
-    assignabilityRule(exprRef(6, 2), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
-    assignabilityRule(exprRef(100, 2), arrowRef([exprRef(9, 0)], exprRef(10, 0))),
+    assignabilityRule(exprRef(6, 2), exprRef(9, 0)),
+    assignabilityRule(exprRef(3, 1), exprRef(9, 0)),
   ]
 
   const appliedRules = [
@@ -3805,8 +3805,8 @@ Deno.test('Case 71 test', () => {
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'havingVoidEqualityRule',
-    'havingVoidEqualityRule',
     'paramToExprEqualityRule',
+    'exprToParamAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
