@@ -784,12 +784,12 @@ function arrowToArrowAssignabilityRule(rule: Rule, state: State) {
   return true
 }
 
-function exprArrowToExprAssignabilityRule(rule: Rule, state: State) {
+function arrowToExprAssignabilityRule(rule: Rule, state: State) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprArrowRef(rule.left) || !isExprRef(rule.right)) {
+  if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
     return false
   }
 
@@ -919,7 +919,7 @@ const unifiers = [
   exprToParamAssignabilityRule,
   paramToExprAssignabilityRule,
   multipleExprLikeToExprAssignabilityRule,
-  exprArrowToExprAssignabilityRule,
+  arrowToExprAssignabilityRule,
   exprLikeToExprAssignabilityRule,
   arrowToArrowAssignabilityRule,
   exprToLowerDepthOrParamHavingArrowAssignabilityRule,
