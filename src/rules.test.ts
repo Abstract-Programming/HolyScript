@@ -3535,3 +3535,173 @@ Deno.test('Case 68 test', () => {
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
 })
+
+Deno.test('Case 69 test', () => {
+  // const a = (b) => {
+  //   const c = (d) => (e) => {
+  //     d(e)
+  //     return e(d)
+  //   }
+  //
+  //   return c(b)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 0)),
+    exprTypeRule('b', exprRef(2, 1)),
+    exprTypeRule('c', exprRef(3, 1)),
+    exprTypeRule('$2', exprRef(4, 1)),
+    exprTypeRule('d', exprRef(5, 2)),
+    exprTypeRule('$3', exprRef(6, 2)),
+    exprTypeRule('e', exprRef(7, 3)),
+    equalityRule(exprRef(1, 0), arrowRef([paramRef(2)], resultRef(8))),
+    equalityRule(exprRef(3, 1), exprRef(4, 1)),
+    equalityRule(exprRef(4, 1), arrowRef([paramRef(5)], resultRef(9))),
+    equalityRule(exprRef(6, 2), arrowRef([paramRef(7)], resultRef(10))),
+    subtypeRule(exprRef(6, 2), resultRef(9)),
+    equalityRule(exprRef(5, 2), arrowRef([exprRef(11, 2)], exprRef(12, 2))),
+    assignabilityRule(exprRef(7, 3), exprRef(11, 2)),
+    equalityRule(exprRef(7, 3), arrowRef([exprRef(13, 3)], exprRef(14, 3))),
+    assignabilityRule(exprRef(5, 2), exprRef(13, 3)),
+    subtypeRule(exprRef(14, 3), resultRef(10)),
+    equalityRule(exprRef(3, 1), arrowRef([exprRef(15, 1)], exprRef(16, 1))),
+    assignabilityRule(exprRef(2, 1), exprRef(15, 1)),
+    subtypeRule(exprRef(16, 1), resultRef(8)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([arrowRef([arrowRef([paramRef(118)], paramRef(119))], paramRef(115))], paramRef(113))], arrowRef([arrowRef([arrowRef([paramRef(110)], exprRef(113, 1))], paramRef(103))], exprRef(103, 3)))),
+    exprTypeRule('b', arrowRef([arrowRef([arrowRef([exprRef(118, 1)], exprRef(119, 1))], exprRef(115, 1))], exprRef(113, 1))),
+    exprTypeRule('c', arrowRef([arrowRef([arrowRef([arrowRef([paramRef(116)], paramRef(117))], paramRef(105))], paramRef(12))], arrowRef([arrowRef([arrowRef([paramRef(106)], exprRef(12, 2))], paramRef(14))], exprRef(14, 3)))),
+    exprTypeRule('$2', arrowRef([arrowRef([arrowRef([arrowRef([paramRef(116)], paramRef(117))], paramRef(105))], paramRef(12))], arrowRef([arrowRef([arrowRef([paramRef(106)], exprRef(12, 2))], paramRef(14))], exprRef(14, 3)))),
+    exprTypeRule('d', arrowRef([arrowRef([arrowRef([exprRef(116, 2)], exprRef(117, 2))], exprRef(105, 2))], exprRef(12, 2))),
+    exprTypeRule('$3', arrowRef([arrowRef([arrowRef([paramRef(106)], exprRef(12, 2))], paramRef(14))], exprRef(14, 3))),
+    exprTypeRule('e', arrowRef([arrowRef([exprRef(106, 3)], exprRef(12, 2))], exprRef(14, 3))),
+    assignabilityRule(exprRef(14, 3), exprRef(105, 2)),
+    assignabilityRule(exprRef(103, 3), exprRef(115, 1)),
+    assignabilityRule(exprRef(117, 2), exprRef(12, 2)),
+    assignabilityRule(exprRef(119, 1), exprRef(113, 1)),
+    assignabilityRule(exprRef(106, 3), intersectionRef([arrowRef([arrowRef([exprRef(116, 2)], exprRef(117, 2))], exprRef(105, 2)), exprRef(116, 2)])),
+    assignabilityRule(exprRef(110, 3), intersectionRef([arrowRef([arrowRef([exprRef(118, 1)], exprRef(119, 1))], exprRef(115, 1)), exprRef(118, 1)])),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToExprEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'arrowToArrowEqualityRule',
+    'arrowToExprEqualityRule',
+    'arrowToExprEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'arrowToExprAssignabilityRule',
+    'arrowToExprAssignabilityRule',
+    'arrowToExprAssignabilityRule',
+    'arrowToExprAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprToParamAssignabilityRule',
+    'arrowToExprAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprToParamAssignabilityRule',
+    'paramToExprAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'multipleExprAssignabilityRule',
+    'multipleExprAssignabilityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
+
+Deno.test('Case 70 test', () => {
+  // const a = (b) => {
+  //   const c = (d) => {
+  //     return c(d(e))
+  //   }
+  //
+  //   return c(b)
+  // }
+  const rules = [
+    exprTypeRule('$1', exprRef(1, 0)),
+    exprTypeRule('e', exprRef(2, 0)),
+    exprTypeRule('b', exprRef(3, 1)),
+    exprTypeRule('c', exprRef(4, 1)),
+    exprTypeRule('$2', exprRef(5, 1)),
+    exprTypeRule('d', exprRef(6, 2)),
+    equalityRule(exprRef(1, 0), arrowRef([paramRef(3)], resultRef(7))),
+    equalityRule(exprRef(4, 1), exprRef(5, 1)),
+    equalityRule(exprRef(5, 1), arrowRef([paramRef(6)], resultRef(8))),
+    equalityRule(exprRef(6, 2), arrowRef([exprRef(9, 2)], exprRef(10, 2))),
+    assignabilityRule(exprRef(2, 0), exprRef(9, 2)),
+    equalityRule(exprRef(4, 1), arrowRef([exprRef(11, 1)], exprRef(12, 1))),
+    assignabilityRule(exprRef(10, 2), exprRef(11, 1)),
+    subtypeRule(exprRef(12, 1), resultRef(8)),
+    equalityRule(exprRef(4, 1), arrowRef([exprRef(13, 1)], exprRef(14, 1))),
+    assignabilityRule(exprRef(3, 1), exprRef(13, 1)),
+    subtypeRule(exprRef(14, 1), resultRef(7)),
+  ]
+
+  const resultRules = [
+    exprTypeRule('$1', arrowRef([arrowRef([exprRef(2, 0)], arrowRef([exprRef(2, 0)], paramRef(109)))], exprRef(14, 1))),
+    exprTypeRule('e', exprRef(2, 0)),
+    exprTypeRule('b', arrowRef([exprRef(2, 0)], arrowRef([exprRef(2, 0)], exprRef(109, 1)))),
+    exprTypeRule('c', arrowRef([arrowRef([exprRef(2, 0)], arrowRef([exprRef(2, 0)], exprRef(109, 1)))], exprRef(14, 1))),
+    exprTypeRule('$2', arrowRef([arrowRef([exprRef(2, 0)], arrowRef([exprRef(2, 0)], exprRef(109, 1)))], exprRef(14, 1))),
+    exprTypeRule('d', arrowRef([exprRef(2, 0)], arrowRef([exprRef(2, 0)], exprRef(109, 1)))),
+    assignabilityRule(exprRef(109, 1), arrowRef([exprRef(2, 0)], exprRef(109, 1))),
+  ]
+
+  const appliedRules = [
+    'subtypeReplacementRule',
+    'subtypeReplacementRule',
+    'exprToExprEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprToArrowEqualityRule',
+    'arrowToArrowEqualityRule',
+    'arrowToExprEqualityRule',
+    'exprToExprEqualityRule',
+    'exprToArrowEqualityRule',
+    'arrowToArrowEqualityRule',
+    'arrowToExprEqualityRule',
+    'exprToExprEqualityRule',
+    'exprToArrowEqualityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprToParamAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprToParamAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+  ]
+
+  const result = unifyState({ nextRefId: 100, rules })
+
+  assertEquals(result.state.rules, resultRules)
+  assertEquals(result.appliedRules, appliedRules)
+})
