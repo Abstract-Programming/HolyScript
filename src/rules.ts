@@ -66,7 +66,7 @@ type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
 
 type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
 
-type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef
+type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef
 
 type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
@@ -79,6 +79,8 @@ type ExprLikeRef = ExprRef | ExprArrowRef
 type ParamLikeRef = ParamRef | ParamArrowRef
 
 type ExprParamLikeRef = ExprRef | ParamRef | ExprParamArrowRef
+
+type VoidRef = Readonly<{ type: 'void' }>
 
 // SECTION Library
 
@@ -123,6 +125,8 @@ const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
   return arrowRef(params, result)
 }
 
+export const voidRef: VoidRef = { type: 'void' }
+
 // Getters
 
 const minExprLikeRefDepth = (ref: ExprLikeRef): number => {
@@ -159,6 +163,8 @@ const atomicRefsOfUnionRef = (ref: UnionRef) => uniqueRefs(ref.refs)
 
 const atomicRefsOfIntersectionRef = (ref: IntersectionRef) => uniqueRefs(ref.refs)
 
+const atomicRefsOfVoidRef = (ref: VoidRef) => [ref]
+
 const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
   switch (ref.type) {
     case 'expr': return atomicRefsOfExprRef(ref)
@@ -167,6 +173,7 @@ const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
     case 'arrow': return atomicRefsOfArrowRef(ref)
     case 'union': return atomicRefsOfUnionRef(ref)
     case 'intersection': return atomicRefsOfIntersectionRef(ref)
+    case 'void': return atomicRefsOfVoidRef(ref)
     default: F.absurd(ref)
   }
 }
@@ -197,6 +204,8 @@ const isParamLikeRef = (ref: Ref): ref is ParamLikeRef => isParamRef(ref) || isP
 
 const isParamHavingRef = (ref: Ref): ref is ExprParamLikeRef => isParamRef(ref) || isParamHavingArrowRef(ref)
 
+const isVoidRef = (ref: Ref): ref is VoidRef => ref.type === 'void'
+
 // Serialization
 
 const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
@@ -211,6 +220,8 @@ const serializeUnionRef = (ref: UnionRef): string => `[${ref.refs.map(serializeR
 
 const serializeIntersectionRef = (ref: IntersectionRef): string => `[${ref.refs.map(serializeRef).join(' & ')}]`
 
+const serializeVoidRef = (_ref: VoidRef): string => 'void'
+
 const serializeRef = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRef(ref)
@@ -219,6 +230,7 @@ const serializeRef = (ref: Ref): string => {
     case 'arrow': return serializeArrowRef(ref)
     case 'union': return serializeUnionRef(ref)
     case 'intersection': return serializeIntersectionRef(ref)
+    case 'void': return serializeVoidRef(ref)
     default: F.absurd(ref)
   }
 }
@@ -235,6 +247,8 @@ const serializeUnionRefAsConstructor = (ref: UnionRef): string => `unionRef([${r
 
 const serializeIntersectionRefAsConstructor = (ref: IntersectionRef): string => `intersectionRef([${ref.refs.map(serializeRefAsConstructor).join(', ')}])`
 
+const serializeVoidRefAsConstructor = (_ref: VoidRef): string => `voidRef`
+
 const serializeRefAsConstructor = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefAsConstructor(ref)
@@ -243,6 +257,7 @@ const serializeRefAsConstructor = (ref: Ref): string => {
     case 'arrow': return serializeArrowRefAsConstructor(ref)
     case 'union': return serializeUnionRefAsConstructor(ref)
     case 'intersection': return serializeIntersectionRefAsConstructor(ref)
+    case 'void': return serializeVoidRefAsConstructor(ref)
     default: F.absurd(ref)
   }
 }
@@ -259,6 +274,8 @@ const serializeUnionRefToCode = (ref: UnionRef): string => ref.refs.map(serializ
 
 const serializeIntersectionRefToCode = (ref: IntersectionRef): string => ref.refs.map(serializeRefToCode).join(' & ')
 
+const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
+
 const serializeRefToCode = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref)
@@ -267,6 +284,7 @@ const serializeRefToCode = (ref: Ref): string => {
     case 'arrow': return serializeArrowRefToCode(ref)
     case 'union': return serializeUnionRefToCode(ref)
     case 'intersection': return serializeIntersectionRefToCode(ref)
+    case 'void': return serializeVoidRefToCode(ref)
     default: F.absurd(ref)
   }
 }
@@ -293,6 +311,7 @@ const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
     case 'arrow': return isArrowRef(ref2) && arrowRefsEqual(ref1, ref2)
     case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
     case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
+    case 'void': return isVoidRef(ref2)
     default: F.absurd(ref1)
   }
 }
@@ -361,6 +380,8 @@ const replaceRefInIntersectionRef = (ref: IntersectionRef, from: Ref, to: Ref): 
   ? replaceIntersectionRefInIntersectionRef(ref, from, to)
   : intersectionRef(ref.refs.map(subRef => replaceRef(subRef, from, to)))
 
+const replaceRefInVoidRef = (ref: VoidRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
 const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
   switch (inRef.type) {
     case 'expr': return replaceRefInExprRef(inRef, from, to)
@@ -369,6 +390,7 @@ const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
     case 'arrow': return replaceRefInArrowRef(inRef, from, to)
     case 'union': return replaceRefInUnionRef(inRef, from, to)
     case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)
+    case 'void': return replaceRefInVoidRef(inRef, from, to)
     default: F.absurd(inRef)
   }
 }
@@ -621,6 +643,56 @@ function subtypeReplacementRule(rule: Rule, state: State) {
 
   removeRule(state.rules, rule)
   replaceRefInRules(state.rules, rule.right, rule.left)
+
+  return true
+}
+
+function resultRefEliminationRule(rule: Rule, state: State) {
+  const refs = (() => {
+    switch (rule.type) {
+      case '=': return [rule.left, rule.right]
+      case '<:': return [rule.left, rule.right]
+      case ':-': return [rule.left, rule.right]
+      case ':': return [rule.right]
+      default: F.absurd(rule)
+    }
+  })()
+
+  const resultRefs = refs.flatMap(getAtomicRefs).filter(isResultRef)
+
+  if (resultRefs.length === 0) {
+    return false
+  }
+
+  for (const ref of resultRefs) {
+    replaceRefInRules(state.rules, ref, voidRef)
+  }
+
+  return true
+}
+
+function havingVoidEqualityRule(rule: Rule, state: State) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isVoidRef(rule.left) && !isVoidRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state.rules, rule)
+
+  if (!isEqualityRule(rule)) {
+    return true
+  }
+
+  if (!isVoidRef(rule.left)) {
+    replaceRefInRules(state.rules, rule.left, voidRef)
+  }
+
+  if (!isVoidRef(rule.right)) {
+    replaceRefInRules(state.rules, rule.right, voidRef)
+  }
 
   return true
 }
@@ -909,8 +981,10 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
 
 const unifiers = [
   arrowCardinalityRule,
+  havingVoidEqualityRule,
   multipleSubtypeRule,
   subtypeReplacementRule,
+  resultRefEliminationRule,
   paramToExprEqualityRule,
   arrowToExprEqualityRule,
   exprToExprEqualityRule,
@@ -929,14 +1003,6 @@ const unifiers = [
 export const unifyState = (state: State) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
 
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
-
-// const a = (b) => {
-//   const c = (d) => {
-//     d(e)
-//   }
-//
-//   c(b)
-// }
 
 // const a = (b) => {
 //   const c = (d) => {
