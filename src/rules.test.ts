@@ -223,7 +223,7 @@ Deno.test('Case 6 test', () => {
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
-    'exprToExprEqualityRule'
+    'exprToExprEqualityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -410,7 +410,7 @@ Deno.test('Case 11 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
-    'multipleExprAssignabilityRule'
+    'multipleExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -448,7 +448,7 @@ Deno.test('Case 12 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule'
+    'arrowToArrowAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -499,7 +499,7 @@ Deno.test('Case 13 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'arrowToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule'
+    'arrowToArrowAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -647,12 +647,11 @@ Deno.test('Case 17 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(7))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(7, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], paramRef(7))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], exprRef(7, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(9, 0))),
     assignabilityRule(exprRef(7, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
   const appliedRules = [
@@ -661,8 +660,9 @@ Deno.test('Case 17 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -689,12 +689,11 @@ Deno.test('Case 18 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(9))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], paramRef(9))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], exprRef(9, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(7, 0))),
     assignabilityRule(exprRef(9, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
   const appliedRules = [
@@ -703,8 +702,9 @@ Deno.test('Case 18 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -821,8 +821,8 @@ Deno.test('Case 21 test', () => {
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'multipleExprAssignabilityRule',
@@ -889,11 +889,10 @@ Deno.test('Case 23 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(6, 0)], paramRef(8))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(6, 0)], exprRef(8, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(6, 0), exprRef(100, 0)])], paramRef(8))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(6, 0), exprRef(100, 0)])], exprRef(8, 1))),
     exprTypeRule('c', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(6, 0))),
     assignabilityRule(exprRef(8, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
   ]
 
   const appliedRules = [
@@ -902,8 +901,9 @@ Deno.test('Case 23 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1005,9 +1005,11 @@ Deno.test('Case 25 test', () => {
     'multipleExprLikeToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
+    'unionEliminationRule',
     'multipleExprAssignabilityRule',
     'multipleExprAssignabilityRule',
   ]
@@ -1118,13 +1120,12 @@ Deno.test('Case 28 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], paramRef(9))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], exprRef(9, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], paramRef(9))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(3, 0), exprRef(100, 0)])], exprRef(9, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(11, 0))),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
     assignabilityRule(exprRef(9, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(3, 0)),
   ]
 
   const appliedRules = [
@@ -1136,8 +1137,9 @@ Deno.test('Case 28 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1168,14 +1170,13 @@ Deno.test('Case 29 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(10))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], paramRef(10))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], exprRef(10, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
     assignabilityRule(exprRef(10, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
   const appliedRules = [
@@ -1187,8 +1188,9 @@ Deno.test('Case 29 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1219,14 +1221,13 @@ Deno.test('Case 30 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(10))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(10, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], paramRef(10))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], exprRef(10, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(12, 0))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), arrowRef([exprRef(100, 0)], exprRef(101, 0))),
     assignabilityRule(exprRef(10, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
   const appliedRules = [
@@ -1238,8 +1239,9 @@ Deno.test('Case 30 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1273,14 +1275,13 @@ Deno.test('Case 31 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([exprRef(6, 0)], paramRef(13)))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(6, 0)], exprRef(13, 1)))),
+    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([unionRef([exprRef(6, 0), exprRef(100, 0)])], paramRef(13)))], voidRef)),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([unionRef([exprRef(6, 0), exprRef(100, 0)])], exprRef(13, 1)))),
     exprTypeRule('c', exprRef(3, 0)),
-    exprTypeRule('d', arrowRef([exprRef(6, 0)], exprRef(13, 1))),
+    exprTypeRule('d', arrowRef([unionRef([exprRef(6, 0), exprRef(100, 0)])], exprRef(13, 1))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(11, 0))),
     exprTypeRule('f', exprRef(6, 0)),
     assignabilityRule(exprRef(13, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(6, 0)),
   ]
 
   const appliedRules = [
@@ -1291,9 +1292,10 @@ Deno.test('Case 31 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1325,13 +1327,12 @@ Deno.test('Case 32 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([exprRef(10, 0)], paramRef(12)))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([exprRef(10, 0)], exprRef(12, 1)))),
+    exprTypeRule('$1', arrowRef([arrowRef([exprRef(3, 0)], arrowRef([unionRef([exprRef(10, 0), exprRef(100, 0)])], paramRef(12)))], voidRef)),
+    exprTypeRule('b', arrowRef([exprRef(3, 0)], arrowRef([unionRef([exprRef(10, 0), exprRef(100, 0)])], exprRef(12, 1)))),
     exprTypeRule('c', exprRef(3, 0)),
-    exprTypeRule('d', arrowRef([exprRef(10, 0)], exprRef(12, 1))),
+    exprTypeRule('d', arrowRef([unionRef([exprRef(10, 0), exprRef(100, 0)])], exprRef(12, 1))),
     exprTypeRule('e', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], exprRef(10, 0))),
     assignabilityRule(exprRef(12, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(10, 0)),
   ]
 
   const appliedRules = [
@@ -1342,9 +1343,10 @@ Deno.test('Case 32 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -1374,14 +1376,13 @@ Deno.test('Case 33 test', () => {
   ]
 
   const resultRules = [
-    exprTypeRule('$1', arrowRef([arrowRef([exprRef(5, 0)], paramRef(12))], voidRef)),
-    exprTypeRule('b', arrowRef([exprRef(5, 0)], exprRef(12, 1))),
+    exprTypeRule('$1', arrowRef([arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], paramRef(12))], voidRef)),
+    exprTypeRule('b', arrowRef([unionRef([exprRef(5, 0), exprRef(100, 0)])], exprRef(12, 1))),
     exprTypeRule('c', exprRef(3, 0)),
     exprTypeRule('d', arrowRef([arrowRef([exprRef(100, 0)], exprRef(101, 0))], arrowRef([exprRef(9, 0)], exprRef(10, 0)))),
     exprTypeRule('e', exprRef(5, 0)),
     assignabilityRule(exprRef(3, 0), exprRef(9, 0)),
     assignabilityRule(exprRef(12, 1), exprRef(101, 0)),
-    assignabilityRule(exprRef(100, 0), exprRef(5, 0)),
   ]
 
   const appliedRules = [
@@ -1391,8 +1392,9 @@ Deno.test('Case 33 test', () => {
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'multipleExprLikeToExprAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
   ]
 
   const result = unifyState({ nextRefId: 100, rules })
@@ -2251,8 +2253,8 @@ Deno.test('Case 48 test', () => {
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
@@ -2444,8 +2446,8 @@ Deno.test('Case 50 test', () => {
     'arrowToArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
@@ -2554,20 +2556,20 @@ Deno.test('Case 51 test', () => {
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'arrowToExprAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
-    'exprLikeToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
     'multipleExprAssignabilityRule',
     'multipleExprAssignabilityRule',
@@ -3565,11 +3567,11 @@ Deno.test('Case 68 test', () => {
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'exprToParamAssignabilityRule',
@@ -3660,9 +3662,9 @@ Deno.test('Case 69 test', () => {
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
+    'arrowToArrowAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
-    'arrowToArrowAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',

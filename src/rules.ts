@@ -760,9 +760,9 @@ function exprToExprEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  const [from, to] = rule.left.depth <= rule.right.depth
-    ? [rule.left, rule.right]
-    : [rule.right, rule.left]
+  const [from, to] = rule.left.depth < rule.right.depth
+    ? [rule.right, rule.left]
+    : [rule.left, rule.right]
 
   removeRule(state.rules, rule)
   replaceRefInRules(state.rules, from, to)
@@ -876,6 +876,23 @@ function arrowToExprAssignabilityRule(rule: Rule, state: State) {
 
   replaceRefInRules(state.rules, rule.right, exprArrow)
   replaceRefInRules(state.rules, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
+
+  return true
+}
+
+function unionEliminationRule (rule: Rule, state: State) {
+  if (!isAssignabilityRule(rule) && !isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isUnionRef(rule.left)) {
+    return false
+  }
+
+  const ruleConstructor = isEqualityRule(rule) ? equalityRule : assignabilityRule
+
+  removeRule(state.rules, rule)
+  addRules(state.rules, rule.left.refs.map(ref => ruleConstructor(ref, rule.right)))
 
   return true
 }
@@ -994,8 +1011,9 @@ const unifiers = [
   paramToExprAssignabilityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
-  exprLikeToExprAssignabilityRule,
   arrowToArrowAssignabilityRule,
+  exprLikeToExprAssignabilityRule,
+  unionEliminationRule,
   exprToLowerDepthOrParamHavingArrowAssignabilityRule,
   multipleExprAssignabilityRule,
 ]
