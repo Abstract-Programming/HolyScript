@@ -1006,35 +1006,6 @@ export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(un
 
 // const a = (b) => {
 //   const c = (d) => {
-//     return (e) => {
-//       return f(e, d)
-//     }
-//   }
-//   return c(b)
-// }
-
-// const a = (b) => {
-//   const c = (d) => {
-//     return (e) => {
-//       return d(e)
-//     }
-//   }
-//
-//   return c(b)
-// }
-
-// const a = (b) => {
-//   const c = (d) => {
-//     return (e) => {
-//       return e(d)
-//     }
-//   }
-//
-//   return c(b)
-// }
-
-// const a = (b) => {
-//   const c = (d) => {
 //     const e = (f) => {
 //       return g(f)
 //     }
