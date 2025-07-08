@@ -1003,12 +1003,12 @@ const unifiers = [
   subtypeReplacementRule,
   resultRefEliminationRule,
   paramToExprEqualityRule,
+  exprToParamAssignabilityRule,
+  paramToExprAssignabilityRule,
   arrowToExprEqualityRule,
   exprToExprEqualityRule,
   exprToArrowEqualityRule,
   arrowToArrowEqualityRule,
-  exprToParamAssignabilityRule,
-  paramToExprAssignabilityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
   arrowToArrowAssignabilityRule,
@@ -1023,31 +1023,13 @@ export const unifyState = (state: State) => ({ state, appliedRules: Array.from(u
 export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
 
 // const a = (b) => {
-//   const c = (d) => {
-//     const e = (f) => {
-//       return g(f)
-//     }
-//
-//     return e(d)
-//   }
-//
-//   return c(b)
-// }
-
-// const a = (b) => {
-//   const c = (d) => {
-//     return (e) => {
-//       return f(e, d)
-//     }
-//   }
+//   const c = (d) => (e) => f(e, d)
 //
 //   return c(b)(b)
 // }
 
 // const a = (b, c) => {
-//   const d = (e) => {
-//     return e
-//   }
+//   const d = (e) => e
 //
 //   d(b)
 //   d(c)
@@ -1056,9 +1038,7 @@ export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(un
 // }
 
 // const a = (b, c) => {
-//   const d = (e) => {
-//     return e
-//   }
+//   const d = (e) => e
 //
 //   return d(b)(c)
 // }
