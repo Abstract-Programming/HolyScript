@@ -4,14 +4,14 @@
 
 export type KeywordToken = ReturnType<typeof keywordToken>
 
-export type PunctuationToken = ReturnType<typeof punctuationToken>
-
 export type IdentifierToken = ReturnType<typeof identifierToken>
+
+export type PunctuationToken = ReturnType<typeof punctuationToken>
 
 export type Token =
   | KeywordToken
-  | PunctuationToken
   | IdentifierToken
+  | PunctuationToken
 
 export type TokenType = Token['type']
 
@@ -19,17 +19,17 @@ export type TokenType = Token['type']
 
 export const keywordToken = (value: string) => <const>{ type: 'keyword', value }
 
-export const punctuationToken = (value: string) => <const>{ type: 'punctuation', value }
-
 export const identifierToken = (value: string) => <const>{ type: 'identifier', value }
+
+export const punctuationToken = (value: string) => <const>{ type: 'punctuation', value }
 
 // SECTION Predicates
 
 export const isKeywordToken = (token: Token) => token.type === 'keyword'
 
-export const isPunctuationToken = (token: Token) => token.type === 'punctuation'
-
 export const isIdentifierToken = (token: Token) => token.type === 'identifier'
+
+export const isPunctuationToken = (token: Token) => token.type === 'punctuation'
 
 // MODULE Lexer
 
