@@ -1,14 +1,45 @@
-type TokenType =
-  | 'keyword'
-  | 'identifier'
-  | 'punctuation'
-  | 'whitespace'
+// MODULE Tokens
 
-type Token = { type: TokenType, value: string }
+// SECTION Types
+
+export type KeywordToken = ReturnType<typeof keywordToken>
+
+export type PunctuationToken = ReturnType<typeof punctuationToken>
+
+export type IdentifierToken = ReturnType<typeof identifierToken>
+
+export type Token =
+  | KeywordToken
+  | PunctuationToken
+  | IdentifierToken
+
+export type TokenType = Token['type']
+
+// SECTION Constructors
+
+export const keywordToken = (value: string) => <const>{ type: 'keyword', value }
+
+export const punctuationToken = (value: string) => <const>{ type: 'punctuation', value }
+
+export const identifierToken = (value: string) => <const>{ type: 'identifier', value }
+
+// SECTION Predicates
+
+export const isKeywordToken = (token: Token) => token.type === 'keyword'
+
+export const isPunctuationToken = (token: Token) => token.type === 'punctuation'
+
+export const isIdentifierToken = (token: Token) => token.type === 'identifier'
+
+// MODULE Lexer
+
+// SECTION Constants
 
 const keywords = ['const', 'return']
 
 const punctuations = ['(', ')', '{', '}', ',', '=>', '=']
+
+// SECTION Library
 
 const lex = (code: string): Token[] => {
   const tokens: Token[] = []
@@ -19,7 +50,7 @@ const lex = (code: string): Token[] => {
 
     for (const keyword of keywords) {
       if (code.substring(current, current + keyword.length) === keyword) {
-        tokens.push({ type: 'keyword', value: keyword })
+        tokens.push(keywordToken(keyword))
         current += keyword.length
         continue loop
       }
@@ -27,7 +58,7 @@ const lex = (code: string): Token[] => {
 
     for (const punctuation of punctuations) {
       if (code.substring(current, current + punctuation.length) === punctuation) {
-        tokens.push(({ type: 'punctuation', value: punctuation }))
+        tokens.push(punctuationToken(punctuation))
         current += punctuation.length
         continue loop
       }
@@ -41,7 +72,7 @@ const lex = (code: string): Token[] => {
         current++
       }
 
-      tokens.push({ type: 'identifier', value })
+      tokens.push(identifierToken(value))
       current++
       continue loop
     }
@@ -63,6 +94,8 @@ const z1 = (a) => {
     {
         const b = a
     }
+
+    a(a)
     return c(a, b, d)
 }
 
@@ -79,7 +112,3 @@ const z4 = (x, y) => {
     return r(m, p, s)
 }
 `
-
-const tokens = lex(code)
-
-console.log(tokens)
