@@ -1,5 +1,7 @@
-import { arrowRef, assignabilityRule, equalityRule, exprRef, exprTypeRule, getStepByStepLog, intersectionRef, resultRef, rulesToConstructors, unifyState, unionRef, paramRef, subtypeRule, rulesToCode, voidRef } from './rules.ts'
+import { arrowRef, exprRef, intersectionRef, paramRef, resultRef, unionRef, voidRef } from './references.ts'
+import { assignabilityRule, equalityRule, exprTypeRule, subtypeRule } from './rules.ts'
 import { assertEquals, assertThrows } from 'jsr:@std/assert'
+import { unifyState } from './unification.ts'
 
 Deno.test('Case 1 test', () => {
   // const a = (b) => {
