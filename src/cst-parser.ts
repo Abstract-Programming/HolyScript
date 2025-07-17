@@ -1,0 +1,250 @@
+import { allTokens, arrowToken, commaToken, constToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken } from './tokens.ts'
+import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
+import type { Either } from '@awerlogus/data-types/lib/either.js'
+import * as E from '@awerlogus/data-types/lib/either.js'
+
+// SECTION Types
+
+export type RootCstNode = CstNode & {
+  name: 'root'
+  children: {
+    'root-const-statement': Array<RootConstStatementCstNode>
+  }
+}
+
+export type RootConstStatementCstNode = CstNode & {
+  name: 'root-const-statement'
+  children: {
+    'identifier': [IdentifierCstNode]
+    'arrow-function': [ArrowFunctionCstNode]
+  }
+}
+
+export type IdentifierCstNode = TokenType & { tokenType: { name: 'identifier' }, image: string }
+
+export type InnerArrowFunctionCstNode = CstNode & {
+  name: 'inner-arrow-function'
+  children: {
+    'parameter-list': [ParameterListCstNode]
+  } & (
+    | {
+      'block-statement': [BlockStatementCstNode]
+    }
+    | {
+      'expression-2': [Expression2CstNode]
+    }
+  )
+}
+
+export type ArrowFunctionCstNode = CstNode & {
+  name: 'arrow-function'
+  children: {
+    'inner-arrow-function': [InnerArrowFunctionCstNode]
+  }
+}
+
+export type ParameterListCstNode = CstNode & {
+  name: 'parameter-list'
+  children: {
+    'identifier': Array<IdentifierCstNode>
+  }
+}
+
+export type Expression1CstNode = CstNode & {
+  name: 'expression-1'
+  children: (
+    | {
+      'arrow-function': [ArrowFunctionCstNode]
+    }
+    | {
+      'identifier': [IdentifierCstNode]
+    }
+  )
+}
+
+export type Expression2CstNode = CstNode & {
+  name: 'expression-2'
+  children: {
+    'expression-1': [Expression1CstNode]
+    'argument-list': Array<ArgumentListCstNode>
+  }
+}
+
+export type BlockStatementCstNode = CstNode & {
+  name: 'block-statement'
+  children: {
+    'statement': Array<StatementCstNode>
+  }
+}
+
+export type StatementCstNode = CstNode & {
+  name: 'statement'
+  children: (
+    | {
+      'expression-2': [Expression2CstNode]
+    }
+    | {
+      'return-statement': [ReturnStatementCstNode]
+    }
+    | {
+      'block-statement': [BlockStatementCstNode]
+    }
+    | {
+      'const-statement': [ConstStatementCstNode]
+    }
+  )
+}
+
+export type ReturnStatementCstNode = CstNode & {
+  name: 'return-statement'
+  children: {
+    'expression-2': [Expression2CstNode]
+  }
+}
+
+export type ConstStatementCstNode = CstNode & {
+  name: 'const-statement'
+  children: {
+    'identifier': [IdentifierCstNode]
+    'expression-2': [Expression2CstNode]
+  }
+}
+
+export type ArgumentListCstNode = CstNode & {
+  name: 'argument-list'
+  children: {
+    'expression-2': Array<Expression2CstNode>
+  }
+}
+
+// SECTION Constants
+
+class HolyScriptCstParser extends CstParser {
+  constructor() {
+    super(allTokens)
+
+    this.RULE('root', () => {
+      this.MANY(() => {
+        this.SUBRULE(rootConstStatement)
+      })
+    })
+
+    const rootConstStatement = this.RULE('root-const-statement', () => {
+      this.CONSUME(constToken)
+      this.CONSUME(identifierToken)
+      this.CONSUME(equalsToken)
+      this.SUBRULE(arrowFunction)
+    })
+
+    const arrowFunction = this.RULE('arrow-function', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(innerArrowFunction) },
+        {
+          ALT: () => {
+            this.CONSUME(leftParenToken)
+            this.SUBRULE2(innerArrowFunction)
+            this.CONSUME(rightParenToken)
+          }
+        }
+      ])
+    })
+
+    const innerArrowFunction = this.RULE('inner-arrow-function', () => {
+      this.SUBRULE(parameterList)
+      this.CONSUME(arrowToken)
+      this.OR([
+        { ALT: () => this.SUBRULE(expression2) },
+        { ALT: () => this.SUBRULE(blockStatement) },
+      ])
+    })
+
+    const parameterList = this.RULE('parameter-list', () => {
+      this.CONSUME(leftParenToken)
+      this.OPTION(() => {
+        this.CONSUME(identifierToken)
+        this.MANY(() => {
+          this.CONSUME(commaToken)
+          this.CONSUME2(identifierToken)
+        })
+      })
+      this.CONSUME(rightParenToken)
+    })
+
+    const expression1 = this.RULE('expression-1', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(arrowFunction) },
+        { ALT: () => this.CONSUME(identifierToken) },
+      ])
+    })
+
+    const expression2 = this.RULE('expression-2', () => {
+      this.SUBRULE(expression1)
+      this.MANY(() => {
+        this.SUBRULE(argumentList)
+      })
+    })
+
+    const blockStatement = this.RULE('block-statement', () => {
+      this.CONSUME(leftCurlyToken)
+      this.MANY(() => {
+        this.SUBRULE(statement)
+      })
+      this.CONSUME(rightCurlyToken)
+    })
+
+    const statement = this.RULE('statement', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(expression2) },
+        { ALT: () => this.SUBRULE(blockStatement) },
+        { ALT: () => this.SUBRULE(constStatement) },
+        { ALT: () => this.SUBRULE(returnStatement) },
+      ])
+      this.MANY(() => {
+        this.CONSUME(semicolonToken)
+      })
+    })
+
+    const argumentList = this.RULE('argument-list', () => {
+      this.CONSUME(leftParenToken)
+      this.OPTION(() => {
+        this.SUBRULE(expression2)
+        this.MANY(() => {
+          this.CONSUME(commaToken)
+          this.SUBRULE2(expression2)
+        })
+      })
+      this.CONSUME(rightParenToken)
+    })
+
+    const constStatement = this.RULE('const-statement', () => {
+      this.CONSUME(constToken)
+      this.CONSUME(identifierToken)
+      this.CONSUME(equalsToken)
+      this.SUBRULE(expression2)
+    })
+
+    const returnStatement = this.RULE('return-statement', () => {
+      this.CONSUME(returnToken)
+      this.SUBRULE(expression2)
+    })
+
+    this.performSelfAnalysis()
+  }
+}
+
+// SECTION Library
+
+export const parseCst = (tokens: Array<IToken>): Either<Array<IRecognitionException>, RootCstNode> => {
+  const parser = new HolyScriptCstParser()
+
+  parser.input = tokens
+
+  // @ts-ignore
+  const cst = parser.root()
+
+  if (parser.errors.length === 0) {
+    return E.right(cst)
+  }
+
+  return E.left(parser.errors)
+}

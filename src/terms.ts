@@ -42,6 +42,8 @@ export type Term =
   | ReturnStatement
 // | EmptyReturnStatement
 
+export type TermType = Term['type']
+
 // SECTION Constructors
 
 export const emptyReturnStatement = <const>{ type: 'empty-return-statement' }

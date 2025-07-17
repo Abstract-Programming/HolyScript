@@ -1,32 +1,47 @@
+import { createToken, Lexer } from 'chevrotain'
+
 // MODULE Tokens
 
-// SECTION Types
+// SECTION Constants
 
-export type KeywordToken = ReturnType<typeof keywordToken>
+export const constToken = createToken({ name: 'const', pattern: /const/ })
 
-export type IdentifierToken = ReturnType<typeof identifierToken>
+export const returnToken = createToken({ name: 'return', pattern: /return/ })
 
-export type PunctuationToken = ReturnType<typeof punctuationToken>
+export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/ })
 
-export type Token =
-  | KeywordToken
-  | IdentifierToken
-  | PunctuationToken
+export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/ })
 
-export type TokenType = Token['type']
+export const rightParenToken = createToken({ name: 'right-paren', pattern: /\)/ })
 
-// SECTION Constructors
+export const leftCurlyToken = createToken({ name: 'left-curly', pattern: /\{/ })
 
-export const keywordToken = (value: string) => <const>{ type: 'keyword', value }
+export const rightCurlyToken = createToken({ name: 'right-curly', pattern: /\}/ })
 
-export const identifierToken = (value: string) => <const>{ type: 'identifier', value }
+export const arrowToken = createToken({ name: 'arrow', pattern: /=>/ })
 
-export const punctuationToken = (value: string) => <const>{ type: 'punctuation', value }
+export const equalsToken = createToken({ name: 'equals', pattern: /=/ })
 
-// SECTION Predicates
+export const commaToken = createToken({ name: 'comma', pattern: /,/ })
 
-export const isKeywordToken = (token: Token) => token.type === 'keyword'
+export const semicolonToken = createToken({ name: 'semicolon', pattern: /;/ })
 
-export const isIdentifierToken = (token: Token) => token.type === 'identifier'
+export const whiteSpaceToken = createToken({ name: 'whitespace', pattern: /[ \t\r\n]+/, group: Lexer.SKIPPED })
 
-export const isPunctuationToken = (token: Token) => token.type === 'punctuation'
+export const numberToken = createToken({ name: 'number', pattern: /-?\d+([.]\d+)?/ })
+
+export const allTokens = [
+  whiteSpaceToken,
+  constToken,
+  returnToken,
+  arrowToken,
+  equalsToken,
+  commaToken,
+  semicolonToken,
+  leftCurlyToken,
+  rightCurlyToken,
+  leftParenToken,
+  rightParenToken,
+  identifierToken,
+  numberToken,
+]

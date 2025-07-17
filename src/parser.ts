@@ -1,0 +1,85 @@
+import type { ArrowFunctionCstNode, BlockStatementCstNode, ConstStatementCstNode, Expression1CstNode, Expression2CstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement } from './terms.ts'
+import * as F from '@awerlogus/data-types/lib/function.js'
+import * as O from '@awerlogus/data-types/lib/option.js'
+
+// MODULE Parser
+
+// SECTION Library
+
+export const parseRootCstNode = (node: RootCstNode) => root(node.children['root-const-statement'].map(parseRootConstCstNode))
+
+const parseRootConstCstNode = (node: RootConstStatementCstNode) => rootConstStatement(node.children.identifier[0].image, parseArrowFunctionCstNode(node.children['arrow-function'][0]))
+
+const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arrowExpression(parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
+  if ('block-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseBlockStatementCstNode(node.children['block-statement'][0])
+  }
+
+  if ('expression-2' in node.children) {
+    return parseExpression2CstNode(node.children['expression-2'][0])
+  }
+
+  F.absurd(node.children)
+})())
+
+const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => parseInnerArrowFunctionCstNode(node.children['inner-arrow-function'][0])
+
+const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map(identifier => singleParameterDeclaration(identifier.image)) ?? []
+
+const parseBlockStatementCstNode = (node: BlockStatementCstNode) => blockStatement(node.children.statement?.map(parseStatementCstNode) ?? [])
+
+const parseStatementCstNode = (node: StatementCstNode): Statement => {
+  if ('expression-2' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseExpression2CstNode(node.children['expression-2'][0])
+  }
+
+  if ('return-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseReturnStatementCstNode(node.children['return-statement'][0])
+  }
+
+  if ('block-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseBlockStatementCstNode(node.children['block-statement'][0])
+  }
+
+  if ('const-statement' in node.children) {
+    return parseConstStatementCstNode(node.children['const-statement'][0])
+  }
+
+  F.absurd(node.children)
+}
+
+const parseExpression1CstNode = (node: Expression1CstNode) => {
+  if ('arrow-function' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseArrowFunctionCstNode(node.children['arrow-function'][0])
+  }
+
+  if ('identifier' in node.children) {
+    return refExpression(node.children.identifier[0].image)
+  }
+
+  F.absurd(node.children)
+}
+
+const parseExpression2CstNode = (node: Expression2CstNode): Expression => {
+  let result: Expression = parseExpression1CstNode(node.children['expression-1'][0])
+
+  if (O.isNone(node.children['argument-list'])) {
+    return result
+  }
+
+  for (const argumentListNode of node.children['argument-list']) {
+    result = functionCallExpression(result, argumentListNode.children['expression-2']?.map(parseExpression2CstNode) ?? [])
+  }
+
+  return result
+}
+
+const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => returnStatement(parseExpression2CstNode(node.children['expression-2'][0]))
+
+const parseConstStatementCstNode = (node: ConstStatementCstNode) => constStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))

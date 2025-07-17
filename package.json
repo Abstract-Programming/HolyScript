@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "@awerlogus/data-types": "^2.0.0",
-    "parser-ts": "^0.7.0"
+    "chevrotain": "^11.0.3"
   },
   "devDependencies": {
     "@types/deno": "^2.3.0",
