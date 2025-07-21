@@ -30,8 +30,7 @@ export type Expression = ArrowExpression | FunctionCallExpression | RefExpressio
 
 export type Statement = Expression | ConstStatement | BlockStatement | ReturnStatement /* | EmptyReturnStatement */
 
-export type Term =
-  | Root
+export type TraversableTerm =
   | RootConstStatement
   | ConstStatement
   | BlockStatement
@@ -41,6 +40,8 @@ export type Term =
   | RefExpression
   | ReturnStatement
 // | EmptyReturnStatement
+
+export type Term = TraversableTerm | Root
 
 export type TermType = Term['type']
 
