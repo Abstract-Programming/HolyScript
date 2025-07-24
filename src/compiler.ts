@@ -1,7 +1,8 @@
 import * as E from '@awerlogus/data-types/lib/either.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { parseRootCstNode } from './parser.ts'
-import { traverseTerm } from './semantic.ts'
+import { unifyState } from './unification.ts'
+import { analyzeTerm } from './semantic.ts'
 import { parseCst } from './cst-parser.ts'
 
 const code = `
@@ -41,15 +42,17 @@ export const getRulesBySourceCode = (sourceCode: string) => {
 
   const root = parseRootCstNode(E.get(cstParseResult))
 
-  return traverseTerm({
-    arrowReturnRefs: new Map(),
-    globalRefTerms: new Set(),
-    globalRefs: new Map(),
-    termsRefs: new Map(),
-    namespaces: [],
-    errors: [],
-    nextId: 1,
-    rules: [],
-    stack: [],
-  }, root.statements[0]).rules
+  const a = root.statements.map(term => {
+    const semanticData = analyzeTerm(term)
+
+    if (semanticData.errors.length !== 0) {
+      return semanticData.errors
+    }
+
+    unifyState(semanticData)
+
+    return semanticData
+  })
+
+  return a
 }

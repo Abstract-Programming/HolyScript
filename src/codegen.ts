@@ -1,7 +1,8 @@
+import { TermSemanticData } from './semantic.ts'
 import { RootConstStatement } from './terms.ts'
+import { Ref } from './references.ts'
 
 // MODULE Code generator
-
 
 // SECTION Library
 
@@ -16,51 +17,26 @@ const sortByLengthDesc = (array: Array<string>) => array.toSorted((string1, stri
 
 // SECTION Methods
 
-export const codegen = (nodes: Map<RootConstStatement, State>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
+export const codegen = (nodes: Map<RootConstStatement, TermSemanticData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
 
-const codegenStatement = (statement: RootConstStatement, state: State) => {
+const codegenStatement = (statement: RootConstStatement, state: TermSemanticData) => {
   if (state.globalRefs.size === 0) {
     return codegenBody(statement, state)
   }
 
-  return `${codegenType(statement, state)}\n\n${codegenBody(statement, state)}`
+  return `${codegenEnv(statement, state)}\n\n${codegenBody(statement, state)}`
 }
 
-const codegenType = (statement: RootConstStatement, state: State) => {
+const codegenEnv = (statement: RootConstStatement, state: TermSemanticData) => {
   const refs = getBasicRefs(state).map(ref => `$${ref.id}`).toSorted()
   return `type $${capitalize(statement.name)}<${refs.join(', ')}> = {
 ${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => `  ${key}: ${codegenRef(ref)},`)).join('\n')}
 }`
 }
 
-const codegenRef = (ref: Ref): string => {
-  switch (ref.type) {
-    case 'internal':
-    case 'external':
-    case 'return': {
-      return `$${ref.id}`
-    }
-    case 'many': {
-      const separator = ref.elements.some(element => element.type === 'arrow') ? '&' : '|'
+const codegenBody = (statement: RootConstStatement, state: TermSemanticData) => codegenNode(statement, state, 0)
 
-      return ref.elements.map(codegenRef).join(` ${separator} `)
-    }
-
-    case 'arrow': {
-      const params = ref.params.length !== 1 ?
-        ref.params.map((param, index) => `p${index + 1}: ${codegenRef(param)}`).join(', ')
-        : `p: ${codegenRef(ref.params.at(0)!)}`
-
-      return `(${params}) => ${codegenRef(ref.result)}`
-    }
-
-    default: F.absurd(ref)
-  }
-}
-
-const codegenBody = (statement: RootConstStatement, state: State) => codegenNode(statement, state, 0)
-
-const codegenNode = (node: Node, state: State, offset: number): string => {
+const codegenNode = (node: Node, state: TermSemanticData, offset: number): string => {
   switch (node.$type) {
     case 'root-const-statement': {
       const refs = getBasicRefs(state).map(ref => `$${ref.id}`).toSorted()

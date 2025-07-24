@@ -1,7 +1,8 @@
-import { arrowRef, exprLikeRefToParamLikeRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprArrowRef, isExprLikeRef, isExprRef, isParamHavingArrowRef, isParamRef, isResultRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, unionRef, uniqueRefs, voidRef } from './references.ts'
+import { arrowRef, exprLikeRefToParamLikeRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprArrowRef, isExprLikeRef, isExprRef, isParamHavingArrowRef, isParamRef, isResultRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, unionRef, uniqueRefs, voidRef } from './references.ts'
 import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { TermSemanticData } from './semantic.ts'
 import { mutMap, zipArrays } from './utils.ts'
 import assert from 'node:assert'
 
@@ -9,40 +10,45 @@ import assert from 'node:assert'
 
 // SECTION Types
 
-type State = {
-  nextRefId: number
-  rules: Array<Rule>
-}
-
-type RuleUnifier = (rule: Rule, state: State) => boolean
+type RuleUnifier = (rule: Rule, state: TermSemanticData) => boolean
 
 // SECTION Library
 
-const addRule = (rules: Array<Rule>, rule: Rule) => rules.push(rule)
+const addRule = (state: TermSemanticData, rule: Rule) => state.rules.push(rule)
 
-const addRules = (rules: Array<Rule>, rulesToAdd: ReadonlyArray<Rule>) => rules.push(...rulesToAdd)
+const addRules = (state: TermSemanticData, rulesToAdd: ReadonlyArray<Rule>) => state.rules.push(...rulesToAdd)
 
-const removeRule = (rules: Array<Rule>, rule: Rule) => {
-  const index = rules.indexOf(rule)
+const removeRule = (state: TermSemanticData, rule: Rule) => {
+  const index = state.rules.indexOf(rule)
 
   if (index !== -1) {
-    rules.splice(index, 1)
+    state.rules.splice(index, 1)
   }
 }
 
-const removeRules = (rules: Array<Rule>, rulesToRemove: Array<Rule>) => {
+const removeRules = (state: TermSemanticData, rulesToRemove: Array<Rule>) => {
   for (const ruleToRemove of rulesToRemove) {
-    removeRule(rules, ruleToRemove)
+    removeRule(state, ruleToRemove)
   }
 }
 
-const replaceRefInRules = (rules: Array<Rule>, from: Ref, to: Ref) => mutMap(rules, rule => replaceRefInRule(rule, from, to))
+const replaceRefInSemanticData = (state: TermSemanticData, from: Ref, to: Ref) => {
+  mutMap(state.rules, rule => replaceRefInRule(rule, from, to))
 
-const nextRefId = (state: State) => state.nextRefId++
+  for (const [term, ref] of state.termsRefs) {
+    state.termsRefs.set(term, replaceRef(ref, from, to))
+  }
+
+  for (const [name, ref] of state.globalRefs) {
+    state.globalRefs.set(name, replaceRef(ref, from, to))
+  }
+}
+
+const nextRefId = (state: TermSemanticData) => state.nextRefId++
 
 // SECTION Methods
 
-const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: State) => {
+const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) => {
   for (const unifier of unifiers) {
     for (const rule of state.rules) {
       if (unifier(rule, state)) {
@@ -54,7 +60,7 @@ const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: 
   return O.none
 }
 
-function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: State) {
+function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) {
   while (true) {
     const unifier = stepStateRulesUnification(unifiers, state)
 
@@ -66,7 +72,7 @@ function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: Stat
   }
 }
 
-const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state: State) => {
+const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) => {
   const result: Array<String> = []
 
   const dashLine = '-------------------------'
@@ -98,7 +104,7 @@ export const rulesToCode = (rules: ReadonlyArray<Rule>) => rules.map(F.flow(seri
 
 // MODULE Rule unification testing
 
-function arrowCardinalityRule(rule: Rule, _state: State) {
+function arrowCardinalityRule(rule: Rule, _state: TermSemanticData) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
@@ -115,7 +121,7 @@ function arrowCardinalityRule(rule: Rule, _state: State) {
   return false
 }
 
-function multipleSubtypeRule(rule: Rule, state: State) {
+function multipleSubtypeRule(rule: Rule, state: TermSemanticData) {
   if (!isSubtypeRule(rule)) {
     return false
   }
@@ -132,32 +138,31 @@ function multipleSubtypeRule(rule: Rule, state: State) {
 
   const newRule = subtypeRule(unionRef(rulesToRemove.map(rule => rule.left)), rule.right)
 
-  removeRules(state.rules, rulesToRemove)
-  addRule(state.rules, newRule)
+  removeRules(state, rulesToRemove)
+  addRule(state, newRule)
 
   return true
 }
 
-function subtypeReplacementRule(rule: Rule, state: State) {
+function subtypeReplacementRule(rule: Rule, state: TermSemanticData) {
   if (!isSubtypeRule(rule)) {
     return false
   }
 
   assert(isResultRef(rule.right))
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.right, rule.left)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.right, rule.left)
 
   return true
 }
 
-function resultRefEliminationRule(rule: Rule, state: State) {
+function resultRefEliminationRule(rule: Rule, state: TermSemanticData) {
   const refs = (() => {
     switch (rule.type) {
       case '=': return [rule.left, rule.right]
       case '<:': return [rule.left, rule.right]
       case ':-': return [rule.left, rule.right]
-      case ':': return [rule.right]
       default: F.absurd(rule)
     }
   })()
@@ -169,13 +174,13 @@ function resultRefEliminationRule(rule: Rule, state: State) {
   }
 
   for (const ref of resultRefs) {
-    replaceRefInRules(state.rules, ref, voidRef)
+    replaceRefInSemanticData(state, ref, voidRef)
   }
 
   return true
 }
 
-function havingVoidEqualityRule(rule: Rule, state: State) {
+function havingVoidEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
@@ -184,24 +189,24 @@ function havingVoidEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
+  removeRule(state, rule)
 
   if (!isEqualityRule(rule)) {
     return true
   }
 
   if (!isVoidRef(rule.left)) {
-    replaceRefInRules(state.rules, rule.left, voidRef)
+    replaceRefInSemanticData(state, rule.left, voidRef)
   }
 
   if (!isVoidRef(rule.right)) {
-    replaceRefInRules(state.rules, rule.right, voidRef)
+    replaceRefInSemanticData(state, rule.right, voidRef)
   }
 
   return true
 }
 
-function paramToExprEqualityRule(rule: Rule, state: State) {
+function paramToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -210,13 +215,13 @@ function paramToExprEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.right, rule.left)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.right, rule.left)
 
   return true
 }
 
-function arrowToArrowEqualityRule(rule: Rule, state: State) {
+function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -249,13 +254,13 @@ function arrowToArrowEqualityRule(rule: Rule, state: State) {
     return paramRefs.reduce<Rule>((acc, [from, to]) => replaceRefInRule(acc, from, to), _rule)
   })
 
-  addRules(state.rules, newRules)
-  removeRule(state.rules, rule)
+  addRules(state, newRules)
+  removeRule(state, rule)
 
   return true
 }
 
-function exprToExprEqualityRule(rule: Rule, state: State) {
+function exprToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -268,14 +273,14 @@ function exprToExprEqualityRule(rule: Rule, state: State) {
     ? [rule.right, rule.left]
     : [rule.left, rule.right]
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, from, to)
-  replaceRefInRules(state.rules, exprRefToParamRef(from), exprRefToParamRef(to))
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, from, to)
+  replaceRefInSemanticData(state, exprRefToParamRef(from), exprRefToParamRef(to))
 
   return true
 }
 
-function exprToArrowEqualityRule(rule: Rule, state: State) {
+function exprToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -284,17 +289,17 @@ function exprToArrowEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.left, rule.right)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.left, rule.right)
 
   if (isExprLikeRef(rule.right)) {
-    replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(rule.right))
+    replaceRefInSemanticData(state, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(rule.right))
   }
 
   return true
 }
 
-function arrowToExprEqualityRule(rule: Rule, state: State) {
+function arrowToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
   }
@@ -303,13 +308,13 @@ function arrowToExprEqualityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  addRule(state.rules, equalityRule(rule.right, rule.left))
+  removeRule(state, rule)
+  addRule(state, equalityRule(rule.right, rule.left))
 
   return true
 }
 
-function exprToParamAssignabilityRule(rule: Rule, state: State) {
+function exprToParamAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -318,14 +323,14 @@ function exprToParamAssignabilityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.right, rule.left)
-  replaceRefInRules(state.rules, paramRefToExprRef(rule.right), rule.left)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.right, rule.left)
+  replaceRefInSemanticData(state, paramRefToExprRef(rule.right), rule.left)
 
   return true
 }
 
-function paramToExprAssignabilityRule(rule: Rule, state: State) {
+function paramToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -334,14 +339,14 @@ function paramToExprAssignabilityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.left, rule.right)
-  replaceRefInRules(state.rules, paramRefToExprRef(rule.left), rule.right)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.left, rule.right)
+  replaceRefInSemanticData(state, paramRefToExprRef(rule.left), rule.right)
 
   return true
 }
 
-function arrowToArrowAssignabilityRule(rule: Rule, state: State) {
+function arrowToArrowAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -353,14 +358,14 @@ function arrowToArrowAssignabilityRule(rule: Rule, state: State) {
   const boundParamRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
   const resultRule = assignabilityRule(rule.left.result, rule.right.result)
 
-  removeRule(state.rules, rule)
-  addRule(state.rules, resultRule)
-  addRules(state.rules, boundParamRules)
+  removeRule(state, rule)
+  addRule(state, resultRule)
+  addRules(state, boundParamRules)
 
   return true
 }
 
-function arrowToExprAssignabilityRule(rule: Rule, state: State) {
+function arrowToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -378,13 +383,13 @@ function arrowToExprAssignabilityRule(rule: Rule, state: State) {
 
   assert(isExprArrowRef(exprArrow))
 
-  replaceRefInRules(state.rules, rule.right, exprArrow)
-  replaceRefInRules(state.rules, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
+  replaceRefInSemanticData(state, rule.right, exprArrow)
+  replaceRefInSemanticData(state, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
 
   return true
 }
 
-function unionEliminationRule(rule: Rule, state: State) {
+function unionEliminationRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule) && !isEqualityRule(rule)) {
     return false
   }
@@ -395,13 +400,13 @@ function unionEliminationRule(rule: Rule, state: State) {
 
   const ruleConstructor = isEqualityRule(rule) ? equalityRule : assignabilityRule
 
-  removeRule(state.rules, rule)
-  addRules(state.rules, rule.left.refs.map(ref => ruleConstructor(ref, rule.right)))
+  removeRule(state, rule)
+  addRules(state, rule.left.refs.map(ref => ruleConstructor(ref, rule.right)))
 
   return true
 }
 
-function multipleExprAssignabilityRule(rule: Rule, state: State) {
+function multipleExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -418,13 +423,13 @@ function multipleExprAssignabilityRule(rule: Rule, state: State) {
 
   const newRule = assignabilityRule(rule.left, intersectionRef(rulesToRemove.map(rule => rule.right)))
 
-  removeRules(state.rules, rulesToRemove)
-  addRule(state.rules, newRule)
+  removeRules(state, rulesToRemove)
+  addRule(state, newRule)
 
   return true
 }
 
-function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: State) {
+function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -446,13 +451,13 @@ function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: State) {
 
   const newRule = assignabilityRule(unionRef(rulesToRemove.map(rule => rule.left)), rule.right)
 
-  removeRules(state.rules, rulesToRemove)
-  addRule(state.rules, newRule)
+  removeRules(state, rulesToRemove)
+  addRule(state, newRule)
 
   return true
 }
 
-function exprLikeToExprAssignabilityRule(rule: Rule, state: State) {
+function exprLikeToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -469,14 +474,14 @@ function exprLikeToExprAssignabilityRule(rule: Rule, state: State) {
     return false
   }
 
-  removeRule(state.rules, rule)
-  replaceRefInRules(state.rules, rule.right, rule.left)
-  replaceRefInRules(state.rules, exprRefToParamRef(rule.right), rule.left)
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.right, rule.left)
+  replaceRefInSemanticData(state, exprRefToParamRef(rule.right), rule.left)
 
   return true
 }
 
-function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: State) {
+function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -494,8 +499,8 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
 
   assert(isExprArrowRef(exprArrow))
 
-  replaceRefInRules(state.rules, rule.left, exprArrow)
-  replaceRefInRules(state.rules, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(exprArrow))
+  replaceRefInSemanticData(state, rule.left, exprArrow)
+  replaceRefInSemanticData(state, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(exprArrow))
 
   return true
 }
@@ -522,9 +527,9 @@ const unifiers = [
   multipleExprAssignabilityRule,
 ]
 
-export const unifyState = (state: State) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
+export const unifyState = (state: TermSemanticData) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })
 
-export const getStepByStepLog = (state: State) => getUnificationStepByStepLog(unifiers, state)
+export const getStepByStepLog = (state: TermSemanticData) => getUnificationStepByStepLog(unifiers, state)
 
 // const a = (b) => {
 //   const c = (d) => (e) => f(e, d)

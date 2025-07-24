@@ -1,6 +1,7 @@
 import { arrowRef, exprRef, exprRefToParamRef, isExprRef, Ref, resultRef } from './references.ts'
-import { RefExpression, Term, TraversableTerm } from './terms.ts'
-import { assignabilityRule, equalityRule, termTypeRule, Rule, subtypeRule } from './rules.ts'
+import { assignabilityRule, equalityRule, Rule, subtypeRule } from './rules.ts'
+import { ArrowExpression, Term, TraversableTerm } from './terms.ts'
+import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import assert from 'node:assert'
@@ -26,29 +27,37 @@ const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({
 
 type Namespace = Map<string, Ref>
 
-type SemanticState = {
-  nextId: number
-  rules: Array<Rule>
-  stack: Array<Term>
-  globalRefs: Namespace
-  termsRefs: Map<Term, Ref>
-  errors: Array<CompileError>
-  namespaces: Array<Namespace>
+type TraverseState = {
+  blocksArrows: Map<Term, Set<ArrowExpression>>
   arrowReturnRefs: Map<Ref, Ref>
-  globalRefTerms: Set<RefExpression>
+  namespaces: Array<Namespace>
+  errors: Array<CompileError>
+  termsRefs: Map<Term, Ref>
+  globalRefs: Namespace
+  stack: Array<Term>
+  rules: Array<Rule>
+  nextRefId: number
+}
+
+export type TermSemanticData = {
+  errors: Array<CompileError>
+  termsRefs: Map<Term, Ref>
+  globalRefs: Namespace
+  rules: Array<Rule>
+  nextRefId: number
 }
 
 // SECTION Utils
 
-const pushNamespace = (state: SemanticState, namespace: Namespace) => { state.namespaces.push(namespace) }
+const pushNamespace = (state: TraverseState, namespace: Namespace) => { state.namespaces.push(namespace) }
 
-const popNamespace = (state: SemanticState) => state.namespaces.pop()
+const popNamespace = (state: TraverseState) => state.namespaces.pop()
 
 const newNamespace = () => new Map<string, Ref>()
 
-const addNewNamespace = (state: SemanticState) => pushNamespace(state, newNamespace())
+const addNewNamespace = (state: TraverseState) => pushNamespace(state, newNamespace())
 
-const addNamespaceRef = (state: SemanticState, name: string, ref: Ref) => {
+const addNamespaceRef = (state: TraverseState, name: string, ref: Ref) => {
   const namespace = state.namespaces.at(-1)
 
   assert(O.isSome(namespace))
@@ -56,7 +65,7 @@ const addNamespaceRef = (state: SemanticState, name: string, ref: Ref) => {
   namespace.set(name, ref)
 }
 
-const hasCurrentNamespaceName = (state: SemanticState, name: string) => {
+const hasCurrentNamespaceName = (state: TraverseState, name: string) => {
   const namespace = state.namespaces.at(-1)
 
   assert(O.isSome(namespace))
@@ -64,7 +73,7 @@ const hasCurrentNamespaceName = (state: SemanticState, name: string) => {
   return namespace.has(name)
 }
 
-const getNameRef = (state: SemanticState, name: string) => {
+const getNameRef = (state: TraverseState, name: string) => {
   const namespaces = state.namespaces.toReversed()
 
   for (const namespace of namespaces) {
@@ -78,45 +87,101 @@ const getNameRef = (state: SemanticState, name: string) => {
   return O.none
 }
 
-const getNameGlobalRef = (state: SemanticState, name: string) => state.globalRefs.get(name)
+const getNameGlobalRef = (state: TraverseState, name: string) => state.globalRefs.get(name)
 
-const setNameGlobalRef = (state: SemanticState, name: string, ref: Ref) => {
+const setNameGlobalRef = (state: TraverseState, name: string, ref: Ref) => {
   assert(!state.globalRefs.has(name))
 
   state.globalRefs.set(name, ref)
 }
 
-const setTermRef = (state: SemanticState, term: Term, ref: Ref) => {
+const setTermRef = (state: TraverseState, term: Term, ref: Ref) => {
   assert(!state.termsRefs.has(term))
 
   state.termsRefs.set(term, ref)
-
-  addRule(state, termTypeRule(term, ref))
 }
 
-const getTermRef = (state: SemanticState, term: Term) => state.termsRefs.get(term)
+const getTermRef = (state: TraverseState, term: Term) => state.termsRefs.get(term)
 
-const addError = (state: SemanticState, error: CompileError) => { state.errors.push(error) }
+const addError = (state: TraverseState, error: CompileError) => { state.errors.push(error) }
 
-const addStackTerm = (state: SemanticState, term: Term) => { state.stack.push(term) }
+const addStackTerm = (state: TraverseState, term: Term) => { state.stack.push(term) }
 
-const popStackTerm = (state: SemanticState) => { state.stack.pop() }
+const popStackTerm = (state: TraverseState) => { state.stack.pop() }
 
-const setArrowReturnRef = (state: SemanticState, arrowRef: Ref, returnRef: Ref) => { state.arrowReturnRefs.set(arrowRef, returnRef) }
+const setArrowReturnRef = (state: TraverseState, arrowRef: Ref, returnRef: Ref) => { state.arrowReturnRefs.set(arrowRef, returnRef) }
 
-const getArrowReturnRef = (state: SemanticState, arrowRef: Ref) => state.arrowReturnRefs.get(arrowRef)
+const getArrowReturnRef = (state: TraverseState, arrowRef: Ref) => state.arrowReturnRefs.get(arrowRef)
 
-const addRule = (state: SemanticState, rule: Rule) => { state.rules.push(rule) }
+const addRule = (state: TraverseState, rule: Rule) => { state.rules.push(rule) }
 
-const newExprRef = (state: SemanticState, depth?: number) => exprRef(state.nextId++, depth ?? state.namespaces.length - 1)
+const newExprRef = (state: TraverseState, depth?: number) => exprRef(state.nextRefId++, depth ?? state.namespaces.length - 1)
 
-const newResultRef = (state: SemanticState) => resultRef(state.nextId++)
+const newResultRef = (state: TraverseState) => resultRef(state.nextRefId++)
 
 // SECTION Methods
 
-export const traverseTerm = (state: SemanticState, term: TraversableTerm): SemanticState => {
+export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
+  const state: TraverseState = {
+    arrowReturnRefs: new Map(),
+    blocksArrows: new Map(),
+    globalRefs: new Map(),
+    termsRefs: new Map(),
+    namespaces: [],
+    nextRefId: 1,
+    errors: [],
+    rules: [],
+    stack: [],
+  }
+
+  traverseTerm(state, term)
+
+  return {
+    globalRefs: state.globalRefs,
+    termsRefs: state.termsRefs,
+    nextRefId: state.nextRefId,
+    errors: state.errors,
+    rules: state.rules,
+  }
+}
+
+const handleArrowTerm = (state: TraverseState, term: ArrowExpression) => {
+  const funcRef = getTermRef(state, term)
+
+  assert(O.isSome(funcRef))
+
+  const returnRef = newResultRef(state)
+
+  setArrowReturnRef(state, funcRef, returnRef)
+
+  addNewNamespace(state)
+
+  term.params.forEach(param => traverseTerm(state, param))
+
+  const paramRefs = term.params.map(param => getTermRef(state, param)).filter(O.isSome).filter(isExprRef).map(exprRefToParamRef)
+
+  addRule(state, equalityRule(funcRef, arrowRef(paramRefs, returnRef)))
+
+  if (term.body.type === 'arrow-expression') {
+    const bodyRef = newExprRef(state)
+
+    setTermRef(state, term.body, bodyRef)
+
+    addStackTerm(state, term.body)
+
+    handleArrowTerm(state, term.body)
+
+    popStackTerm(state)
+  } else {
+    traverseTerm(state, term.body)
+  }
+
+  popNamespace(state)
+}
+
+const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   if (state.errors.length !== 0) {
-    return state
+    return
   }
 
   addStackTerm(state, term)
@@ -152,21 +217,13 @@ export const traverseTerm = (state: SemanticState, term: TraversableTerm): Seman
 
       setTermRef(state, term, funcRef)
 
-      const returnRef = newResultRef(state)
+      const currentBlock = state.stack.findLast(x => x.type === 'block-statement')
 
-      setArrowReturnRef(state, funcRef, returnRef)
-
-      addNewNamespace(state)
-
-      term.params.forEach(param => traverseTerm(state, param))
-
-      const paramRefs = term.params.map(param => getTermRef(state, param)).filter(O.isSome).filter(isExprRef).map(exprRefToParamRef)
-
-      addRule(state, equalityRule(funcRef, arrowRef(paramRefs, returnRef)))
-
-      traverseTerm(state, term.body)
-
-      popNamespace(state)
+      if (O.isSome(currentBlock)) {
+        MS.add(state.blocksArrows, currentBlock, term)
+      } else {
+        handleArrowTerm(state, term)
+      }
 
       break
     }
@@ -215,8 +272,6 @@ export const traverseTerm = (state: SemanticState, term: TraversableTerm): Seman
         ref = newExprRef(state, 0)
 
         setNameGlobalRef(state, term.name, ref)
-
-        state.globalRefTerms.add(term)
       }
 
       setTermRef(state, term, ref)
@@ -254,6 +309,20 @@ export const traverseTerm = (state: SemanticState, term: TraversableTerm): Seman
         traverseTerm(state, statement)
       }
 
+      const arrows = state.blocksArrows.get(term)
+
+      if (O.isSome(arrows)) {
+        for (const arrow of arrows) {
+          addStackTerm(state, arrow)
+
+          handleArrowTerm(state, arrow)
+
+          popStackTerm(state)
+        }
+
+        state.blocksArrows.delete(term)
+      }
+
       popNamespace(state)
 
       break
@@ -287,6 +356,4 @@ export const traverseTerm = (state: SemanticState, term: TraversableTerm): Seman
   }
 
   popStackTerm(state)
-
-  return state
 }
