@@ -269,13 +269,14 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       let ref = getNameRef(state, term.name)
 
       if (O.isNone(ref)) {
+        state.globalTerms.add(term)
+
         ref = getNameGlobalRef(state, term.name)
       }
 
       if (O.isNone(ref)) {
         ref = newExprRef(state, 0)
 
-        state.globalTerms.add(term)
         setNameGlobalRef(state, term.name, ref)
       }
 
