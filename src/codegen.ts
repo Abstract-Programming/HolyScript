@@ -1,8 +1,20 @@
-import { TermSemanticData } from './semantic.ts'
-import { RootConstStatement } from './terms.ts'
-import { Ref } from './references.ts'
+import { getAtomicRefs, isExprRef, Ref, serializeRefToCode, uniqueRefs } from './references.ts'
+import { RootConstStatement, Term, TraversableTerm } from './terms.ts'
+import * as F from '@awerlogus/data-types/lib/function.js'
+import * as O from '@awerlogus/data-types/lib/option.js'
+import assert from 'node:assert'
 
 // MODULE Code generator
+
+// SECTION Types
+
+export type CodegenData = {
+  refAssignability: Map<number, Ref>
+  instantiatedRefIds: Set<number>
+  globalRefs: Map<string, Ref>
+  termsRefs: Map<Term, Ref>
+  globalTerms: Set<Term>
+}
 
 // SECTION Library
 
@@ -17,9 +29,9 @@ const sortByLengthDesc = (array: Array<string>) => array.toSorted((string1, stri
 
 // SECTION Methods
 
-export const codegen = (nodes: Map<RootConstStatement, TermSemanticData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
+export const codegen = (nodes: Map<RootConstStatement, CodegenData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
 
-const codegenStatement = (statement: RootConstStatement, state: TermSemanticData) => {
+const codegenStatement = (statement: RootConstStatement, state: CodegenData) => {
   if (state.globalRefs.size === 0) {
     return codegenBody(statement, state)
   }
@@ -27,56 +39,100 @@ const codegenStatement = (statement: RootConstStatement, state: TermSemanticData
   return `${codegenEnv(statement, state)}\n\n${codegenBody(statement, state)}`
 }
 
-const codegenEnv = (statement: RootConstStatement, state: TermSemanticData) => {
-  const refs = getBasicRefs(state).map(ref => `$${ref.id}`).toSorted()
+const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
+  const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(isExprRef)
+
+  for (const ref of globalAtomicRefs) {
+    state.instantiatedRefIds.add(ref.id)
+  }
+
+  const refs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
+    const refBase = `$${ref.id}`
+
+    const assignableRef = state.refAssignability.get(ref.id)
+
+    return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+  })
+
   return `type $${capitalize(statement.name)}<${refs.join(', ')}> = {
-${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => `  ${key}: ${codegenRef(ref)},`)).join('\n')}
+${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref)},`)).join('\n')}
 }`
 }
 
-const codegenBody = (statement: RootConstStatement, state: TermSemanticData) => codegenNode(statement, state, 0)
+const codegenBody = (statement: RootConstStatement, state: CodegenData) => codegenNode(statement, state, 0)
 
-const codegenNode = (node: Node, state: TermSemanticData, offset: number): string => {
-  switch (node.$type) {
+const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
+  switch (term.type) {
     case 'root-const-statement': {
-      const refs = getBasicRefs(state).map(ref => `$${ref.id}`).toSorted()
-      const context = state.globalRefs.size !== 0 ? `($: $${capitalize(node.name)}<${refs.join(', ')}>) => ` : ''
+      const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(isExprRef)
 
-      return `const ${node.name} = <${refs.join(', ')}>${context}${codegenNode(node.value, state, offset)}`
+      const angleRefs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
+        const refBase = `$${ref.id}`
+
+        const assignableRef = state.refAssignability.get(ref.id)
+
+        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+      })
+
+      const refs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => `$${ref.id}`)
+
+      const context = state.globalRefs.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
+
+      return `const ${term.name} = ${context}${codegenNode(term.value, state, offset)}`
     }
 
     case 'single-parameter-declaration': {
-      const ref = getNodeRef(state, node)
+      const ref = state.termsRefs.get(term)
 
       assert(O.isSome(ref))
 
-      return `${node.name}: ${codegenRef(ref)}`
+      return `${term.name}: ${serializeRefToCode(ref)}`
     }
 
     case 'arrow-expression': {
-      return `(${node.params.map(param => codegenNode(param, state, offset)).join(', ')}) => ${codegenNode(node.body, state, offset)}`
+      const paramRefs = term.params.map(term => state.termsRefs.get(term))
+
+      assert(paramRefs.every(O.isSome))
+
+      const refs = uniqueRefs(paramRefs.flatMap(getAtomicRefs)).filter(isExprRef).filter(ref => !state.instantiatedRefIds.has(ref.id))
+
+      for (const ref of refs) {
+        state.instantiatedRefIds.add(ref.id)
+      }
+
+      const angleRefs = refs.toSorted((x, y) => x.id - y.id).map(ref => {
+        const refBase = `$${ref.id}`
+
+        const assignableRef = state.refAssignability.get(ref.id)
+
+        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+      })
+
+      const angleRefsString = angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>` : ''
+
+      return `${angleRefsString}(${term.params.map(param => codegenNode(param, state, offset)).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'function-call-expression': {
-      return `${codegenNode(node.func, state, offset)}(${node.args.map(param => codegenNode(param, state, offset)).join(', ')})`
+      return `${codegenNode(term.func, state, offset)}(${term.args.map(param => codegenNode(param, state, offset)).join(', ')})`
     }
 
     case 'ref-expression': {
-      return state.globalRefNodes.has(node) ? `$.${node.name}` : node.name
+      return state.globalTerms.has(term) ? `$.${term.name}` : term.name
     }
 
     case 'const-statement': {
-      return `const ${node.name} = ${codegenNode(node.value, state, offset)}`
+      return `const ${term.name} = ${codegenNode(term.value, state, offset)}`
     }
 
     case 'block-statement': {
-      return '{\n' + node.statements.map(statement => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('') + ' '.repeat(offset) + '}'
+      return '{\n' + term.statements.map(statement => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('') + ' '.repeat(offset) + '}'
     }
 
     case 'return-statement': {
-      return `return ${codegenNode(node.expression, state, offset)}`
+      return `return ${codegenNode(term.expression, state, offset)}`
     }
 
-    default: F.absurd(node)
+    default: F.absurd(term)
   }
 }

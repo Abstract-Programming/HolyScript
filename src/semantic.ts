@@ -25,7 +25,7 @@ const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({
 
 // SECTION Types
 
-type Namespace = Map<string, Ref>
+export type Namespace = Map<string, Ref>
 
 type TraverseState = {
   blocksArrows: Map<Term, Set<ArrowExpression>>
@@ -33,6 +33,7 @@ type TraverseState = {
   namespaces: Array<Namespace>
   errors: Array<CompileError>
   termsRefs: Map<Term, Ref>
+  globalTerms: Set<Term>
   globalRefs: Namespace
   stack: Array<Term>
   rules: Array<Rule>
@@ -42,6 +43,7 @@ type TraverseState = {
 export type TermSemanticData = {
   errors: Array<CompileError>
   termsRefs: Map<Term, Ref>
+  globalTerms: Set<Term>
   globalRefs: Namespace
   rules: Array<Rule>
   nextRefId: number
@@ -125,6 +127,7 @@ export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   const state: TraverseState = {
     arrowReturnRefs: new Map(),
     blocksArrows: new Map(),
+    globalTerms: new Set(),
     globalRefs: new Map(),
     termsRefs: new Map(),
     namespaces: [],
@@ -137,6 +140,7 @@ export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   traverseTerm(state, term)
 
   return {
+    globalTerms: state.globalTerms,
     globalRefs: state.globalRefs,
     termsRefs: state.termsRefs,
     nextRefId: state.nextRefId,
@@ -271,6 +275,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       if (O.isNone(ref)) {
         ref = newExprRef(state, 0)
 
+        state.globalTerms.add(term)
         setNameGlobalRef(state, term.name, ref)
       }
 
