@@ -43,12 +43,12 @@ Deno.test('Case 1 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -102,14 +102,14 @@ Deno.test('Case 2 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'multipleExprAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -160,12 +160,12 @@ Deno.test('Case 3 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -219,13 +219,13 @@ Deno.test('Case 4 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -287,13 +287,13 @@ Deno.test('Case 5 test', () => {
   const appliedRules = [
     'resultRefEliminationRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -346,8 +346,7 @@ Deno.test('Case 6 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -355,7 +354,7 @@ Deno.test('Case 6 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -407,13 +406,13 @@ Deno.test('Case 7 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -469,7 +468,7 @@ Deno.test('Case 8 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -477,7 +476,7 @@ Deno.test('Case 8 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -533,7 +532,7 @@ Deno.test('Case 9 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -541,7 +540,7 @@ Deno.test('Case 9 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -574,7 +573,7 @@ Deno.test('Case 10 test', () => {
     [refExpression('c'), exprRef(3, 0)],
   ])
 
-  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules }), 'Arrow cardinality error')
+  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() }), 'Arrow cardinality error')
 })
 
 Deno.test('Case 11 test', () => {
@@ -624,7 +623,7 @@ Deno.test('Case 11 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -634,7 +633,7 @@ Deno.test('Case 11 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -685,14 +684,14 @@ Deno.test('Case 12 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -756,7 +755,7 @@ Deno.test('Case 13 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
@@ -767,7 +766,7 @@ Deno.test('Case 13 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -812,13 +811,13 @@ Deno.test('Case 14 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprLikeToExprAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -882,7 +881,7 @@ Deno.test('Case 15 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -893,7 +892,7 @@ Deno.test('Case 15 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -944,7 +943,7 @@ Deno.test('Case 16 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprLikeToExprAssignabilityRule',
@@ -952,7 +951,7 @@ Deno.test('Case 16 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1006,7 +1005,7 @@ Deno.test('Case 17 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1016,7 +1015,7 @@ Deno.test('Case 17 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1070,7 +1069,7 @@ Deno.test('Case 18 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1080,7 +1079,7 @@ Deno.test('Case 18 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1127,7 +1126,7 @@ Deno.test('Case 19 test', () => {
     [refExpression('f'), exprRef(6, 0)],
   ])
 
-  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules }), 'Arrow cardinality error')
+  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() }), 'Arrow cardinality error')
 })
 
 Deno.test('Case 20 test', () => {
@@ -1174,7 +1173,7 @@ Deno.test('Case 20 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1188,7 +1187,7 @@ Deno.test('Case 20 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1240,7 +1239,7 @@ Deno.test('Case 21 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1254,7 +1253,7 @@ Deno.test('Case 21 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1304,7 +1303,7 @@ Deno.test('Case 22 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1313,7 +1312,7 @@ Deno.test('Case 22 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1362,7 +1361,7 @@ Deno.test('Case 23 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -1372,7 +1371,7 @@ Deno.test('Case 23 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1414,14 +1413,14 @@ Deno.test('Case 24 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
     'arrowToArrowAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1494,7 +1493,7 @@ Deno.test('Case 25 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -1520,7 +1519,7 @@ Deno.test('Case 25 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1567,7 +1566,7 @@ Deno.test('Case 26 test', () => {
     [refExpression('f'), exprRef(6, 0)],
   ])
 
-  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules }), 'Arrow cardinality error')
+  assertThrows(() => unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() }), 'Arrow cardinality error')
 })
 
 Deno.test('Case 27 test', () => {
@@ -1616,7 +1615,7 @@ Deno.test('Case 27 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -1628,7 +1627,7 @@ Deno.test('Case 27 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1686,7 +1685,7 @@ Deno.test('Case 28 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
@@ -1699,7 +1698,7 @@ Deno.test('Case 28 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1761,7 +1760,7 @@ Deno.test('Case 29 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
@@ -1774,7 +1773,7 @@ Deno.test('Case 29 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1836,7 +1835,7 @@ Deno.test('Case 30 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
@@ -1849,7 +1848,7 @@ Deno.test('Case 30 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1915,7 +1914,7 @@ Deno.test('Case 31 test', () => {
   const appliedRules = [
     'resultRefEliminationRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -1927,7 +1926,7 @@ Deno.test('Case 31 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -1990,7 +1989,7 @@ Deno.test('Case 32 test', () => {
   const appliedRules = [
     'resultRefEliminationRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2002,7 +2001,7 @@ Deno.test('Case 32 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2063,7 +2062,7 @@ Deno.test('Case 33 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2074,7 +2073,7 @@ Deno.test('Case 33 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2134,7 +2133,7 @@ Deno.test('Case 34 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2154,7 +2153,7 @@ Deno.test('Case 34 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2201,7 +2200,7 @@ Deno.test('Case 35 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToExprAssignabilityRule',
@@ -2216,7 +2215,7 @@ Deno.test('Case 35 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2260,7 +2259,7 @@ Deno.test('Case 36 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -2271,7 +2270,7 @@ Deno.test('Case 36 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2342,7 +2341,7 @@ Deno.test('Case 37 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2384,7 +2383,7 @@ Deno.test('Case 37 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2456,7 +2455,7 @@ Deno.test('Case 38 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2489,7 +2488,7 @@ Deno.test('Case 38 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2560,7 +2559,7 @@ Deno.test('Case 39 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -2591,7 +2590,7 @@ Deno.test('Case 39 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2694,7 +2693,7 @@ Deno.test('Case 40 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2750,13 +2749,13 @@ Deno.test('Case 41 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2814,8 +2813,8 @@ Deno.test('Case 42 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -2823,7 +2822,7 @@ Deno.test('Case 42 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2881,8 +2880,8 @@ Deno.test('Case 43 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -2890,7 +2889,7 @@ Deno.test('Case 43 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -2947,14 +2946,14 @@ Deno.test('Case 44 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3011,14 +3010,14 @@ Deno.test('Case 45 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3078,8 +3077,8 @@ Deno.test('Case 46 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -3089,7 +3088,7 @@ Deno.test('Case 46 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3148,8 +3147,8 @@ Deno.test('Case 47 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -3161,7 +3160,7 @@ Deno.test('Case 47 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3219,8 +3218,8 @@ Deno.test('Case 48 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -3237,7 +3236,7 @@ Deno.test('Case 48 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3311,8 +3310,8 @@ Deno.test('Case 49 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3364,7 +3363,7 @@ Deno.test('Case 49 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3440,8 +3439,8 @@ Deno.test('Case 50 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3484,7 +3483,7 @@ Deno.test('Case 50 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3561,8 +3560,8 @@ Deno.test('Case 51 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3619,7 +3618,7 @@ Deno.test('Case 51 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3695,8 +3694,8 @@ Deno.test('Case 52 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3731,7 +3730,7 @@ Deno.test('Case 52 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3806,8 +3805,8 @@ Deno.test('Case 53 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3849,7 +3848,7 @@ Deno.test('Case 53 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -3925,8 +3924,8 @@ Deno.test('Case 54 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
@@ -3958,7 +3957,7 @@ Deno.test('Case 54 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4007,7 +4006,7 @@ Deno.test('Case 55 test', () => {
 
   const appliedRules = [
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -4015,7 +4014,7 @@ Deno.test('Case 55 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4066,8 +4065,8 @@ Deno.test('Case 56 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -4077,7 +4076,7 @@ Deno.test('Case 56 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4140,9 +4139,9 @@ Deno.test('Case 57 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'resultRefEliminationRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -4155,7 +4154,7 @@ Deno.test('Case 57 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4191,11 +4190,11 @@ Deno.test('Case 58 test', () => {
 
   const appliedRules = [
     'subtypeReplacementRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4240,12 +4239,12 @@ Deno.test('Case 59 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'subtypeReplacementRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4292,12 +4291,12 @@ Deno.test('Case 60 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'subtypeReplacementRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4348,13 +4347,13 @@ Deno.test('Case 61 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'subtypeReplacementRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4403,14 +4402,14 @@ Deno.test('Case 62 test', () => {
   const appliedRules = [
     'subtypeReplacementRule',
     'subtypeReplacementRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprLikeToExprAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4465,8 +4464,8 @@ Deno.test('Case 63 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
     'exprToParamAssignabilityRule',
@@ -4474,7 +4473,7 @@ Deno.test('Case 63 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4535,8 +4534,8 @@ Deno.test('Case 64 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
     'exprToParamAssignabilityRule',
@@ -4548,7 +4547,7 @@ Deno.test('Case 64 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4612,21 +4611,21 @@ Deno.test('Case 65 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
     'exprToParamAssignabilityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4693,15 +4692,15 @@ Deno.test('Case 66 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'arrowToExprEqualityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToLowerDepthOrParamHavingArrowAssignabilityRule',
     'arrowToArrowAssignabilityRule',
     'exprToParamAssignabilityRule',
@@ -4709,7 +4708,7 @@ Deno.test('Case 66 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4781,14 +4780,14 @@ Deno.test('Case 67 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
     'exprToParamAssignabilityRule',
@@ -4800,7 +4799,7 @@ Deno.test('Case 67 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4874,16 +4873,16 @@ Deno.test('Case 68 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'arrowToExprEqualityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
@@ -4910,7 +4909,7 @@ Deno.test('Case 68 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -4984,16 +4983,16 @@ Deno.test('Case 69 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'arrowToExprEqualityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
     'arrowToExprAssignabilityRule',
@@ -5020,7 +5019,7 @@ Deno.test('Case 69 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5088,17 +5087,17 @@ Deno.test('Case 70 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'arrowToArrowEqualityRule',
-    'arrowToExprEqualityRule',
-    'exprToExprEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'arrowToExprEqualityRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'arrowToArrowEqualityRule',
+    'arrowToExprEqualityRule',
+    'exprToExprEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
     'exprLikeToExprAssignabilityRule',
@@ -5117,7 +5116,7 @@ Deno.test('Case 70 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5181,8 +5180,8 @@ Deno.test('Case 71 test', () => {
     'resultRefEliminationRule',
     'resultRefEliminationRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'havingVoidEqualityRule',
@@ -5191,7 +5190,7 @@ Deno.test('Case 71 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5257,8 +5256,8 @@ Deno.test('Case 72 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'exprToExprEqualityRule',
@@ -5269,7 +5268,7 @@ Deno.test('Case 72 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5343,19 +5342,19 @@ Deno.test('Case 73 test', () => {
     'subtypeReplacementRule',
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
     'exprToParamAssignabilityRule',
     'arrowToExprEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5437,9 +5436,9 @@ Deno.test('Case 74 test', () => {
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
@@ -5452,7 +5451,7 @@ Deno.test('Case 74 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
@@ -5535,9 +5534,9 @@ Deno.test('Case 75 test', () => {
     'subtypeReplacementRule',
     'exprToExprEqualityRule',
     'exprToExprEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
-    'exprToArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
+    'exprToParamHavingArrowEqualityRule',
     'exprToArrowEqualityRule',
     'arrowToArrowEqualityRule',
     'paramToExprEqualityRule',
@@ -5552,7 +5551,7 @@ Deno.test('Case 75 test', () => {
   ]
 
   // Check
-  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules })
+  const result = unifyState({ errors: [], globalRefs, termsRefs, nextRefId: 100, rules, globalTerms: new Set() })
 
   assertEquals(result.state.rules, resultRules)
   assertEquals(result.appliedRules, appliedRules)
