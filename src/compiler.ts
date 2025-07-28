@@ -1,3 +1,4 @@
+import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
@@ -6,35 +7,43 @@ import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
 import { unifyState } from './unification.ts'
 import { analyzeTerm } from './semantic.ts'
-import { isExprRef } from './references.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
 
-const code = `
-const z1 = (a) => {
-  {
-      const b = a
+const normalizeRefIds = (data: CodegenData) => {
+  const refIds = uniqueRefs([
+    ...data.globalRefs.values(),
+    ...data.termsRefs.values(),
+    ...data.refAssignability.values(),
+  ].flatMap(getAtomicRefs))
+    .filter(isExprRef)
+    .toSorted((x, y) => x.id - y.id)
+    .map((x, i) => <const>[x, i + 1])
+
+  for (const [oldRef, newRefId] of refIds) {
+    for (const [name, ref] of data.globalRefs) {
+      data.globalRefs.set(name, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
+    }
+
+    for (const [refId, ref] of data.refAssignability) {
+      data.refAssignability.set(refId, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
+    }
+
+    for (const [term, ref] of data.termsRefs) {
+      data.termsRefs.set(term, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
+    }
+
+    const assignabilityRef = data.refAssignability.get(oldRef.id)
+
+    if (O.isSome(assignabilityRef)) {
+      data.refAssignability.delete(oldRef.id)
+
+      data.refAssignability.set(newRefId, assignabilityRef)
+    }
   }
-
-  a(a)
-  return c(a, b, d)
 }
 
-const z2 = () => {
-  const a = b
-  return a
-}
-
-const z3 = (a, b) => (c) => a(b)(c)
-
-const z4 = (x, y) => {
-  const m = n(x)
-  const p = q(y)
-  return r(m, p, s)
-}
-`
-
-export const getRulesBySourceCode = (sourceCode: string) => {
+export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
 
   const cstParseResult = parseCst(lexerResult.tokens)
@@ -69,6 +78,8 @@ export const getRulesBySourceCode = (sourceCode: string) => {
       termsRefs: semanticData.termsRefs,
       instantiatedRefIds: new Set(),
     }
+
+    normalizeRefIds(codegenData)
 
     return E.right(<const>[term, codegenData])
   })

@@ -140,12 +140,12 @@ export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   traverseTerm(state, term)
 
   return {
+    rules: state.rules.toReversed(),
     globalTerms: state.globalTerms,
     globalRefs: state.globalRefs,
     termsRefs: state.termsRefs,
     nextRefId: state.nextRefId,
     errors: state.errors,
-    rules: state.rules,
   }
 }
 
@@ -178,6 +178,14 @@ const handleArrowTerm = (state: TraverseState, term: ArrowExpression) => {
     popStackTerm(state)
   } else {
     traverseTerm(state, term.body)
+  }
+
+  if (term.body.type !== 'block-statement') {
+    const bodyRef = getTermRef(state, term.body)
+
+    assert(O.isSome(bodyRef))
+
+    addRule(state, subtypeRule(bodyRef, returnRef))
   }
 
   popNamespace(state)

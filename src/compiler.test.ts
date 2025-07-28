@@ -1,0 +1,1773 @@
+import { assertEquals, assertThrows } from 'jsr:@std/assert'
+import { compileSourceCode } from './compiler.ts'
+
+// SECTION Library
+
+const prepareExpectedOutput = (string: string) => string.split('\n').map(line => line.slice(4)).join('\n').trim()
+
+// SECTION Tests
+
+Deno.test('Case 1 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3> = {
+      c: ((p0: $2) => $3),
+    }
+
+    const a = <$2, $3>($: $A<$2, $3>) => <$1 extends $2>(b: $1) => {
+      $.c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 2 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3, $4, $5> = {
+      c: ((p0: $2) => $3),
+      d: ((p0: $4) => $5),
+    }
+
+    const a = <$2, $3, $4, $5>($: $A<$2, $3, $4, $5>) => <$1 extends $4 & $2>(b: $1) => {
+      $.c(b)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 3 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      d(c, b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5> = {
+      d: ((p0: $3, p1: $4) => $5),
+    }
+
+    const a = <$3, $4, $5>($: $A<$3, $4, $5>) => <$1 extends $4, $2 extends $3>(b: $1, c: $2) => {
+      $.d(c, b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 4 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(c(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $4, $4, $5> = {
+      d: ((p0: $4) => $5),
+      c: ((p0: $2) => $3),
+    }
+
+    const a = <$2, $3 extends $4, $4, $5>($: $A<$2, $3, $4, $5>) => <$1 extends $2>(b: $1) => {
+      $.d($.c(b))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 5 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const d = c(b)
+
+      e(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $4, $4, $5> = {
+      c: ((p0: $2) => $3),
+      e: ((p0: $4) => $5),
+    }
+
+    const a = <$2, $3 extends $4, $4, $5>($: $A<$2, $3, $4, $5>) => <$1 extends $2>(b: $1) => {
+      const d = $.c(b)
+      $.e(d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 6 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      d(b)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4> = {
+      d: ((p0: $3) => $4),
+    }
+
+    const a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3, $2 extends $3>(b: $1, c: $2) => {
+      $.d(b)
+      $.d(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 7 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      d(b)(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5> = {
+      d: ((p0: $3) => ((p0: $4) => $5)),
+    }
+
+    const a = <$3, $4, $5>($: $A<$3, $4, $5>) => <$1 extends $3, $2 extends $4>(b: $1, c: $2) => {
+      $.d(b)(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 8 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $6, $4, $5 extends $2, $6> = {
+      d: ((p0: ((p0: $5) => $6)) => $4),
+      c: ((p0: $2) => $3),
+    }
+
+    const a = <$2, $3 extends $6, $4, $5 extends $2, $6>($: $A<$2, $3, $4, $5, $6>) => <$1 extends $2>(b: $1) => {
+      $.c(b)
+      $.d($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 9 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(c)
+      c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3, $4 extends $6, $5 extends $3, $6> = {
+      d: ((p0: ((p0: $5) => $6)) => $2),
+      c: ((p0: $3) => $4),
+    }
+
+    const a = <$2, $3, $4 extends $6, $5 extends $3, $6>($: $A<$2, $3, $4, $5, $6>) => <$1 extends $3>(b: $1) => {
+      $.d($.c)
+      $.c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 10 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+      c(b, b)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode))
+})
+
+Deno.test('Case 11 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      d(d(b, c), c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5 extends $3> = {
+      d: ((p0: $3, p1: $4) => $5),
+    }
+
+    const a = <$3, $4, $5 extends $3>($: $A<$3, $4, $5>) => <$1 extends $3, $2 extends $4>(b: $1, c: $2) => {
+      $.d($.d(b, c), c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 12 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(c, b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $6, $4 extends ((p0: $4, p1: $5) => $6), $5 extends $2, $6> = {
+      c: ((p0: ((p0: $4, p1: $5) => $6), p1: $2) => $3),
+    }
+
+    const a = <$2, $3 extends $6, $4 extends ((p0: $4, p1: $5) => $6), $5 extends $2, $6>($: $A<$2, $3, $4, $5, $6>) => <$1 extends $2>(b: $1) => {
+      $.c($.c, b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 13 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+      d(c)
+      d(e)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $7, $4, $5 extends ((p0: $6) => $7), $6 extends $2, $7> = {
+      d: ((p0: ((p0: $6) => $7)) => $4),
+      c: ((p0: $2) => $3),
+      e: $5,
+    }
+
+    const a = <$2, $3 extends $7, $4, $5 extends ((p0: $6) => $7), $6 extends $2, $7>($: $A<$2, $3, $4, $5, $6, $7>) => <$1 extends $2>(b: $1) => {
+      $.c(b)
+      $.d($.c)
+      $.d($.e)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 14 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1> = {
+      c: $1,
+    }
+
+    const a = <$1>($: $A<$1>) => <$2>(b: ((p0: $1) => $2)) => {
+      b($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 15 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(b)(c)
+      e(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3 extends $4, $4, $5 extends $9, $6, $7 extends $2, $8 extends $4, $9> = {
+      e: ((p0: ((p0: $7) => ((p0: $8) => $9))) => $6),
+      d: ((p0: $2) => ((p0: $4) => $5)),
+      c: $3,
+    }
+
+    const a = <$2, $3 extends $4, $4, $5 extends $9, $6, $7 extends $2, $8 extends $4, $9>($: $A<$2, $3, $4, $5, $6, $7, $8, $9>) => <$1 extends $2>(b: $1) => {
+      $.d(b)($.c)
+      $.e($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 16 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(c)(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $2> = {
+      c: $1,
+      d: $2,
+    }
+
+    const a = <$1, $2>($: $A<$1, $2>) => <$3>(b: ((p0: $1) => ((p0: $2) => $3))) => {
+      b($.c)($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 17 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+     b(c)
+     d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $3, $4, $5> = {
+      d: ((p0: ((p0: $4) => $5)) => $3),
+      c: $1,
+    }
+
+    const a = <$1, $3, $4, $5>($: $A<$1, $3, $4, $5>) => <$2 extends $5>(b: ((p0: $1 | $4) => $2)) => {
+      b($.c)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 18 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+     d(b)
+     b(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $2, $4, $5> = {
+      d: ((p0: ((p0: $4) => $5)) => $1),
+      c: $2,
+    }
+
+    const a = <$1, $2, $4, $5>($: $A<$1, $2, $4, $5>) => <$3 extends $5>(b: ((p0: $2 | $4) => $3)) => {
+      $.d(b)
+      b($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 19 test', () => {
+  const sourceCode = `
+    const a = () => {
+      b(c, d)
+      e(c)
+      f(b)
+      f(e)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode))
+})
+
+Deno.test('Case 20 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b)
+      b(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $4, $5, $6 extends $1> = {
+      c: ((p0: ((p0: ((p0: $5) => $6)) => $4)) => $1),
+    }
+
+    const a = <$1, $4, $5, $6 extends $1>($: $A<$1, $4, $5, $6>) => <$2 extends $4, $3 extends ((p0: ((p0: $5) => $6)) => $4) & $5>(b: ((p0: ((p0: $3) => $1)) => $2)) => {
+      $.c(b)
+      b($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 21 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(c)
+      c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3, $5, $6 extends $2> = {
+      c: ((p0: ((p0: ((p0: $5) => $6)) => $3)) => $2),
+    }
+
+    const a = <$2, $3, $5, $6 extends $2>($: $A<$2, $3, $5, $6>) => <$1 extends $3, $4 extends ((p0: ((p0: $5) => $6)) => $3) & $5>(b: ((p0: ((p0: $4) => $2)) => $1)) => {
+      b($.c)
+      $.c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 22 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      c(b(c))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2, $3> = {
+      c: ((p0: $2) => $3),
+    }
+
+    const a = <$2, $3>($: $A<$2, $3>) => <$1 extends $2, $4 extends $2>(b: ((p0: ((p0: $4) => $3)) => $1)) => {
+      $.c(b($.c))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 23 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(c(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $3, $4> = {
+      c: ((p0: ((p0: $3) => $4)) => $1),
+    }
+
+    const a = <$1, $3, $4>($: $A<$1, $3, $4>) => <$2 extends $4>(b: ((p0: $1 | $3) => $2)) => {
+      b($.c(b))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 24 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends $3, $2 extends ((p0: $2) => $3), $3>(b: ((p0: ((p0: $2) => $3)) => $1)) => {
+      b(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 25 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(c)
+      e(c)
+      d(b)
+      e(b)
+      b(d)
+      b(e)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends ((p0: $5) => $6) & ((p0: $7) => $8), $2, $3, $5 extends ((p0: ((p0: $5) => $6)) => $3) | ((p0: ((p0: $7) => $8)) => $2), $6, $7 extends ((p0: ((p0: $5) => $6)) => $3) | ((p0: ((p0: $7) => $8)) => $2), $8> = {
+      d: ((p0: ((p0: $7) => $8)) => $2),
+      e: ((p0: ((p0: $5) => $6)) => $3),
+      c: $1,
+    }
+
+    const a = <$1 extends ((p0: $5) => $6) & ((p0: $7) => $8), $2, $3, $5 extends ((p0: ((p0: $5) => $6)) => $3) | ((p0: ((p0: $7) => $8)) => $2), $6, $7 extends ((p0: ((p0: $5) => $6)) => $3) | ((p0: ((p0: $7) => $8)) => $2), $8>($: $A<$1, $2, $3, $5, $6, $7, $8>) => <$4 extends $6 & $8>(b: ((p0: ((p0: ((p0: $5) => $6)) => $3) | ((p0: ((p0: $7) => $8)) => $2)) => $4)) => {
+      $.d($.c)
+      $.e($.c)
+      $.d(b)
+      $.e(b)
+      b($.d)
+      b($.e)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 26 test', () => {
+  const sourceCode = `
+    const a = () => {
+      b(c)
+      d(c, e)
+      f(b)
+      f(d)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode))
+})
+
+Deno.test('Case 27 test', () => {
+  const sourceCode = `
+    const a = (b, c, d) => {
+      b(b, c)
+      b(c, d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends ((p0: $5, p1: $6) => $7) & $3, $2 extends $3, $3, $4 extends $7, $5 extends ((p0: $5, p1: $6) => $7), $6 extends $3, $7>(b: ((p0: ((p0: $5, p1: $6) => $7), p1: $3) => $4), c: $1, d: $2) => {
+      b(b, c)
+      b(c, d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 28 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(c)
+      b(c)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends ((p0: $4) => $5), $2, $4, $5> = {
+      d: ((p0: ((p0: $4) => $5)) => $2),
+      c: $1,
+    }
+
+    const a = <$1 extends ((p0: $4) => $5), $2, $4, $5>($: $A<$1, $2, $4, $5>) => <$3 extends $5>(b: ((p0: $1 | $4) => $3)) => {
+      $.d($.c)
+      b($.c)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 29 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(c)
+      b(e)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends ((p0: $5) => $6), $2, $3, $5, $6> = {
+      d: ((p0: ((p0: $5) => $6)) => $2),
+      c: $1,
+      e: $3,
+    }
+
+    const a = <$1 extends ((p0: $5) => $6), $2, $3, $5, $6>($: $A<$1, $2, $3, $5, $6>) => <$4 extends $6>(b: ((p0: $3 | $5) => $4)) => {
+      $.d($.c)
+      b($.e)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 30 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+    d(b)
+    с(e)
+    b(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $2, $2, $3, $4, $6, $7> = {
+      d: ((p0: ((p0: $6) => $7)) => ((p0: $2) => $3)),
+      e: $1,
+      c: $4,
+    }
+
+    const a = <$1 extends $2, $2, $3, $4, $6, $7>($: $A<$1, $2, $3, $4, $6, $7>) => <$5 extends $7>(b: ((p0: $4 | $6) => $5)) => {
+      $.d(b)($.e)
+      b($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 31 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const d = b(c)
+
+      e(d)
+      d(f)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $2, $3, $5, $6> = {
+      e: ((p0: ((p0: $5) => $6)) => $2),
+      c: $1,
+      f: $3,
+    }
+
+    const a = <$1, $2, $3, $5, $6>($: $A<$1, $2, $3, $5, $6>) => <$4 extends $6>(b: ((p0: $1) => ((p0: $3 | $5) => $4))) => {
+      const d = b($.c)
+      $.e(d)
+      d($.f)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 32 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const d = b(c)
+
+      d(e(d))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1, $2, $4, $5> = {
+      e: ((p0: ((p0: $4) => $5)) => $2),
+      c: $1,
+    }
+
+    const a = <$1, $2, $4, $5>($: $A<$1, $2, $4, $5>) => <$3 extends $5>(b: ((p0: $1) => ((p0: $2 | $4) => $3))) => {
+      const d = b($.c)
+      d($.e(d))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 33 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(b)(c)
+      b(e)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $2, $2, $3, $4, $6, $7> = {
+      d: ((p0: ((p0: $6) => $7)) => ((p0: $2) => $3)),
+      c: $1,
+      e: $4,
+    }
+
+    const a = <$1 extends $2, $2, $3, $4, $6, $7>($: $A<$1, $2, $3, $4, $6, $7>) => <$5 extends $7>(b: ((p0: $4 | $6) => $5)) => {
+      $.d(b)($.c)
+      b($.e)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 34 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      d(b)(c)
+      b(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $2, $2, $3, $6, $8, $9, $10 extends $3> = {
+      d: ((p0: ((p0: ((p0: $8) => ((p0: $9) => $10))) => $6)) => ((p0: $2) => $3)),
+      c: $1,
+    }
+
+    const a = <$1 extends $2, $2, $3, $6, $8, $9, $10 extends $3>($: $A<$1, $2, $3, $6, $8, $9, $10>) => <$4 extends $6, $5 extends ((p0: ((p0: $8) => ((p0: $9) => $10))) => $6) & $8, $7 extends $2 & $9>(b: ((p0: ((p0: $5) => ((p0: $7) => $3))) => $4)) => {
+      $.d(b)($.c)
+      b($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 35 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(b)(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends $5 & $7, $2 extends ((p0: $3) => ((p0: $6) => $7)), $3 extends ((p0: $3) => ((p0: $6) => $7)), $4 extends ((p0: $2) => ((p0: $4) => $5)), $5, $6 extends ((p0: $2) => ((p0: $4) => $5)), $7>(b: ((p0: ((p0: $3) => ((p0: $6) => $7))) => ((p0: ((p0: $2) => ((p0: $4) => $5))) => $1))) => {
+      b(b)(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 36 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(b(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends ((p0: $2) => $3) & $3, $2 extends ((p0: $2) => $3), $3>(b: ((p0: ((p0: $2) => $3)) => $1)) => {
+      b(b(b))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 37 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends ((p0: ((p0: $13) => ((p0: $15) => $16))) => ((p0: ((p0: $14) => ((p0: $17) => $18))) => $8)), $4, $8, $13, $14, $15, $16, $17, $18> = {
+      d: ((p0: ((p0: ((p0: $13) => ((p0: $15) => $16))) => ((p0: ((p0: $14) => ((p0: $17) => $18))) => $8))) => $4),
+      e: $3,
+    }
+
+    const a = <$3 extends ((p0: ((p0: $13) => ((p0: $15) => $16))) => ((p0: ((p0: $14) => ((p0: $17) => $18))) => $8)), $4, $8, $13, $14, $15, $16, $17, $18>($: $A<$3, $4, $8, $13, $14, $15, $16, $17, $18>) => <$1 extends $8 & $10 & $18 & $16, $2, $5 extends ((p0: $7) => ((p0: $12) => $16)), $6 extends ((p0: $7) => ((p0: $12) => $16)) & $14, $7 extends ((p0: $7) => ((p0: $12) => $16)) & $13, $9 extends ((p0: $6) => ((p0: $11) => $18)), $10, $11 extends ((p0: $6) => ((p0: $11) => $18)) & $17, $12 extends ((p0: $6) => ((p0: $11) => $18)) & $15>(b: ((p0: ((p0: $5) => ((p0: $9) => $10))) => $2), c: ((p0: ((p0: $7) => ((p0: $12) => $16))) => ((p0: ((p0: $6) => ((p0: $11) => $18))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      $.d(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 38 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5), $4, $5, $14, $15, $16> = {
+      d: ((p0: ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5)) => $4),
+      e: $3,
+    }
+
+    const a = <$3 extends ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5), $4, $5, $14, $15, $16>($: $A<$3, $4, $5, $14, $15, $16>) => <$1 extends $16 & $11 & $13, $2 extends $5, $6 extends ((p0: $8) => ((p0: $12) => $13)) & $14, $7 extends ((p0: $8) => ((p0: $12) => $13)), $8 extends ((p0: $8) => ((p0: $12) => $13)), $9 extends ((p0: $7) => ((p0: $10) => $11)) & $15, $10 extends ((p0: $7) => ((p0: $10) => $11)), $11, $12 extends ((p0: $7) => ((p0: $10) => $11)), $13>(b: ((p0: ((p0: $6) => ((p0: $9) => $16))) => $2), c: ((p0: ((p0: $8) => ((p0: $12) => $13))) => ((p0: ((p0: $7) => ((p0: $10) => $11))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 39 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      c(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends $4, $4, $13, $14> = {
+      d: ((p0: $4) => ((p0: $13) => $14)),
+      e: $3,
+    }
+
+    const a = <$3 extends $4, $4, $13, $14>($: $A<$3, $4, $13, $14>) => <$1 extends $9 & $11 & $14, $2, $5 extends $4 & ((p0: $5) => ((p0: $12) => $14)), $6 extends ((p0: $5) => ((p0: $12) => $14)), $7 extends ((p0: $5) => ((p0: $12) => $14)), $8 extends ((p0: $7) => ((p0: $10) => $11)), $9, $10 extends ((p0: $7) => ((p0: $10) => $11)), $11, $12 extends ((p0: $7) => ((p0: $10) => $11)) & $13>(b: ((p0: ((p0: $6) => ((p0: $8) => $9))) => $2), c: ((p0: ((p0: $5) => ((p0: $12) => $14))) => ((p0: ((p0: $7) => ((p0: $10) => $11))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      c($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 40 test', () => {
+  const sourceCode = `
+    const a = () => {
+      c(c)(c)
+      b(c)
+      d(e)
+      c(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $10 & $12 & $14, $2, $3 extends $4, $4, $5 extends ((p0: $13) => $14), $6 extends $4 & ((p0: $6) => ((p0: $13) => $14)), $7 extends ((p0: $6) => ((p0: $13) => $14)), $8 extends ((p0: $6) => ((p0: $13) => $14)), $9 extends ((p0: $8) => ((p0: $11) => $12)), $10, $11 extends ((p0: $8) => ((p0: $11) => $12)), $12, $13 extends ((p0: $8) => ((p0: $11) => $12)), $14> = {
+      c: ((p0: ((p0: $6) => ((p0: $13) => $14))) => ((p0: ((p0: $8) => ((p0: $11) => $12))) => $1)),
+      b: ((p0: ((p0: $7) => ((p0: $9) => $10))) => $2),
+      d: ((p0: $4) => $5),
+      e: $3,
+    }
+
+    const a = <$1 extends $10 & $12 & $14, $2, $3 extends $4, $4, $5 extends ((p0: $13) => $14), $6 extends $4 & ((p0: $6) => ((p0: $13) => $14)), $7 extends ((p0: $6) => ((p0: $13) => $14)), $8 extends ((p0: $6) => ((p0: $13) => $14)), $9 extends ((p0: $8) => ((p0: $11) => $12)), $10, $11 extends ((p0: $8) => ((p0: $11) => $12)), $12, $13 extends ((p0: $8) => ((p0: $11) => $12)), $14>($: $A<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14>) => () => {
+      $.c($.c)($.c)
+      $.b($.c)
+      $.d($.e)
+      $.c($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 41 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      d(c, b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5> = {
+      d: ((p0: $3, p1: $4) => $5),
+    }
+
+    const a = <$3, $4, $5>($: $A<$3, $4, $5>) => <$1 extends $4>(b: $1) => <$2 extends $3>(c: $2) => {
+      $.d(c, b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 42 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      d(b)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4> = {
+      d: ((p0: $3) => $4),
+    }
+
+    const a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3>(b: $1) => <$2 extends $3>(c: $2) => {
+      $.d(b)
+      $.d(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 43 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      d(c)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4> = {
+      d: ((p0: $3) => $4),
+    }
+
+    const a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3>(b: $1) => <$2 extends $3>(c: $2) => {
+      $.d(c)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 44 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      d(b)(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5> = {
+      d: ((p0: $3) => ((p0: $4) => $5)),
+    }
+
+    const a = <$3, $4, $5>($: $A<$3, $4, $5>) => <$1 extends $3>(b: $1) => <$2 extends $4>(c: $2) => {
+      $.d(b)(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 45 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      d(c)(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5> = {
+      d: ((p0: $3) => ((p0: $4) => $5)),
+    }
+
+    const a = <$3, $4, $5>($: $A<$3, $4, $5>) => <$1 extends $4>(b: $1) => <$2 extends $3>(c: $2) => {
+      $.d(c)(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 46 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      d(d(b, c), c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4, $5 extends $3> = {
+      d: ((p0: $3, p1: $4) => $5),
+    }
+
+    const a = <$3, $4, $5 extends $3>($: $A<$3, $4, $5>) => <$1 extends $3, $2 extends $4>(b: $1, c: $2) => {
+      $.d($.d(b, c), c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 47 test', () => {
+  const sourceCode = `
+    const a = (b) => (c, d) => {
+      b(b, c)
+      b(c, d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$3, $4 extends $7, $5 extends ((p0: $5, p1: $6) => $7), $6 extends $3, $7>(b: ((p0: ((p0: $5, p1: $6) => $7), p1: $3) => $4)) => <$1 extends ((p0: $5, p1: $6) => $7) & $3, $2 extends $3>(c: $1, d: $2) => {
+      b(b, c)
+      b(c, d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 48 test', () => {
+  const sourceCode = `
+    const a = (b) => (c, d) => {
+      c(b, c)
+      c(d, b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$5, $6, $7>(b: ((p0: $5, p1: $6) => $7)) => <$1 extends ((p0: $5, p1: $6) => $7), $2 extends $7, $3 extends ((p0: $5, p1: $6) => $7) & $5, $4 extends ((p0: $3, p1: $4) => $7) & $6>(c: ((p0: ((p0: $5, p1: $6) => $7), p1: ((p0: $3, p1: $4) => $7)) => $2), d: $1) => {
+      c(b, c)
+      c(d, b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 49 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends ((p0: ((p0: $11) => ((p0: $15) => $16))) => ((p0: ((p0: $13) => ((p0: $19) => $20))) => $7)), $4, $7, $11, $13, $15, $16, $19, $20> = {
+      d: ((p0: ((p0: ((p0: $11) => ((p0: $15) => $16))) => ((p0: ((p0: $13) => ((p0: $19) => $20))) => $7))) => $4),
+      e: $3,
+    }
+
+    const a = <$3 extends ((p0: ((p0: $11) => ((p0: $15) => $16))) => ((p0: ((p0: $13) => ((p0: $19) => $20))) => $7)), $4, $7, $11, $13, $15, $16, $19, $20>($: $A<$3, $4, $7, $11, $13, $15, $16, $19, $20>) => <$2, $8, $12, $14, $17, $18 extends $16, $21, $22 extends $20>(b: ((p0: ((p0: ((p0: $12) => ((p0: $17) => $18))) => ((p0: ((p0: $14) => ((p0: $21) => $22))) => $8))) => $2)) => <$1 extends $7 & $8 & $20 & $16, $5 extends ((p0: $6) => ((p0: $10) => $16)) & $13 & $14, $6 extends ((p0: $6) => ((p0: $10) => $16)) & $11 & $12, $9 extends ((p0: $5) => ((p0: $9) => $20)) & $19 & $21, $10 extends ((p0: $5) => ((p0: $9) => $20)) & $15 & $17>(c: ((p0: ((p0: $6) => ((p0: $10) => $16))) => ((p0: ((p0: $5) => ((p0: $9) => $20))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      $.d(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 50 test', () => {
+  const sourceCode = `
+    const a = (с) => (b) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $10 & $13 & $15, $3 extends ((p0: $5) => ((p0: $9) => $10)), $4, $5 extends ((p0: $8) => ((p0: $14) => $15)), $7 extends ((p0: $8) => ((p0: $14) => $15)), $8 extends ((p0: $8) => ((p0: $14) => $15)), $9 extends ((p0: $7) => ((p0: $12) => $13)), $10, $12 extends ((p0: $7) => ((p0: $12) => $13)), $13, $14 extends ((p0: $7) => ((p0: $12) => $13)), $15> = {
+      c: ((p0: ((p0: $8) => ((p0: $14) => $15))) => ((p0: ((p0: $7) => ((p0: $12) => $13))) => $1)),
+      d: ((p0: ((p0: $5) => ((p0: $9) => $10))) => $4),
+      e: $3,
+    }
+
+    const a = <$1 extends $10 & $13 & $15, $3 extends ((p0: $5) => ((p0: $9) => $10)), $4, $5 extends ((p0: $8) => ((p0: $14) => $15)), $7 extends ((p0: $8) => ((p0: $14) => $15)), $8 extends ((p0: $8) => ((p0: $14) => $15)), $9 extends ((p0: $7) => ((p0: $12) => $13)), $10, $12 extends ((p0: $7) => ((p0: $12) => $13)), $13, $14 extends ((p0: $7) => ((p0: $12) => $13)), $15>($: $A<$1, $3, $4, $5, $7, $8, $9, $10, $12, $13, $14, $15>) => () => <$2, $6 extends ((p0: $8) => ((p0: $14) => $15)), $11 extends ((p0: $7) => ((p0: $12) => $13))>(b: ((p0: ((p0: $6) => ((p0: $11) => $1))) => $2)) => {
+      $.c($.c)($.c)
+      b($.c)
+      $.d($.e)
+      $.d($.c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 51 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends ((p0: ((p0: ((p0: $10) => ((p0: $14) => $15))) => ((p0: ((p0: $12) => ((p0: $17) => $18))) => $11))) => $5), $4, $5, $10, $11, $12, $14, $15, $17, $18> = {
+      d: ((p0: ((p0: ((p0: ((p0: $10) => ((p0: $14) => $15))) => ((p0: ((p0: $12) => ((p0: $17) => $18))) => $11))) => $5)) => $4),
+      e: $3,
+    }
+
+    const a = <$3 extends ((p0: ((p0: ((p0: $10) => ((p0: $14) => $15))) => ((p0: ((p0: $12) => ((p0: $17) => $18))) => $11))) => $5), $4, $5, $10, $11, $12, $14, $15, $17, $18>($: $A<$3, $4, $5, $10, $11, $12, $14, $15, $17, $18>) => <$2 extends $5, $13 extends $15, $16 extends $18>(b: ((p0: ((p0: ((p0: $10) => ((p0: $14) => $13))) => ((p0: ((p0: $12) => ((p0: $17) => $16))) => $11))) => $2)) => <$1 extends $11 & $16 & $13, $6 extends ((p0: $7) => ((p0: $9) => $13)) & $12, $7 extends ((p0: $7) => ((p0: $9) => $13)) & $10, $8 extends ((p0: $6) => ((p0: $8) => $16)) & $17, $9 extends ((p0: $6) => ((p0: $8) => $16)) & $14>(c: ((p0: ((p0: $7) => ((p0: $9) => $13))) => ((p0: ((p0: $6) => ((p0: $8) => $16))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 52 test', () => {
+  const sourceCode = `
+    const a = (с) => (b) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $11 & $13, $3 extends ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5), $4, $5, $7 extends ((p0: $8) => ((p0: $12) => $13)), $8 extends ((p0: $8) => ((p0: $12) => $13)), $10 extends ((p0: $7) => ((p0: $10) => $11)), $11, $12 extends ((p0: $7) => ((p0: $10) => $11)), $13, $14, $15, $16 extends $1> = {
+      c: ((p0: ((p0: $8) => ((p0: $12) => $13))) => ((p0: ((p0: $7) => ((p0: $10) => $11))) => $1)),
+      d: ((p0: ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5)) => $4),
+      e: $3,
+    }
+
+    const a = <$1 extends $11 & $13, $3 extends ((p0: ((p0: $14) => ((p0: $15) => $16))) => $5), $4, $5, $7 extends ((p0: $8) => ((p0: $12) => $13)), $8 extends ((p0: $8) => ((p0: $12) => $13)), $10 extends ((p0: $7) => ((p0: $10) => $11)), $11, $12 extends ((p0: $7) => ((p0: $10) => $11)), $13, $14, $15, $16 extends $1>($: $A<$1, $3, $4, $5, $7, $8, $10, $11, $12, $13, $14, $15, $16>) => () => <$2 extends $5, $6 extends ((p0: $8) => ((p0: $12) => $13)) & $14, $9 extends ((p0: $7) => ((p0: $10) => $11)) & $15>(b: ((p0: ((p0: $6) => ((p0: $9) => $1))) => $2)) => {
+      $.c($.c)($.c)
+      b($.c)
+      $.d($.e)
+      $.d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 53 test', () => {
+  const sourceCode = `
+    const a = (b) => (c) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      c(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3 extends $4, $4, $10, $11> = {
+      d: ((p0: $4) => ((p0: $10) => $11)),
+      e: $3,
+    }
+
+    const a = <$3 extends $4, $4, $10, $11>($: $A<$3, $4, $10, $11>) => <$2, $7, $12, $13, $14, $15 extends $11, $16, $17>(b: ((p0: ((p0: ((p0: $12) => ((p0: $14) => $15))) => ((p0: ((p0: $13) => ((p0: $16) => $17))) => $7))) => $2)) => <$1 extends $7 & $17 & $11, $5 extends $4 & ((p0: $5) => ((p0: $9) => $11)) & $12, $6 extends ((p0: $5) => ((p0: $9) => $11)) & $13, $8 extends ((p0: $6) => ((p0: $8) => $17)) & $16, $9 extends ((p0: $6) => ((p0: $8) => $17)) & $10 & $14>(c: ((p0: ((p0: $5) => ((p0: $9) => $11))) => ((p0: ((p0: $6) => ((p0: $8) => $17))) => $1))) => {
+      c(c)(c)
+      b(c)
+      $.d($.e)
+      c($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 54 test', () => {
+  const sourceCode = `
+    const a = (с) => (b) => {
+      c(c)(c)
+      b(c)
+      d(e)
+      c(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$1 extends $11 & $13, $3 extends $4, $4, $5 extends ((p0: $12) => $13), $6 extends $4 & ((p0: $6) => ((p0: $12) => $13)), $8 extends ((p0: $6) => ((p0: $12) => $13)), $10 extends ((p0: $8) => ((p0: $10) => $11)), $11, $12 extends ((p0: $8) => ((p0: $10) => $11)), $13> = {
+      c: ((p0: ((p0: $6) => ((p0: $12) => $13))) => ((p0: ((p0: $8) => ((p0: $10) => $11))) => $1)),
+      d: ((p0: $4) => $5),
+      e: $3,
+    }
+
+    const a = <$1 extends $11 & $13, $3 extends $4, $4, $5 extends ((p0: $12) => $13), $6 extends $4 & ((p0: $6) => ((p0: $12) => $13)), $8 extends ((p0: $6) => ((p0: $12) => $13)), $10 extends ((p0: $8) => ((p0: $10) => $11)), $11, $12 extends ((p0: $8) => ((p0: $10) => $11)), $13>($: $A<$1, $3, $4, $5, $6, $8, $10, $11, $12, $13>) => () => <$2, $7 extends ((p0: $6) => ((p0: $12) => $13)), $9 extends ((p0: $8) => ((p0: $10) => $11))>(b: ((p0: ((p0: $7) => ((p0: $9) => $1))) => $2)) => {
+      $.c($.c)($.c)
+      b($.c)
+      $.d($.e)
+      $.c($.d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 55 test', () => {
+  const sourceCode = `
+    const a = (b, c, d) => {
+      b(c)
+      b(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends $3, $2 extends $3, $3, $4>(b: ((p0: $3) => $4), c: $1, d: $2) => {
+      b(c)
+      b(d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 56 test', () => {
+  const sourceCode = `
+    const a = (c, d) => (b) => {
+      b(c)
+      b(d)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1, $2>(c: $1, d: $2) => <$3>(b: ((p0: $2 | $1) => $3)) => {
+      b(c)
+      b(d)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 57 test', () => {
+  const sourceCode = `
+    const a = (c, d) => (b) => (e) => {
+      b(c)
+      b(d)
+      b(e)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1, $2>(c: $1, d: $2) => <$4>(b: ((p0: $2 | $1) => $4)) => <$3 extends $2 | $1>(e: $3) => {
+      b(c)
+      b(d)
+      b(e)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 58 test', () => {
+  const sourceCode = `
+    const a = (b) => b
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => b
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 59 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      return () => {
+        return b
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => {
+      return () => {
+        return b
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 60 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      return (c) => {
+        return c
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => {
+      return <$2>(c: $2) => {
+        return c
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 61 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      return (c) => {
+        return b(c)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$2, $3>(b: ((p0: $2) => $3)) => {
+      return <$1 extends $2>(c: $1) => {
+        return b(c)
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 62 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      return (c) => {
+        return c(b)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => {
+      return <$2>(c: ((p0: $1) => $2)) => {
+        return c(b)
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 63 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        return d
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => {
+      const c = <$2>(d: $2) => {
+        return d
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 64 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      const d = (e) => {
+        return e
+      }
+
+      d(b)
+
+      return d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1, $2>(b: $1, c: $2) => {
+      const d = <$3>(e: $3) => {
+        return e
+      }
+      d(b)
+      return d(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 65 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const d = (e) => (f) => {
+        return f(e)
+      }
+
+      return d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1>(b: $1) => {
+      const d = <$2>(e: $2) => <$3>(f: ((p0: $2) => $3)) => {
+        return f(e)
+      }
+      return d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 66 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const d = (e) => (f) => {
+        return e(f)
+      }
+
+      return d(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$4, $5>(b: ((p0: $4) => $5)) => {
+      const d = <$2, $3>(e: ((p0: $2) => $3)) => <$1 extends $2>(f: $1) => {
+        return e(f)
+      }
+      return d(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 67 test', () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      const d = (e) => (f) => {
+        return e(f)
+      }
+
+      return d(b)(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$1 extends $5, $5, $6>(b: ((p0: $5) => $6), c: $1) => {
+      const d = <$3, $4>(e: ((p0: $3) => $4)) => <$2 extends $3>(f: $2) => {
+        return e(f)
+      }
+      return d(b)(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 68 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => (e) => {
+        e(d)
+        return d(e)
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$5, $6, $9, $10 extends $5>(b: ((p0: ((p0: ((p0: $9) => $10)) => $6)) => $5)) => {
+      const c = <$2, $3, $7, $8 extends $2>(d: ((p0: ((p0: ((p0: $7) => $8)) => $3)) => $2)) => <$1 extends $3, $4 extends ((p0: ((p0: $7) => $8)) => $3) & $7>(e: ((p0: ((p0: $4) => $2)) => $1)) => {
+        e(d)
+        return d(e)
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 69 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => (e) => {
+        d(e)
+        return e(d)
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    const a = <$6, $7, $10, $11 extends $6>(b: ((p0: ((p0: ((p0: $10) => $11)) => $7)) => $6)) => {
+      const c = <$1, $5, $8, $9 extends $1>(d: ((p0: ((p0: ((p0: $8) => $9)) => $5)) => $1)) => <$2 extends $5, $4 extends ((p0: ((p0: $8) => $9)) => $5) & $8>(e: ((p0: ((p0: $4) => $1)) => $2)) => {
+        d(e)
+        return e(d)
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 70 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        return c(d(e))
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2> = {
+      e: $2,
+    }
+
+    const a = <$2>($: $A<$2>) => <$3 extends ((p0: $2) => $3)>(b: ((p0: $2) => ((p0: $2) => $3))) => {
+      const c = (d: ((p0: $2) => ((p0: $2) => $3))) => {
+        return c(d($.e))
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 71 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        e(d)
+      }
+
+      c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$3, $4> = {
+      e: ((p0: $3) => $4),
+    }
+
+    const a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3>(b: $1) => {
+      const c = <$2 extends $3>(d: $2) => {
+        $.e(d)
+      }
+      c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 72 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        return e(d)
+      }
+
+      return e(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$2 extends $4, $3 extends ((p0: $3) => $4), $4> = {
+      e: ((p0: ((p0: $3) => $4)) => $2),
+    }
+
+    const a = <$2 extends $4, $3 extends ((p0: $3) => $4), $4>($: $A<$2, $3, $4>) => <$1>(b: $1) => {
+      const c = (d: $3) => {
+        return $.e(d)
+      }
+      return $.e(c)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 73 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => (e) => f(e, d)
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$4, $5, $6> = {
+      f: ((p0: $4, p1: $5) => $6),
+    }
+
+    const a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5>(b: $1) => {
+      const c = <$2 extends $5>(d: $2) => <$3 extends $4>(e: $3) => $.f(e, d)
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 74 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        const e = (f) => g(f)
+
+        return e(d)
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$4, $5> = {
+      g: ((p0: $4) => $5),
+    }
+
+    const a = <$4, $5>($: $A<$4, $5>) => <$1 extends $4>(b: $1) => {
+      const c = <$2 extends $4>(d: $2) => {
+        const e = <$3 extends $4>(f: $3) => $.g(f)
+        return e(d)
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 75 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        const e = (f) => g(f, d)
+
+        return e(d)
+      }
+
+      return c(b)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$4, $5, $6> = {
+      g: ((p0: $4, p1: $5) => $6),
+    }
+
+    const a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5 & $4>(b: $1) => {
+      const c = <$2 extends $5 & $4>(d: $2) => {
+        const e = <$3 extends $4>(f: $3) => $.g(f, d)
+        return e(d)
+      }
+      return c(b)
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 76 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        return e(d)
+      }
+
+      const e = (d) => {
+        return f(d)
+      }
+
+      const g = (d) => {
+        return h(d)
+      }
+
+      return g(c(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$4, $5 extends $7, $7, $8> = {
+      f: ((p0: $4) => $5),
+      h: ((p0: $7) => $8),
+    }
+
+    const a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
+      const c = <$2 extends $4>(d: $2) => {
+        return e(d)
+      }
+      const e = <$3 extends $4>(d: $3) => {
+        return $.f(d)
+      }
+      const g = <$6 extends $7>(d: $6) => {
+        return $.h(d)
+      }
+      return g(c(b))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 77 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        return e(d)
+      }
+
+      const e = (d) => {
+        return f(d)
+      }
+
+      const g = (d) => {
+        return h(d)
+      }
+
+      return g(c(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    type $A<$4, $5 extends $7, $7, $8> = {
+      f: ((p0: $4) => $5),
+      h: ((p0: $7) => $8),
+    }
+
+    const a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
+      const c = <$2 extends $4>(d: $2) => {
+        return e(d)
+      }
+      const e = <$3 extends $4>(d: $3) => {
+        return $.f(d)
+      }
+      const g = <$6 extends $7>(d: $6) => {
+        return $.h(d)
+      }
+      return g(c(b))
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
