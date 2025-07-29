@@ -1771,3 +1771,23 @@ Deno.test('Case 77 test', () => {
 
   assertEquals(compileSourceCode(sourceCode), expectedOutput)
 })
+
+Deno.test('Case 78 test', () => {
+  const sourceCode = `
+    const a = () => {
+      const b = () => {}
+
+      c(b())
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode))
+})
+
+Deno.test('Case 79 test', () => {
+  const sourceCode = `
+    const a = () => c((() => {})())
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode))
+})

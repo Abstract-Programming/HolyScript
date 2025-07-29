@@ -121,6 +121,18 @@ function arrowCardinalityRule(rule: Rule, _state: TermSemanticData) {
   return false
 }
 
+function voidAssignabilityRule(rule: Rule, _state: TermSemanticData) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (isVoidRef(rule.left)) {
+    throw new Error('Void to something assignability error')
+  }
+
+  return false
+}
+
 function multipleSubtypeRule(rule: Rule, state: TermSemanticData) {
   if (!isSubtypeRule(rule)) {
     return false
@@ -230,7 +242,7 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  assert(isExprArrowRef(rule.right))
+  assert(getAtomicRefs(rule.right).every(ref => isExprRef(ref) || isVoidRef(ref)))
 
   const refIdsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref.id, nextRefId(state)]))
 
@@ -526,6 +538,7 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
 
 const unifiers = [
   arrowCardinalityRule,
+  voidAssignabilityRule,
   havingVoidEqualityRule,
   multipleSubtypeRule,
   subtypeReplacementRule,
