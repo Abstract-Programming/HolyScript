@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, BlockStatementCstNode, ConstStatementCstNode, Expression1CstNode, Expression2CstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement } from './terms.ts'
+import type { ArrowFunctionCstNode, BlockStatementCstNode, ConstStatementCstNode, Expression1CstNode, Expression2CstNode, IfStatementCstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -30,6 +30,8 @@ const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.
 
 const parseBlockStatementCstNode = (node: BlockStatementCstNode) => blockStatement(node.children.statement?.map(parseStatementCstNode) ?? [])
 
+const parseIfStatementCstNode = (node: IfStatementCstNode) => ifStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children['statement'][0]), O.map(node.children['statement'][1], parseStatementCstNode))
+
 const parseStatementCstNode = (node: StatementCstNode): Statement => {
   if ('expression-2' in node.children) {
     // @ts-ignore buggy typescript -_-
@@ -47,7 +49,12 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
   }
 
   if ('const-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
     return parseConstStatementCstNode(node.children['const-statement'][0])
+  }
+
+  if ('if-statement' in node.children) {
+    return parseIfStatementCstNode(node.children['if-statement'][0])
   }
 
   F.absurd(node.children)

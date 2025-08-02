@@ -1,4 +1,4 @@
-import { arrowRef, exprLikeRefToParamLikeRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprArrowRef, isExprLikeRef, isExprRef, isParamHavingArrowRef, isParamRef, isResultRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, unionRef, uniqueRefs, voidRef } from './references.ts'
+import { arrowRef, booleanRef, exprLikeRefToParamLikeRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isBooleanRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isResultRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, unionRef, uniqueRefs, voidRef } from './references.ts'
 import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -128,6 +128,78 @@ function voidAssignabilityRule(rule: Rule, _state: TermSemanticData) {
 
   if (isVoidRef(rule.left)) {
     throw new Error('Void to something assignability error')
+  }
+
+  return false
+}
+
+function arrowToBooleanEqualityAssignabilityRule(rule: Rule, _state: TermSemanticData) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (isArrowRef(rule.left) && isBooleanRef(rule.right) || isBooleanRef(rule.left) && isArrowRef(rule.right)) {
+    throw new Error(`Arrow to boolean ${isEqualityRule(rule) ? 'equality' : 'assignability'}`)
+  }
+
+  return false
+}
+
+function unionOrIntersectionAndBooleanEqualityAssignabilityRule(rule: Rule, state: TermSemanticData) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if ((isUnionRef(rule.left) || isIntersectionRef(rule.left)) && isBooleanRef(rule.right)) {
+    removeRule(state, rule)
+
+    for (const ref of rule.left.refs) {
+      addRule(state, equalityRule(ref, booleanRef))
+    }
+
+    return true
+  }
+
+  if ((isUnionRef(rule.right) || isIntersectionRef(rule.right)) && isBooleanRef(rule.left)) {
+    removeRule(state, rule)
+
+    for (const ref of rule.right.refs) {
+      addRule(state, equalityRule(ref, booleanRef))
+    }
+
+    return true
+  }
+
+  return false
+}
+
+function paramOrExprToBooleanEqualityAssignabilityRule(rule: Rule, state: TermSemanticData) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if ((isExprRef(rule.left) || isParamRef(rule.left)) && isBooleanRef(rule.right)) {
+    removeRule(state, rule)
+
+    replaceRefInSemanticData(state, rule.left, booleanRef)
+
+    if (isExprRef(rule.left)) {
+      replaceRefInSemanticData(state, exprRefToParamRef(rule.left), booleanRef)
+    }
+
+    return true
+  }
+
+  if ((isExprRef(rule.right) || isParamRef(rule.right)) && isBooleanRef(rule.left)) {
+    removeRule(state, rule)
+
+    replaceRefInSemanticData(state, rule.right, booleanRef)
+
+    if (isExprRef(rule.right)) {
+      replaceRefInSemanticData(state, exprRefToParamRef(rule.right), booleanRef)
+    }
+
+    return true
   }
 
   return false
@@ -539,6 +611,9 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
 const unifiers = [
   arrowCardinalityRule,
   voidAssignabilityRule,
+  arrowToBooleanEqualityAssignabilityRule,
+  unionOrIntersectionAndBooleanEqualityAssignabilityRule,
+  paramOrExprToBooleanEqualityAssignabilityRule,
   havingVoidEqualityRule,
   multipleSubtypeRule,
   subtypeReplacementRule,

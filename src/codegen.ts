@@ -54,7 +54,7 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
     return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
   })
 
-  return `type $${capitalize(statement.name)}<${refs.join(', ')}> = {
+  return `export type $${capitalize(statement.name)}<${refs.join(', ')}> = {
 ${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref)},`)).join('\n')}
 }`
 }
@@ -78,7 +78,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       const context = state.globalRefs.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
 
-      return `const ${term.name} = ${context}${codegenNode(term.value, state, offset)}`
+      return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
     }
 
     case 'single-parameter-declaration': {
@@ -131,6 +131,10 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
     case 'return-statement': {
       return `return ${codegenNode(term.expression, state, offset)}`
+    }
+
+    case 'if-statement': {
+      return `if (${codegenNode(term.condition, state, offset)})${term.thenStatement.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${term.thenStatement.type === 'block-statement' ? ' else' : `\n${' '.repeat(offset )}else`}${term.elseStatement.type === 'block-statement' || term.elseStatement.type === 'if-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
     }
 
     default: F.absurd(term)

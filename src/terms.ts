@@ -22,23 +22,26 @@ export type ArrowExpression = Readonly<{ type: 'arrow-expression', params: Reado
 
 export type FunctionCallExpression = Readonly<{ type: 'function-call-expression', func: Expression, args: ReadonlyArray<Expression> }>
 
+export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
+
 export type ArrowBody = Expression | BlockStatement
 
 export type ParameterDeclaration = SingleParameterDeclaration
 
 export type Expression = ArrowExpression | FunctionCallExpression | RefExpression
 
-export type Statement = Expression | ConstStatement | BlockStatement | ReturnStatement /* | EmptyReturnStatement */
+export type Statement = Expression | ConstStatement | BlockStatement | ReturnStatement | IfStatement/* | EmptyReturnStatement */
 
 export type TraversableTerm =
-  | RootConstStatement
-  | ConstStatement
-  | BlockStatement
-  | ArrowExpression
   | SingleParameterDeclaration
   | FunctionCallExpression
-  | RefExpression
+  | RootConstStatement
+  | ArrowExpression
   | ReturnStatement
+  | ConstStatement
+  | BlockStatement
+  | RefExpression
+  | IfStatement
 // | EmptyReturnStatement
 
 export type Term = TraversableTerm | Root
@@ -66,3 +69,5 @@ export const rootConstStatement = (name: string, value: ArrowExpression) => <con
 export const arrowExpression = (params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', params, body }
 
 export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>) => <const>{ type: 'function-call-expression', func, args }
+
+export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }

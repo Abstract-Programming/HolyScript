@@ -8,6 +8,10 @@ export const constToken = createToken({ name: 'const', pattern: /const/ })
 
 export const returnToken = createToken({ name: 'return', pattern: /return/ })
 
+export const ifToken = createToken({ name: 'if', pattern: /if/ })
+
+export const elseToken = createToken({ name: 'else', pattern: /else/ })
+
 export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/ })
 
 export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/ })
@@ -34,6 +38,8 @@ export const allTokens = [
   whiteSpaceToken,
   constToken,
   returnToken,
+  ifToken,
+  elseToken,
   arrowToken,
   equalsToken,
   commaToken,

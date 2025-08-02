@@ -17,7 +17,7 @@ export type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
 
 export type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
 
-export type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef
+export type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef | BooleanRef
 
 export type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
@@ -32,6 +32,8 @@ export type ParamLikeRef = ParamRef | ParamArrowRef
 export type ExprParamLikeRef = ExprRef | ParamRef | ExprParamArrowRef
 
 export type VoidRef = Readonly<{ type: 'void' }>
+
+export type BooleanRef = Readonly<{type : 'boolean' }>
 
 // SECTION Library
 
@@ -59,7 +61,11 @@ const _intersectionRef = (refs: ReadonlyArray<Ref>): Ref => __intersectionRef(un
 
 const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ? refs[0] : ___intersectionRef(refs)
 
-const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
+const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.some(isVoidRef) ? voidRef : ____intersectionRef(refs)
+
+const ____intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.some(isBooleanRef) ? booleanRef : _____intersectionRef(refs)
+
+const _____intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
 
 export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
 
@@ -77,6 +83,8 @@ export const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
 }
 
 export const voidRef: VoidRef = { type: 'void' }
+
+export const booleanRef: BooleanRef = { type: 'boolean' }
 
 // Getters
 
@@ -116,6 +124,8 @@ const atomicRefsOfIntersectionRef = (ref: IntersectionRef) => uniqueRefs(ref.ref
 
 const atomicRefsOfVoidRef = (ref: VoidRef) => [ref]
 
+const atomicRefsOfBooleanRef = (ref: BooleanRef) => [ref]
+
 export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
   switch (ref.type) {
     case 'expr': return atomicRefsOfExprRef(ref)
@@ -125,6 +135,7 @@ export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
     case 'union': return atomicRefsOfUnionRef(ref)
     case 'intersection': return atomicRefsOfIntersectionRef(ref)
     case 'void': return atomicRefsOfVoidRef(ref)
+    case 'boolean': return atomicRefsOfBooleanRef(ref)
     default: F.absurd(ref)
   }
 }
@@ -157,6 +168,8 @@ export const isParamHavingRef = (ref: Ref): ref is ExprParamLikeRef => isParamRe
 
 export const isVoidRef = (ref: Ref): ref is VoidRef => ref.type === 'void'
 
+export const isBooleanRef = (ref: Ref): ref is BooleanRef => ref.type === 'boolean'
+
 // Serialization
 
 const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
@@ -173,6 +186,8 @@ const serializeIntersectionRef = (ref: IntersectionRef): string => `[${ref.refs.
 
 const serializeVoidRef = (_ref: VoidRef): string => 'void'
 
+const serializeBooleanRef = (_ref: BooleanRef): string => 'boolean'
+
 export const serializeRef = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRef(ref)
@@ -182,6 +197,7 @@ export const serializeRef = (ref: Ref): string => {
     case 'union': return serializeUnionRef(ref)
     case 'intersection': return serializeIntersectionRef(ref)
     case 'void': return serializeVoidRef(ref)
+    case 'boolean': return serializeBooleanRef(ref)
     default: F.absurd(ref)
   }
 }
@@ -198,7 +214,9 @@ const serializeUnionRefAsConstructor = (ref: UnionRef): string => `unionRef([${r
 
 const serializeIntersectionRefAsConstructor = (ref: IntersectionRef): string => `intersectionRef([${ref.refs.map(serializeRefAsConstructor).join(', ')}])`
 
-const serializeVoidRefAsConstructor = (_ref: VoidRef): string => `voidRef`
+const serializeVoidRefAsConstructor = (_ref: VoidRef): string => 'voidRef'
+
+const serializeBooleanRefAsConstructor = (_ref: BooleanRef): string => 'booleanRef'
 
 export const serializeRefAsConstructor = (ref: Ref): string => {
   switch (ref.type) {
@@ -209,6 +227,7 @@ export const serializeRefAsConstructor = (ref: Ref): string => {
     case 'union': return serializeUnionRefAsConstructor(ref)
     case 'intersection': return serializeIntersectionRefAsConstructor(ref)
     case 'void': return serializeVoidRefAsConstructor(ref)
+    case 'boolean': return serializeBooleanRefAsConstructor(ref)
     default: F.absurd(ref)
   }
 }
@@ -227,6 +246,8 @@ const serializeIntersectionRefToCode = (ref: IntersectionRef): string => ref.ref
 
 const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
 
+const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
+
 export const serializeRefToCode = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref)
@@ -236,6 +257,7 @@ export const serializeRefToCode = (ref: Ref): string => {
     case 'union': return serializeUnionRefToCode(ref)
     case 'intersection': return serializeIntersectionRefToCode(ref)
     case 'void': return serializeVoidRefToCode(ref)
+    case 'boolean': return serializeBooleanRefToCode(ref)
     default: F.absurd(ref)
   }
 }
@@ -263,6 +285,7 @@ export const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
     case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
     case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
     case 'void': return isVoidRef(ref2)
+    case 'boolean': return isBooleanRef(ref2)
     default: F.absurd(ref1)
   }
 }
@@ -333,6 +356,8 @@ const replaceRefInIntersectionRef = (ref: IntersectionRef, from: Ref, to: Ref): 
 
 const replaceRefInVoidRef = (ref: VoidRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
+const replaceRefInBooleanRef = (ref: BooleanRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
+
 export const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
   switch (inRef.type) {
     case 'expr': return replaceRefInExprRef(inRef, from, to)
@@ -342,6 +367,7 @@ export const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
     case 'union': return replaceRefInUnionRef(inRef, from, to)
     case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)
     case 'void': return replaceRefInVoidRef(inRef, from, to)
+    case 'boolean': return replaceRefInBooleanRef(inRef, from, to)
     default: F.absurd(inRef)
   }
 }

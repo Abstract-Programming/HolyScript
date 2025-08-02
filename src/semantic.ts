@@ -1,4 +1,4 @@
-import { arrowRef, exprRef, exprRefToParamRef, isExprRef, Ref, resultRef } from './references.ts'
+import { arrowRef, booleanRef, exprRef, exprRefToParamRef, isExprRef, Ref, resultRef } from './references.ts'
 import { assignabilityRule, equalityRule, Rule, subtypeRule } from './rules.ts'
 import { ArrowExpression, Term, TraversableTerm } from './terms.ts'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
@@ -362,6 +362,24 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       assert(O.isSome(exprRef))
 
       addRule(state, subtypeRule(exprRef, returnRef))
+
+      break
+    }
+
+    case 'if-statement': {
+      traverseTerm(state, term.condition)
+
+      const conditionRef = getTermRef(state, term.condition)
+
+      assert(O.isSome(conditionRef))
+
+      addRule(state, equalityRule(conditionRef, booleanRef))
+
+      traverseTerm(state, term.thenStatement)
+
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
 
       break
     }

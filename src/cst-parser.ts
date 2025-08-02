@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -92,6 +92,9 @@ export type StatementCstNode = CstNode & {
     | {
       'const-statement': [ConstStatementCstNode]
     }
+    | {
+      'if-statement': [IfStatementCstNode]
+    }
   )
 }
 
@@ -114,6 +117,14 @@ export type ArgumentListCstNode = CstNode & {
   name: 'argument-list'
   children: {
     'expression-2': Array<Expression2CstNode>
+  }
+}
+
+export type IfStatementCstNode = CstNode & {
+  name: 'if-statement'
+  children: {
+    'expression-2': [Expression2CstNode]
+    'statement': [StatementCstNode] | [StatementCstNode, StatementCstNode]
   }
 }
 
@@ -198,6 +209,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(constStatement) },
         { ALT: () => this.SUBRULE(returnStatement) },
+        { ALT: () => this.SUBRULE(ifStatement) },
       ])
       this.MANY(() => {
         this.CONSUME(semicolonToken)
@@ -226,6 +238,18 @@ class HolyScriptCstParser extends CstParser {
     const returnStatement = this.RULE('return-statement', () => {
       this.CONSUME(returnToken)
       this.SUBRULE(expression2)
+    })
+
+    const ifStatement = this.RULE('if-statement', () => {
+      this.CONSUME(ifToken)
+      this.CONSUME(leftParenToken)
+      this.SUBRULE(expression2)
+      this.CONSUME(rightParenToken)
+      this.SUBRULE(statement)
+      this.OPTION(() => {
+        this.CONSUME(elseToken)
+        this.SUBRULE2(statement)
+      })
     })
 
     this.performSelfAnalysis()
