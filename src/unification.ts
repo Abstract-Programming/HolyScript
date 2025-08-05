@@ -314,7 +314,7 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  assert(getAtomicRefs(rule.right).every(ref => isExprRef(ref) || isVoidRef(ref)))
+  assert(getAtomicRefs(rule.right).every(ref => isExprRef(ref) || isVoidRef(ref) || isBooleanRef(ref)))
 
   const refIdsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref.id, nextRefId(state)]))
 
@@ -360,6 +360,21 @@ function exprToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   removeRule(state, rule)
   replaceRefInSemanticData(state, from, to)
   replaceRefInSemanticData(state, exprRefToParamRef(from), exprRefToParamRef(to))
+
+  return true
+}
+
+function unionToExprEqualityRule(rule: Rule, state: TermSemanticData) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!isUnionRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state, rule)
+  replaceRefInSemanticData(state, rule.right, rule.left)
 
   return true
 }
@@ -493,7 +508,7 @@ function arrowToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
 }
 
 function unionEliminationRule(rule: Rule, state: TermSemanticData) {
-  if (!isAssignabilityRule(rule) && !isEqualityRule(rule)) {
+  if (!isAssignabilityRule(rule)) {
     return false
   }
 
@@ -546,7 +561,10 @@ function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: TermSemantic
   const rulesToRemove = state.rules
     .filter(_rule => isAssignabilityRule(_rule))
     .filter(_rule => refsEqual(rule.right, _rule.right))
-    .filter(_rule => isExprLikeRef(_rule.left) && minExprLikeRefDepth(_rule.left) < depth)
+    .filter(_rule => false
+      || isExprLikeRef(_rule.left) && minExprLikeRefDepth(_rule.left) < depth
+      || isUnionRef(_rule.left) && _rule.left.refs.every(ref => isExprLikeRef(ref) && minExprLikeRefDepth(ref) < depth)
+    )
 
   if (rulesToRemove.length <= 1) {
     return false
@@ -626,6 +644,7 @@ const unifiers = [
   exprToParamHavingArrowEqualityRule,
   exprToArrowEqualityRule,
   arrowToArrowEqualityRule,
+  unionToExprEqualityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
   arrowToArrowAssignabilityRule,
