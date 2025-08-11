@@ -81,7 +81,7 @@ export type StatementCstNode = CstNode & {
   name: 'statement'
   children: (
     | {
-      'expression-2': [Expression2CstNode]
+      'expression-statement': [ExpressionStatementCstNode]
     }
     | {
       'return-statement': [ReturnStatementCstNode]
@@ -101,7 +101,7 @@ export type StatementCstNode = CstNode & {
 export type ReturnStatementCstNode = CstNode & {
   name: 'return-statement'
   children: {
-    'expression-2': [Expression2CstNode]
+    'expression-2'?: [Expression2CstNode]
   }
 }
 
@@ -125,6 +125,13 @@ export type IfStatementCstNode = CstNode & {
   children: {
     'expression-2': [Expression2CstNode]
     'statement': [StatementCstNode] | [StatementCstNode, StatementCstNode]
+  }
+}
+
+export type ExpressionStatementCstNode = CstNode & {
+  name: 'expression-statement'
+  children: {
+    'expression-2': [Expression2CstNode]
   }
 }
 
@@ -203,9 +210,13 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(rightCurlyToken)
     })
 
+    const expressionStatement = this.RULE('expression-statement', () => {
+      this.SUBRULE(expression2)
+    })
+
     const statement = this.RULE('statement', () => {
       this.OR([
-        { ALT: () => this.SUBRULE(expression2) },
+        { ALT: () => this.SUBRULE(expressionStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(constStatement) },
         { ALT: () => this.SUBRULE(returnStatement) },
@@ -237,7 +248,9 @@ class HolyScriptCstParser extends CstParser {
 
     const returnStatement = this.RULE('return-statement', () => {
       this.CONSUME(returnToken)
-      this.SUBRULE(expression2)
+      this.OPTION(() => {
+        this.SUBRULE(expression2)
+      })
     })
 
     const ifStatement = this.RULE('if-statement', () => {

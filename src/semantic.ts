@@ -27,7 +27,10 @@ const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({
 
 export type Namespace = Map<string, Ref>
 
+type ArrowReturnMode = 'none' | 'value'
+
 type TraverseState = {
+  arrowsReturnModes: Map<Term, ArrowReturnMode>
   blocksArrows: Map<Term, Set<ArrowExpression>>
   arrowReturnRefs: Map<Ref, Ref>
   namespaces: Array<Namespace>
@@ -125,6 +128,7 @@ const newResultRef = (state: TraverseState) => resultRef(state.nextRefId++)
 
 export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   const state: TraverseState = {
+    arrowsReturnModes: new Map(),
     arrowReturnRefs: new Map(),
     blocksArrows: new Map(),
     globalTerms: new Set(),
@@ -380,6 +384,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       if (O.isSome(term.elseStatement)) {
         traverseTerm(state, term.elseStatement)
       }
+
+      break
+    }
+
+    case 'empty-return-statement': {
+      break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
 
       break
     }

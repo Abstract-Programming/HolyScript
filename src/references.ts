@@ -118,9 +118,9 @@ const atomicRefsOfResultRef = (ref: ResultRef) => [ref]
 
 const atomicRefsOfArrowRef = (ref: ArrowRef) => uniqueRefs([...ref.params, ref.result].flatMap(getAtomicRefs))
 
-const atomicRefsOfUnionRef = (ref: UnionRef) => uniqueRefs(ref.refs)
+const atomicRefsOfUnionRef = (ref: UnionRef) => uniqueRefs(ref.refs.flatMap(getAtomicRefs))
 
-const atomicRefsOfIntersectionRef = (ref: IntersectionRef) => uniqueRefs(ref.refs)
+const atomicRefsOfIntersectionRef = (ref: IntersectionRef) => uniqueRefs(ref.refs.flatMap(getAtomicRefs))
 
 const atomicRefsOfVoidRef = (ref: VoidRef) => [ref]
 

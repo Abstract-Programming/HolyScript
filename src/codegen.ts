@@ -1,5 +1,5 @@
-import { getAtomicRefs, isExprRef, Ref, serializeRefToCode, uniqueRefs } from './references.ts'
-import { RootConstStatement, Term, TraversableTerm } from './terms.ts'
+import { getAtomicRefs, isExprRef, isParamRef, Ref, serializeRefToCode, uniqueRefs } from './references.ts'
+import { Expression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import assert from 'node:assert'
@@ -40,7 +40,7 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(isExprRef)
+  const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
 
   for (const ref of globalAtomicRefs) {
     state.instantiatedRefIds.add(ref.id)
@@ -61,10 +61,14 @@ ${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => ` 
 
 const codegenBody = (statement: RootConstStatement, state: CodegenData) => codegenNode(statement, state, 0)
 
+const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => expression.type === 'arrow-expression' && (
+  expression.body.type === 'block-statement' || shouldPutSemicolonAfterExpression(expression.body)
+)
+
 const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
   switch (term.type) {
     case 'root-const-statement': {
-      const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(isExprRef)
+      const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
 
       const angleRefs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
         const refBase = `$${ref.id}`
@@ -122,7 +126,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'const-statement': {
-      return `const ${term.name} = ${codegenNode(term.value, state, offset)}`
+      return `const ${term.name} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }
 
     case 'block-statement': {
@@ -130,11 +134,19 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'return-statement': {
-      return `return ${codegenNode(term.expression, state, offset)}`
+      return `return ${codegenNode(term.expression, state, offset)}${shouldPutSemicolonAfterExpression(term.expression) ? '' : ';'}`
     }
 
     case 'if-statement': {
-      return `if (${codegenNode(term.condition, state, offset)})${term.thenStatement.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${term.thenStatement.type === 'block-statement' ? ' else' : `\n${' '.repeat(offset )}else`}${term.elseStatement.type === 'block-statement' || term.elseStatement.type === 'if-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
+      return `if (${codegenNode(term.condition, state, offset)})${term.thenStatement.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${term.thenStatement.type === 'block-statement' ? ' else' : `\n${' '.repeat(offset)}else`}${term.elseStatement.type === 'block-statement' || term.elseStatement.type === 'if-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
+    }
+
+    case 'empty-return-statement': {
+      return 'return;'
+    }
+
+    case 'expression-statement': {
+      return `${codegenNode(term.expression, state, offset)};`
     }
 
     default: F.absurd(term)

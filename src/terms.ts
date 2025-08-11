@@ -12,6 +12,8 @@ export type ReturnStatement = Readonly<{ type: 'return-statement', expression: E
 
 export type ConstStatement = Readonly<{ type: 'const-statement', name: string, value: Expression }>
 
+export type ExpressionStatement = Readonly<{ type: 'expression-statement', expression: Expression }>
+
 export type BlockStatement = Readonly<{ type: 'block-statement', statements: ReadonlyArray<Statement> }>
 
 export type SingleParameterDeclaration = Readonly<{ type: 'single-parameter-declaration', name: string }>
@@ -30,11 +32,13 @@ export type ParameterDeclaration = SingleParameterDeclaration
 
 export type Expression = ArrowExpression | FunctionCallExpression | RefExpression
 
-export type Statement = Expression | ConstStatement | BlockStatement | ReturnStatement | IfStatement/* | EmptyReturnStatement */
+export type Statement = ExpressionStatement | ConstStatement | BlockStatement | ReturnStatement | IfStatement | EmptyReturnStatement
 
 export type TraversableTerm =
   | SingleParameterDeclaration
   | FunctionCallExpression
+  | ExpressionStatement
+  | EmptyReturnStatement
   | RootConstStatement
   | ArrowExpression
   | ReturnStatement
@@ -42,7 +46,6 @@ export type TraversableTerm =
   | BlockStatement
   | RefExpression
   | IfStatement
-// | EmptyReturnStatement
 
 export type Term = TraversableTerm | Root
 
@@ -63,6 +66,8 @@ export const singleParameterDeclaration = (name: string) => <const>{ type: 'sing
 export const constStatement = (name: string, value: Expression) => <const>{ type: 'const-statement', name, value }
 
 export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{ type: 'block-statement', statements }
+
+export const expressionStatementCstNode = (expression: Expression) => <const>{ type: 'expression-statement', expression }
 
 export const rootConstStatement = (name: string, value: ArrowExpression) => <const>{ type: 'root-const-statement', name, value }
 
