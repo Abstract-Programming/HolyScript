@@ -1,4 +1,4 @@
-import { Ref, replaceRef, serializeRef, serializeRefAsConstructor, serializeRefToCode } from './references.ts'
+import { isUnionRef, Ref, refsEqual, replaceRef, serializeRef, serializeRefAsConstructor, serializeRefToCode, unionRef } from './references.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 
 // MODULE Rules
@@ -21,7 +21,11 @@ export const equalityRule = (left: Ref, right: Ref): EqualityRule => ({ left, ty
 
 export const subtypeRule = (left: Ref, right: Ref): SubtypeRule => ({ left, type: '<:', right })
 
-export const assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => ({ left, type: ':-', right })
+export const assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => isUnionRef(left)
+  ? _assignabilityRule(unionRef(left.refs.filter(ref => !refsEqual(ref, right))), right)
+  : _assignabilityRule(left, right)
+
+export const _assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => ({ left, type: ':-', right })
 
 // Predicates
 

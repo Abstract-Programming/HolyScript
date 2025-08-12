@@ -328,6 +328,20 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
   return true
 }
 
+function trivialAssignabilityRule(rule: Rule, state: TermSemanticData) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!refsEqual(rule.left, rule.right)) {
+    return false
+  }
+
+  removeRule(state, rule)
+
+  return true
+}
+
 function exprToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   if (!isEqualityRule(rule)) {
     return false
@@ -739,9 +753,10 @@ const unifiers = [
   exprToArrowEqualityRule,
   arrowToExprEqualityRule,
   arrowToArrowEqualityRule,
+  trivialAssignabilityRule,
+  arrowToArrowAssignabilityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
-  arrowToArrowAssignabilityRule,
   exprLikeToExprAssignabilityRule,
   exprToLowerDepthOrParamHavingArrowAssignabilityRule,
   multipleExprAssignabilityRule,
