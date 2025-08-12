@@ -717,30 +717,37 @@ function somethingToUnionAssignabilityRule(rule: Rule, state: TermSemanticData) 
 }
 
 const unifiers = [
+  // Error checks
   arrowCardinalityRule,
   voidAssignabilityRule,
   arrowToBooleanEqualityAssignabilityRule,
+  // Subtypes
   multipleSubtypeRule,
-  somethingToUnionAssignabilityRule,
   subtypeReplacementRule,
+  // Unions
+  unionToExprEqualityRule,
+  unionToExprArrowEqualityRule,
+  somethingToUnionAssignabilityRule,
+  // Parameters
   paramToExprEqualityRule,
+  exprToParamHavingArrowEqualityRule,
   exprOrArrowToParamAssignabilityRule,
   paramToExprAssignabilityRule,
   paramHavingArrowToExprAssignabilityRule,
-  arrowToExprEqualityRule,
+  // Expressions
   exprToExprEqualityRule,
-  exprToParamHavingArrowEqualityRule,
   exprToArrowEqualityRule,
-  unionToExprEqualityRule,
-  unionToExprArrowEqualityRule,
+  arrowToExprEqualityRule,
   arrowToArrowEqualityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
   arrowToArrowAssignabilityRule,
   exprLikeToExprAssignabilityRule,
-  unionEliminationRule,
   exprToLowerDepthOrParamHavingArrowAssignabilityRule,
   multipleExprAssignabilityRule,
+  // Union elimination
+  unionEliminationRule,
+  // Builtin types
   havingVoidEqualityRule,
   paramOrExprToBooleanEqualityAssignabilityRule,
   unionOrIntersectionAndBooleanEqualityAssignabilityRule,
