@@ -9,15 +9,13 @@ export type ExprRef = Readonly<{ type: 'expr', id: number, depth: number }>
 
 export type ParamRef = Readonly<{ type: 'param', id: number }>
 
-export type ResultRef = Readonly<{ type: 'result', id: number }>
-
 export type ArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<Ref>, result: Ref }>
 
 export type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
 
 export type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
 
-export type Ref = ExprRef | ResultRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef | BooleanRef
+export type Ref = ExprRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef | BooleanRef
 
 export type ExprArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
@@ -43,8 +41,6 @@ export const exprRef = (id: number, depth: number): Ref => ({ type: 'expr', id, 
 
 export const paramRef = (id: number): Ref => ({ type: 'param', id })
 
-export const resultRef = (id: number): Ref => ({ type: 'result', id })
-
 export const arrowRef = (params: ReadonlyArray<Ref>, result: Ref): Ref => ({ type: 'arrow', params, result })
 
 export const unionRef = (refs: ReadonlyArray<Ref>): Ref => _unionRef(refs.flatMap(ref => isUnionRef(ref) ? ref.refs : [ref]))
@@ -61,11 +57,7 @@ const _intersectionRef = (refs: ReadonlyArray<Ref>): Ref => __intersectionRef(un
 
 const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ? refs[0] : ___intersectionRef(refs)
 
-const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.some(isVoidRef) ? voidRef : ____intersectionRef(refs)
-
-const ____intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.some(isBooleanRef) ? booleanRef : _____intersectionRef(refs)
-
-const _____intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
+const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
 
 export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
 
@@ -114,8 +106,6 @@ const atomicRefsOfExprRef = (ref: ExprRef) => [ref]
 
 const atomicRefsOfParamRef = (ref: ParamRef) => [ref]
 
-const atomicRefsOfResultRef = (ref: ResultRef) => [ref]
-
 const atomicRefsOfArrowRef = (ref: ArrowRef) => uniqueRefs([...ref.params, ref.result].flatMap(getAtomicRefs))
 
 const atomicRefsOfUnionRef = (ref: UnionRef) => uniqueRefs(ref.refs.flatMap(getAtomicRefs))
@@ -130,7 +120,6 @@ export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
   switch (ref.type) {
     case 'expr': return atomicRefsOfExprRef(ref)
     case 'param': return atomicRefsOfParamRef(ref)
-    case 'result': return atomicRefsOfResultRef(ref)
     case 'arrow': return atomicRefsOfArrowRef(ref)
     case 'union': return atomicRefsOfUnionRef(ref)
     case 'intersection': return atomicRefsOfIntersectionRef(ref)
@@ -145,8 +134,6 @@ export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
 export const isExprRef = (ref: Ref): ref is ExprRef => ref.type === 'expr'
 
 export const isParamRef = (ref: Ref): ref is ParamRef => ref.type === 'param'
-
-export const isResultRef = (ref: Ref): ref is ResultRef => ref.type === 'result'
 
 export const isArrowRef = (ref: Ref): ref is ArrowRef => ref.type === 'arrow'
 
@@ -176,8 +163,6 @@ const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
 
 const serializeParamRef = (ref: ParamRef): string => `'${ref.id}`
 
-const serializeResultRef = (ref: ResultRef): string => `#${ref.id}`
-
 const serializeArrowRef = (ref: ArrowRef): string => `[(${ref.params.map(serializeRef).join(', ')}) => ${serializeRef(ref.result)}]`
 
 const serializeUnionRef = (ref: UnionRef): string => `[${ref.refs.map(serializeRef).join(' | ')}]`
@@ -192,7 +177,6 @@ export const serializeRef = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRef(ref)
     case 'param': return serializeParamRef(ref)
-    case 'result': return serializeResultRef(ref)
     case 'arrow': return serializeArrowRef(ref)
     case 'union': return serializeUnionRef(ref)
     case 'intersection': return serializeIntersectionRef(ref)
@@ -205,8 +189,6 @@ export const serializeRef = (ref: Ref): string => {
 const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id}, ${ref.depth})`
 
 const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id})`
-
-const serializeResultRefAsConstructor = (ref: ResultRef): string => `resultRef(${ref.id})`
 
 const serializeArrowRefAsConstructor = (ref: ArrowRef): string => `arrowRef([${ref.params.map(serializeRefAsConstructor).join(', ')}], ${serializeRefAsConstructor(ref.result)})`
 
@@ -222,7 +204,6 @@ export const serializeRefAsConstructor = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefAsConstructor(ref)
     case 'param': return serializeParamRefAsConstructor(ref)
-    case 'result': return serializeResultRefAsConstructor(ref)
     case 'arrow': return serializeArrowRefAsConstructor(ref)
     case 'union': return serializeUnionRefAsConstructor(ref)
     case 'intersection': return serializeIntersectionRefAsConstructor(ref)
@@ -235,8 +216,6 @@ export const serializeRefAsConstructor = (ref: Ref): string => {
 const serializeExprRefToCode = (ref: ExprRef): string => `$${ref.id}`
 
 const serializeParamRefToCode = (ref: ParamRef): string => `$${ref.id}`
-
-const serializeResultRefToCode = (ref: ResultRef): string => `$${ref.id}`
 
 const serializeArrowRefToCode = (ref: ArrowRef): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param)}`).join(', ')}) => ${serializeRefToCode(ref.result)})`
 
@@ -252,7 +231,6 @@ export const serializeRefToCode = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref)
     case 'param': return serializeParamRefToCode(ref)
-    case 'result': return serializeResultRefToCode(ref)
     case 'arrow': return serializeArrowRefToCode(ref)
     case 'union': return serializeUnionRefToCode(ref)
     case 'intersection': return serializeIntersectionRefToCode(ref)
@@ -268,8 +246,6 @@ const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref
 
 const paramRefsEqual = (ref1: ParamRef, ref2: ParamRef): boolean => ref1.id === ref2.id
 
-const resultRefsEqual = (ref1: ResultRef, ref2: ResultRef): boolean => ref1.id === ref2.id
-
 const arrowRefsEqual = (ref1: ArrowRef, ref2: ArrowRef): boolean => refArraysEqual(ref1.params, ref2.params) && refsEqual(ref1.result, ref2.result)
 
 const unionRefsEqual = (ref1: UnionRef, ref2: UnionRef): boolean => uniqueRefs([...ref1.refs, ...ref2.refs]).length === ref1.refs.length
@@ -280,7 +256,6 @@ export const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
   switch (ref1.type) {
     case 'expr': return isExprRef(ref2) && exprRefsEqual(ref1, ref2)
     case 'param': return isParamRef(ref2) && paramRefsEqual(ref1, ref2)
-    case 'result': return isResultRef(ref2) && resultRefsEqual(ref1, ref2)
     case 'arrow': return isArrowRef(ref2) && arrowRefsEqual(ref1, ref2)
     case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
     case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
@@ -311,8 +286,6 @@ export const uniqueRefs = (refs: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
 const replaceRefInExprRef = (ref: ExprRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
 const replaceRefInParamRef = (ref: ParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
-
-const replaceRefInResultRef = (ref: ResultRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
 const replaceRefInsideArrowRef = (ref: ArrowRef, from: Ref, to: Ref): Ref => arrowRef(ref.params.map(boundParam => replaceRef(boundParam, from, to)), replaceRef(ref.result, from, to))
 
@@ -362,7 +335,6 @@ export const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
   switch (inRef.type) {
     case 'expr': return replaceRefInExprRef(inRef, from, to)
     case 'param': return replaceRefInParamRef(inRef, from, to)
-    case 'result': return replaceRefInResultRef(inRef, from, to)
     case 'arrow': return replaceRefInArrowRef(inRef, from, to)
     case 'union': return replaceRefInUnionRef(inRef, from, to)
     case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)

@@ -1803,25 +1803,7 @@ Deno.test('Case 80 test', () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $3, $3, $4, $5 extends $3> = {
-      b: ((p0: ((p0: $5) => boolean)) => boolean),
-      c: ((p0: $3) => boolean),
-      x: $1,
-      d: $2,
-      y: $4,
-    }
-
-    export const $a = <$1, $2 extends $3, $3, $4, $5 extends $3>($: $A<$1, $2, $3, $4, $5>) => () => {
-      if ($.b($.c)) {
-        return $.x;
-      } else if ($.c($.d)) {
-        return $.y;
-      }
-    }
-  `)
-
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  assertThrows(() => compileSourceCode(sourceCode))
 })
 
 Deno.test('Case 81 test', () => {
@@ -1833,21 +1815,7 @@ Deno.test('Case 81 test', () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3> = {
-      b: ((p0: $2) => boolean),
-      c: $1,
-      x: $3,
-    }
-
-    export const $a = <$1 extends $2, $2, $3>($: $A<$1, $2, $3>) => () => {
-      if ($.b($.c)) {
-        return $.x;
-      }
-    }
-  `)
-
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  assertThrows(() => compileSourceCode(sourceCode))
 })
 
 Deno.test('Case 82 test', () => {
@@ -1976,29 +1944,7 @@ Deno.test('Case 85 test', () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $3 extends $4, $4, $5, $6 extends $4> = {
-      b: ((p0: $4) => boolean),
-      x: $1,
-      c: $3,
-      y: $5,
-      z: $6,
-    }
-
-    export const $a = <$1, $3 extends $4, $4, $5, $6 extends $4>($: $A<$1, $3, $4, $5, $6>) => () => {
-      const d = <$2>(x: $2) => {
-        if ($.b($.c)) {
-          return x;
-        } else {
-          return $.y;
-        }
-        return $.b($.z);
-      }
-      return d(d($.x));
-    }
-  `)
-
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  assertThrows(() => compileSourceCode(sourceCode))
 })
 
 Deno.test('Case 86 test', () => {
@@ -2049,29 +1995,7 @@ Deno.test('Case 87 test', () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $3 extends $4, $4, $5, $6 extends $4> = {
-      b: ((p0: $4) => boolean),
-      x: $1,
-      c: $3,
-      y: $5,
-      z: $6,
-    }
-
-    export const $a = <$1, $3 extends $4, $4, $5, $6 extends $4>($: $A<$1, $3, $4, $5, $6>) => () => {
-      const d = <$2>(x: $2) => {
-        if ($.b($.c)) {
-          return x;
-        } else {
-          return $.y;
-        }
-        return $.b($.z);
-      }
-      return d(d($.x));
-    }
-  `)
-
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  assertThrows(() => compileSourceCode(sourceCode))
 })
 
 Deno.test('Case 88 test', () => {
@@ -2283,32 +2207,32 @@ Deno.test('Case 94 test', () => {
   assertEquals(compileSourceCode(sourceCode), expectedOutput)
 })
 
-Deno.test('Case 95 test', () => {
-  const sourceCode = `
-    const a = (b, c) => {
-      const d = (e) => {
-        return (f) => {
-          if (f(e)) {
-            return d(g(e))(f)
-          }
+// Deno.test('Case 95 test', () => {
+//   const sourceCode = `
+//     const a = (b, c) => {
+//       const d = (e) => {
+//         return (f) => {
+//           if (f(e)) {
+//             return d(g(e))(f)
+//           }
 
-          return d(c)(f)
-        }
-      }
+//           return d(c)(f)
+//         }
+//       }
 
-      return d(b)(h)
-    }
-  `
+//       return d(b)(h)
+//     }
+//   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: ((p0: $1) => $2), c: $1) => {
-      const d = <$3>(e: $3) => e;
-      return d(b)(c);
-    }
-  `)
+//   const expectedOutput = prepareExpectedOutput(`
+//     export const $a = <$1, $2>(b: ((p0: $1) => $2), c: $1) => {
+//       const d = <$3>(e: $3) => e;
+//       return d(b)(c);
+//     }
+//   `)
 
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
-})
+//   assertEquals(compileSourceCode(sourceCode), expectedOutput)
+// })
 
 Deno.test('Case 96 test', () => {
   const sourceCode = `

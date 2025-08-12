@@ -1,4 +1,4 @@
-import { arrowRef, booleanRef, exprRef, exprRefToParamRef, isExprRef, Ref, resultRef } from './references.ts'
+import { arrowRef, booleanRef, exprRef, exprRefToParamRef, isExprRef, Ref, voidRef } from './references.ts'
 import { assignabilityRule, equalityRule, Rule, subtypeRule } from './rules.ts'
 import { ArrowExpression, Term, TraversableTerm } from './terms.ts'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
@@ -27,11 +27,10 @@ const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({
 
 export type Namespace = Map<string, Ref>
 
-type ArrowReturnMode = 'none' | 'value'
-
 type TraverseState = {
-  arrowsReturnModes: Map<Term, ArrowReturnMode>
   blocksArrows: Map<Term, Set<ArrowExpression>>
+  returningEmptyStatements: Set<Term>
+  returningStatements: Set<Term>
   arrowReturnRefs: Map<Ref, Ref>
   namespaces: Array<Namespace>
   errors: Array<CompileError>
@@ -122,13 +121,12 @@ const addRule = (state: TraverseState, rule: Rule) => { state.rules.push(rule) }
 
 const newExprRef = (state: TraverseState, depth?: number) => exprRef(state.nextRefId++, depth ?? state.namespaces.length - 1)
 
-const newResultRef = (state: TraverseState) => resultRef(state.nextRefId++)
-
 // SECTION Methods
 
 export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   const state: TraverseState = {
-    arrowsReturnModes: new Map(),
+    returningEmptyStatements: new Set(),
+    returningStatements: new Set(),
     arrowReturnRefs: new Map(),
     blocksArrows: new Map(),
     globalTerms: new Set(),
@@ -158,9 +156,9 @@ const handleArrowTerm = (state: TraverseState, term: ArrowExpression) => {
 
   assert(O.isSome(funcRef))
 
-  const returnRef = newResultRef(state)
+  const resultRef = newExprRef(state, Number.POSITIVE_INFINITY)
 
-  setArrowReturnRef(state, funcRef, returnRef)
+  setArrowReturnRef(state, funcRef, resultRef)
 
   addNewNamespace(state)
 
@@ -168,7 +166,7 @@ const handleArrowTerm = (state: TraverseState, term: ArrowExpression) => {
 
   const paramRefs = term.params.map(param => getTermRef(state, param)).filter(O.isSome).filter(isExprRef).map(exprRefToParamRef)
 
-  addRule(state, equalityRule(funcRef, arrowRef(paramRefs, returnRef)))
+  addRule(state, equalityRule(funcRef, arrowRef(paramRefs, resultRef)))
 
   if (term.body.type === 'arrow-expression') {
     const bodyRef = newExprRef(state)
@@ -184,12 +182,16 @@ const handleArrowTerm = (state: TraverseState, term: ArrowExpression) => {
     traverseTerm(state, term.body)
   }
 
-  if (term.body.type !== 'block-statement') {
+  if (term.body.type === 'block-statement') {
+    if (!state.returningStatements.has(term.body) || state.returningEmptyStatements.has(term.body)) {
+      addRule(state, subtypeRule(voidRef, resultRef))
+    }
+  } else {
     const bodyRef = getTermRef(state, term.body)
 
     assert(O.isSome(bodyRef))
 
-    addRule(state, subtypeRule(bodyRef, returnRef))
+    addRule(state, subtypeRule(bodyRef, resultRef))
   }
 
   popNamespace(state)
@@ -341,6 +343,14 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         state.blocksArrows.delete(term)
       }
 
+      if (term.statements.some(statement => state.returningStatements.has(statement))) {
+        state.returningStatements.add(term)
+      }
+
+      if (term.statements.some(statement => state.returningEmptyStatements.has(statement))) {
+        state.returningEmptyStatements.add(term)
+      }
+
       popNamespace(state)
 
       break
@@ -367,6 +377,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       addRule(state, subtypeRule(exprRef, returnRef))
 
+      state.returningStatements.add(term)
+
       break
     }
 
@@ -385,10 +397,20 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         traverseTerm(state, term.elseStatement)
       }
 
+      if (O.isSome(term.elseStatement) && state.returningStatements.has(term.thenStatement) && state.returningStatements.has(term.elseStatement)) {
+        state.returningStatements.add(term)
+      }
+
+      if (state.returningEmptyStatements.has(term.thenStatement) || O.isSome(term.elseStatement) && state.returningEmptyStatements.has(term.elseStatement)) {
+        state.returningEmptyStatements.add(term)
+      }
+
       break
     }
 
     case 'empty-return-statement': {
+      state.returningEmptyStatements.add(term)
+
       break
     }
 
