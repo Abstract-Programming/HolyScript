@@ -502,17 +502,18 @@ function arrowToExprEqualityRule(rule: Rule, state: TermSemanticData) {
   return true
 }
 
-function exprToParamAssignabilityRule(rule: Rule, state: TermSemanticData) {
+function exprOrArrowToParamAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprRef(rule.left) || !isParamRef(rule.right)) {
+  if ((!isExprRef(rule.left) && !isArrowRef(rule.left)) || !isParamRef(rule.right)) {
     return false
   }
 
   removeRule(state, rule)
-  replaceRefInSemanticData(state, rule.right, paramRefToExprRef(rule.right))
+
+  replaceRefInSemanticData(state, rule.right, rule.left)
   replaceRefInSemanticData(state, paramRefToExprRef(rule.right), rule.left)
 
   return true
@@ -718,7 +719,7 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
   return true
 }
 
-function somethingToUnionAssignabilityRule (rule: Rule, state: TermSemanticData) {
+function somethingToUnionAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
@@ -748,7 +749,7 @@ const unifiers = [
   subtypeReplacementRule,
   resultRefEliminationRule,
   paramToExprEqualityRule,
-  exprToParamAssignabilityRule,
+  exprOrArrowToParamAssignabilityRule,
   paramToExprAssignabilityRule,
   paramHavingArrowToExprAssignabilityRule,
   arrowToExprEqualityRule,
