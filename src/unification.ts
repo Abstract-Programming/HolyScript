@@ -298,8 +298,6 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  assert(getAtomicRefs(rule.right).every(isExprRef))
-
   const refIdsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref.id, nextRefId(state)]))
 
   const assignabilityRules = state.rules
