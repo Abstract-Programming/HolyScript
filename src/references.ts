@@ -33,6 +33,8 @@ export type VoidRef = Readonly<{ type: 'void' }>
 
 export type BooleanRef = Readonly<{type : 'boolean' }>
 
+export type PredefinedRef = VoidRef | BooleanRef
+
 // SECTION Library
 
 // Constructors
@@ -61,7 +63,7 @@ const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersec
 
 export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
 
-export const paramRefToExprRef = (ref: ParamRef): Ref => exprRef(ref.id, Number.NaN)
+export const paramRefToExprRef = (ref: ParamRef): Ref => exprRef(ref.id, Number.POSITIVE_INFINITY)
 
 export const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
   if (isExprRef(ref)) {
@@ -156,6 +158,8 @@ export const isParamHavingRef = (ref: Ref): ref is ExprParamLikeRef => isParamRe
 export const isVoidRef = (ref: Ref): ref is VoidRef => ref.type === 'void'
 
 export const isBooleanRef = (ref: Ref): ref is BooleanRef => ref.type === 'boolean'
+
+export const isPredefinedRef = (ref: Ref): ref is PredefinedRef => isVoidRef(ref) || isBooleanRef(ref)
 
 // Serialization
 

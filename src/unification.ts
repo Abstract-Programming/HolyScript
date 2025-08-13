@@ -1,4 +1,4 @@
-import { arrowRef, booleanRef, ExprArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isBooleanRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, UnionRef, unionRef, uniqueRefs, voidRef } from './references.ts'
+import { arrowRef, booleanRef, ExprArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isBooleanRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, UnionRef, unionRef, uniqueRefs, voidRef } from './references.ts'
 import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -303,7 +303,7 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
   const refIdsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref.id, nextRefId(state)]))
 
   const assignabilityRules = state.rules
-    .filter(rule => isAssignabilityRule(rule))
+    .filter(rule => isAssignabilityRule(rule) || (isEqualityRule(rule) && [rule.left, rule.right].some(isPredefinedRef)))
     .filter(rule => uniqueRefs([rule.left, rule.right].flatMap(getAtomicRefs)).some(ref => (isParamRef(ref) || isExprRef(ref)) && refIdsNewRefIds.has(ref.id)))
 
   const paramRules = zipArrays(rule.left.params, rule.right.params, (left, right) => equalityRule(left, right))
@@ -328,8 +328,8 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
   return true
 }
 
-function trivialAssignabilityRule(rule: Rule, state: TermSemanticData) {
-  if (!isAssignabilityRule(rule)) {
+function trivialRuleEliminationRule(rule: Rule, state: TermSemanticData) {
+  if (!isAssignabilityRule(rule) && !isEqualityRule(rule)) {
     return false
   }
 
@@ -735,6 +735,8 @@ const unifiers = [
   arrowCardinalityRule,
   voidAssignabilityRule,
   arrowToBooleanEqualityAssignabilityRule,
+  // Trivial rules
+  trivialRuleEliminationRule,
   // Subtypes
   multipleSubtypeRule,
   subtypeReplacementRule,
@@ -753,7 +755,6 @@ const unifiers = [
   exprToArrowEqualityRule,
   arrowToExprEqualityRule,
   arrowToArrowEqualityRule,
-  trivialAssignabilityRule,
   arrowToArrowAssignabilityRule,
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
