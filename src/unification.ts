@@ -137,71 +137,84 @@ function voidAssignabilityRule(rule: Rule, _state: TermSemanticData) {
   return false
 }
 
-function arrowToBooleanEqualityAssignabilityRule(rule: Rule, _state: TermSemanticData) {
+function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: TermSemanticData) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
 
-  if (isArrowRef(rule.left) && isBooleanRef(rule.right) || isBooleanRef(rule.left) && isArrowRef(rule.right)) {
+  if (isPredefinedRef(rule.left) && isArrowRef(rule.right)) {
     // TODO: proper error handling
-    throw new Error(`Arrow to boolean ${isEqualityRule(rule) ? 'equality' : 'assignability'}`)
+    throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
+  }
+
+  if (isArrowRef(rule.left) && isPredefinedRef(rule.right)) {
+    // TODO: proper error handling
+    throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
   }
 
   return false
 }
 
-function unionOrIntersectionAndBooleanEqualityAssignabilityRule(rule: Rule, state: TermSemanticData) {
+function differentPredefinedRefsEqualityAssignabilityRule(rule: Rule, _state: TermSemanticData) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
 
-  if ((isUnionRef(rule.left) || isIntersectionRef(rule.left)) && isBooleanRef(rule.right)) {
+  if (!isPredefinedRef(rule.left) || !isPredefinedRef(rule.right)) {
+    return false
+  }
+
+  if (!refsEqual(rule.left, rule.right)) {
+    throw new Error(`${serializeRef(rule.left)} to ${serializeRef(rule.right)} ${ruleName(rule)}`)
+  }
+
+  return false
+}
+
+function predefinedRefEqualityAssignabilityRule(rule: Rule, state: TermSemanticData) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if ((isUnionRef(rule.left) || isIntersectionRef(rule.left)) && isPredefinedRef(rule.right)) {
     removeRule(state, rule)
 
     for (const ref of rule.left.refs) {
-      addRule(state, equalityRule(ref, booleanRef))
+      addRule(state, equalityRule(ref, rule.right))
     }
 
     return true
   }
 
-  if ((isUnionRef(rule.right) || isIntersectionRef(rule.right)) && isBooleanRef(rule.left)) {
+  if ((isUnionRef(rule.right) || isIntersectionRef(rule.right)) && isPredefinedRef(rule.left)) {
     removeRule(state, rule)
 
     for (const ref of rule.right.refs) {
-      addRule(state, equalityRule(ref, booleanRef))
+      addRule(state, equalityRule(ref, rule.left))
     }
 
     return true
   }
 
-  return false
-}
-
-function paramOrExprToBooleanEqualityAssignabilityRule(rule: Rule, state: TermSemanticData) {
-  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
-    return false
-  }
-
-  if ((isExprRef(rule.left) || isParamRef(rule.left)) && isBooleanRef(rule.right)) {
+    if ((isExprRef(rule.left) || isParamRef(rule.left)) && isPredefinedRef(rule.right)) {
     removeRule(state, rule)
 
-    replaceRefInSemanticData(state, rule.left, booleanRef)
+    replaceRefInSemanticData(state, rule.left, rule.right)
 
     if (isExprRef(rule.left)) {
-      replaceRefInSemanticData(state, exprRefToParamRef(rule.left), booleanRef)
+      replaceRefInSemanticData(state, exprRefToParamRef(rule.left), rule.right)
     }
 
     return true
   }
 
-  if ((isExprRef(rule.right) || isParamRef(rule.right)) && isBooleanRef(rule.left)) {
+  if ((isExprRef(rule.right) || isParamRef(rule.right)) && isPredefinedRef(rule.left)) {
     removeRule(state, rule)
 
-    replaceRefInSemanticData(state, rule.right, booleanRef)
+    replaceRefInSemanticData(state, rule.right, rule.left)
 
     if (isExprRef(rule.right)) {
-      replaceRefInSemanticData(state, exprRefToParamRef(rule.right), booleanRef)
+      replaceRefInSemanticData(state, exprRefToParamRef(rule.right), rule.left)
     }
 
     return true
@@ -244,32 +257,6 @@ function subtypeReplacementRule(rule: Rule, state: TermSemanticData) {
 
   removeRule(state, rule)
   addRule(state, equalityRule(rule.left, rule.right))
-
-  return true
-}
-
-function havingVoidEqualityRule(rule: Rule, state: TermSemanticData) {
-  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
-    return false
-  }
-
-  if (!isVoidRef(rule.left) && !isVoidRef(rule.right)) {
-    return false
-  }
-
-  removeRule(state, rule)
-
-  if (!isEqualityRule(rule)) {
-    return true
-  }
-
-  if (!isVoidRef(rule.left)) {
-    replaceRefInSemanticData(state, rule.left, voidRef)
-  }
-
-  if (!isVoidRef(rule.right)) {
-    replaceRefInSemanticData(state, rule.right, voidRef)
-  }
 
   return true
 }
@@ -732,7 +719,8 @@ const unifiers = [
   // Error checks
   arrowCardinalityRule,
   voidAssignabilityRule,
-  arrowToBooleanEqualityAssignabilityRule,
+  arrowToPredefinedRefEqualityAssignabilityRule,
+  differentPredefinedRefsEqualityAssignabilityRule,
   // Trivial rules
   trivialRuleEliminationRule,
   // Subtypes
@@ -761,10 +749,8 @@ const unifiers = [
   multipleExprAssignabilityRule,
   // Union elimination
   unionEliminationRule,
-  // Builtin types
-  havingVoidEqualityRule,
-  paramOrExprToBooleanEqualityAssignabilityRule,
-  unionOrIntersectionAndBooleanEqualityAssignabilityRule,
+  // Predefined types
+  predefinedRefEqualityAssignabilityRule,
 ]
 
 export const unifyState = (state: TermSemanticData) => ({ state, appliedRules: Array.from(unifyRulesStepByStep(unifiers, state).map(unifier => unifier.name)) })

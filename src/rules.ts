@@ -76,6 +76,15 @@ export const serializeRuleToCode = (rule: Rule): string => {
   }
 }
 
+export const ruleName = (rule: Rule): string => {
+  switch (rule.type) {
+    case ':-': return 'assignability'
+    case '<:': return 'subtype'
+    case '=': return 'equality'
+    default: F.absurd(rule)
+  }
+}
+
 // Ref replacement
 
 const replaceRefInEqualityRule = (rule: EqualityRule, from: Ref, to: Ref): Rule => equalityRule(replaceRef(rule.left, from, to), replaceRef(rule.right, from, to))
