@@ -211,7 +211,7 @@ Deno.test('Case 10 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 11 test', () => {
@@ -401,7 +401,7 @@ Deno.test('Case 19 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 20 test', () => {
@@ -546,7 +546,7 @@ Deno.test('Case 26 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 27 test', () => {
@@ -1781,7 +1781,7 @@ Deno.test('Case 78 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Void to something assignability error')
 })
 
 Deno.test('Case 79 test', () => {
@@ -1789,7 +1789,7 @@ Deno.test('Case 79 test', () => {
     const a = () => c((() => {})())
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Void to something assignability error')
 })
 
 Deno.test('Case 80 test', () => {
@@ -1803,7 +1803,7 @@ Deno.test('Case 80 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 81 test', () => {
@@ -1815,7 +1815,7 @@ Deno.test('Case 81 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 82 test', () => {
@@ -1944,7 +1944,7 @@ Deno.test('Case 85 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 86 test', () => {
@@ -1995,7 +1995,7 @@ Deno.test('Case 87 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 88 test', () => {
@@ -2537,7 +2537,7 @@ Deno.test('Case 105 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 106 test', () => {
@@ -2608,7 +2608,7 @@ Deno.test('Case 108 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow to boolean equality')
 })
 
 Deno.test('Case 109 test', () => {
