@@ -1,5 +1,5 @@
-import { arrowRef, booleanRef, ExprArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isBooleanRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, UnionRef, unionRef, uniqueRefs, voidRef } from './references.ts'
-import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
+import { arrowRef, ExprArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, serializeRef, unionRef, uniqueRefs } from './references.ts'
+import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, ruleName, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -283,7 +283,8 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  const refIdsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref.id, nextRefId(state)]))
+  const refsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref, nextRefId(state)]))
+  const refIdsNewRefIds = new Map(Array.from(refsNewRefIds).map(([ref, newId]) => <const>[ref.id, newId]))
 
   const assignabilityRules = state.rules
     .filter(rule => isAssignabilityRule(rule) || (isEqualityRule(rule) && [rule.left, rule.right].some(isPredefinedRef)))
@@ -294,7 +295,7 @@ function arrowToArrowEqualityRule(rule: Rule, state: TermSemanticData) {
 
   const startRules = [...assignabilityRules, ...paramRules, resultRule]
 
-  const paramRefs = Array.from(refIdsNewRefIds.entries().map(([from, to]) => <const>[paramRef(from), paramRef(to)]))
+  const paramRefs = Array.from(refsNewRefIds.entries().map(([from, to]) => <const>[from, paramRef(to, from.depth)]))
 
   const newRules = startRules.map(rule => {
     const exprRefs = uniqueRefs([rule.left, rule.right].flatMap(getAtomicRefs))

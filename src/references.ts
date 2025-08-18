@@ -7,7 +7,7 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 
 export type ExprRef = Readonly<{ type: 'expr', id: number, depth: number }>
 
-export type ParamRef = Readonly<{ type: 'param', id: number }>
+export type ParamRef = Readonly<{ type: 'param', id: number, depth: number }>
 
 export type ArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<Ref>, result: Ref }>
 
@@ -41,7 +41,7 @@ export type PredefinedRef = VoidRef | BooleanRef
 
 export const exprRef = (id: number, depth: number): Ref => ({ type: 'expr', id, depth })
 
-export const paramRef = (id: number): Ref => ({ type: 'param', id })
+export const paramRef = (id: number, depth: number): Ref => ({ type: 'param', id, depth })
 
 export const arrowRef = (params: ReadonlyArray<Ref>, result: Ref): Ref => ({ type: 'arrow', params, result })
 
@@ -61,9 +61,9 @@ const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ?
 
 const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
 
-export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id)
+export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id, ref.depth)
 
-export const paramRefToExprRef = (ref: ParamRef): Ref => exprRef(ref.id, Number.POSITIVE_INFINITY)
+export const paramRefToExprRef = (ref: ParamRef): Ref => exprRef(ref.id, ref.depth)
 
 export const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
   if (isExprRef(ref)) {
@@ -165,7 +165,7 @@ export const isPredefinedRef = (ref: Ref): ref is PredefinedRef => isVoidRef(ref
 
 const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
 
-const serializeParamRef = (ref: ParamRef): string => `'${ref.id}`
+const serializeParamRef = (ref: ParamRef): string => `'${ref.id}:${ref.depth}`
 
 const serializeArrowRef = (ref: ArrowRef): string => `[(${ref.params.map(serializeRef).join(', ')}) => ${serializeRef(ref.result)}]`
 
@@ -192,7 +192,7 @@ export const serializeRef = (ref: Ref): string => {
 
 const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id}, ${ref.depth})`
 
-const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id})`
+const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id}, ${ref.depth})`
 
 const serializeArrowRefAsConstructor = (ref: ArrowRef): string => `arrowRef([${ref.params.map(serializeRefAsConstructor).join(', ')}], ${serializeRefAsConstructor(ref.result)})`
 
