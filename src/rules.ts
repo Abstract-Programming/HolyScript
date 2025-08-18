@@ -7,9 +7,9 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 
 export type EqualityRule = Readonly<{ left: Ref, type: '=', right: Ref }>
 
-export type SubtypeRule = Readonly<{ left: Ref, type: '<:', right: Ref }>
+export type SubtypeRule = Readonly<{ left: Ref, type: '|=', right: Ref }>
 
-export type AssignabilityRule = Readonly<{ left: Ref, type: ':-', right: Ref }>
+export type AssignabilityRule = Readonly<{ left: Ref, type: '<:', right: Ref }>
 
 export type Rule = EqualityRule | SubtypeRule | AssignabilityRule
 
@@ -17,23 +17,51 @@ export type Rule = EqualityRule | SubtypeRule | AssignabilityRule
 
 // Constructors
 
-export const equalityRule = (left: Ref, right: Ref): EqualityRule => ({ left, type: '=', right })
+export const equalityRule = (left: Ref, right: Ref): EqualityRule => {
+  if (isUnionRef(left)) {
+    return _equalityRule(unionRef(left.refs.filter(ref => !refsEqual(ref, right))), right)
+  }
 
-export const subtypeRule = (left: Ref, right: Ref): SubtypeRule => ({ left, type: '<:', right })
+  if (isUnionRef(right)) {
+    return _equalityRule(left, unionRef(right.refs.filter(ref => !refsEqual(ref, left))))
+  }
 
-export const assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => isUnionRef(left)
-  ? _assignabilityRule(unionRef(left.refs.filter(ref => !refsEqual(ref, right))), right)
-  : _assignabilityRule(left, right)
+  return _equalityRule(left, right)
+}
 
-export const _assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => ({ left, type: ':-', right })
+const _equalityRule = (left: Ref, right: Ref): EqualityRule => ({ left, type: '=', right })
+
+export const subtypeRule = (left: Ref, right: Ref): SubtypeRule => {
+  if (isUnionRef(left)) {
+    return _subtypeRule(unionRef(left.refs.filter(ref => !refsEqual(ref, right))), right)
+  }
+
+  return _subtypeRule(left, right)
+}
+
+const _subtypeRule = (left: Ref, right: Ref): SubtypeRule => ({ left, type: '|=', right })
+
+export const assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => {
+  if (isUnionRef(left)) {
+    return _assignabilityRule(unionRef(left.refs.filter(ref => !refsEqual(ref, right))), right)
+  }
+
+  if (isUnionRef(right)) {
+    return _assignabilityRule(left, unionRef(right.refs.filter(ref => !refsEqual(ref, left))))
+  }
+
+  return _assignabilityRule(left, right)
+}
+
+const _assignabilityRule = (left: Ref, right: Ref): AssignabilityRule => ({ left, type: '<:', right })
 
 // Predicates
 
 export const isEqualityRule = (rule: Rule): rule is EqualityRule => rule.type === '='
 
-export const isSubtypeRule = (rule: Rule): rule is SubtypeRule => rule.type === '<:'
+export const isSubtypeRule = (rule: Rule): rule is SubtypeRule => rule.type === '|='
 
-export const isAssignabilityRule = (rule: Rule): rule is AssignabilityRule => rule.type === ':-'
+export const isAssignabilityRule = (rule: Rule): rule is AssignabilityRule => rule.type === '<:'
 
 // Serialization
 
@@ -46,8 +74,8 @@ const serializeAssignabilityRule = (rule: AssignabilityRule): string => `${seria
 export const serializeRule = (rule: Rule): string => {
   switch (rule.type) {
     case '=': return serializeEqualityRule(rule)
-    case '<:': return serializeSubtypeRule(rule)
-    case ':-': return serializeAssignabilityRule(rule)
+    case '|=': return serializeSubtypeRule(rule)
+    case '<:': return serializeAssignabilityRule(rule)
     default: F.absurd(rule)
   }
 }
@@ -61,8 +89,8 @@ const serializeAssignabilityRuleAsConstructor = (rule: AssignabilityRule): strin
 export const serializeRuleAsConstructor = (rule: Rule): string => {
   switch (rule.type) {
     case '=': return serializeEqualityRuleAsConstructor(rule)
-    case '<:': return serializeSubtypeRuleAsConstructor(rule)
-    case ':-': return serializeAssignabilityRuleAsConstructor(rule)
+    case '|=': return serializeSubtypeRuleAsConstructor(rule)
+    case '<:': return serializeAssignabilityRuleAsConstructor(rule)
     default: F.absurd(rule)
   }
 }
@@ -71,15 +99,15 @@ const serializeAssignabilityRuleToCode = (rule: AssignabilityRule): string => `$
 
 export const serializeRuleToCode = (rule: Rule): string => {
   switch (rule.type) {
-    case ':-': return serializeAssignabilityRuleToCode(rule)
+    case '<:': return serializeAssignabilityRuleToCode(rule)
     default: F.never()
   }
 }
 
 export const ruleName = (rule: Rule): string => {
   switch (rule.type) {
-    case ':-': return 'assignability'
-    case '<:': return 'subtype'
+    case '<:': return 'assignability'
+    case '|=': return 'subtype'
     case '=': return 'equality'
     default: F.absurd(rule)
   }
@@ -96,8 +124,8 @@ const replaceRefInAssignabilityRule = (rule: AssignabilityRule, from: Ref, to: R
 export const replaceRefInRule = (rule: Rule, from: Ref, to: Ref): Rule => {
   switch (rule.type) {
     case '=': return replaceRefInEqualityRule(rule, from, to)
-    case '<:': return replaceRefInSubtypeRule(rule, from, to)
-    case ':-': return replaceRefInAssignabilityRule(rule, from, to)
+    case '|=': return replaceRefInSubtypeRule(rule, from, to)
+    case '<:': return replaceRefInAssignabilityRule(rule, from, to)
     default: F.absurd(rule)
   }
 }

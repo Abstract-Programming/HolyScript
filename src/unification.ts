@@ -47,8 +47,6 @@ const replaceRefInSemanticData = (state: TermSemanticData, from: Ref, to: Ref) =
 
 const nextRefId = (state: TermSemanticData) => state.nextRefId++
 
-const replaceExprRefWithUnionRef = (state: TermSemanticData, exprRef: ExprRef, union: UnionRef) => replaceRefInSemanticData(state, exprRef, unionRef(union.refs.filter(ref => !refsEqual(ref, exprRef))))
-
 // SECTION Methods
 
 const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) => {
@@ -354,14 +352,14 @@ function unionToExprEqualityRule(rule: Rule, state: TermSemanticData) {
 
   if (isUnionRef(rule.left) && isExprRef(rule.right)) {
     removeRule(state, rule)
-    replaceExprRefWithUnionRef(state, rule.right, rule.left)
+    replaceRefInSemanticData(state, rule.right, rule.left)
 
     return true
   }
 
   if (isUnionRef(rule.right) && isExprRef(rule.left)) {
     removeRule(state, rule)
-    replaceExprRefWithUnionRef(state, rule.left, rule.right)
+    replaceRefInSemanticData(state, rule.left, rule.right)
 
     return true
   }
