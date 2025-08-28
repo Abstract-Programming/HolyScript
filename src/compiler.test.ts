@@ -211,7 +211,7 @@ Deno.test('Case 10 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 11 test', () => {
@@ -401,7 +401,7 @@ Deno.test('Case 19 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 20 test', () => {
@@ -546,7 +546,7 @@ Deno.test('Case 26 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 27 test', () => {
@@ -1781,7 +1781,7 @@ Deno.test('Case 78 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Void to something assignability error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Void to something assignability error')
 })
 
 Deno.test('Case 79 test', () => {
@@ -1789,7 +1789,7 @@ Deno.test('Case 79 test', () => {
     const a = () => c((() => {})())
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Void to something assignability error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Void to something assignability error')
 })
 
 Deno.test('Case 80 test', () => {
@@ -1803,7 +1803,7 @@ Deno.test('Case 80 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 81 test', () => {
@@ -1815,7 +1815,7 @@ Deno.test('Case 81 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 82 test', () => {
@@ -1944,7 +1944,7 @@ Deno.test('Case 85 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 86 test', () => {
@@ -1995,7 +1995,7 @@ Deno.test('Case 87 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow must be total or return nothing')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
 })
 
 Deno.test('Case 88 test', () => {
@@ -2118,22 +2118,7 @@ Deno.test('Case 91 test', () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)> = {
-      d: ((p0: ((p0: $4) => $2 | $1)) => $1),
-      e: ((p0: ((p0: $3) => $2 | $1)) => $2),
-    }
-
-    export const $a = <$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)>($: $A<$1, $2, $3, $4>) => () => {
-      const b = (c: ((p0: $3 | $4) => $2 | $1)) => {
-        return $.d(c);
-        return $.e(c);
-      }
-      b(b);
-    }
-  `)
-
-  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
 })
 
 Deno.test('Case 92 test', () => {
@@ -2537,7 +2522,7 @@ Deno.test('Case 105 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
 })
 
 Deno.test('Case 106 test', () => {
@@ -2608,7 +2593,7 @@ Deno.test('Case 108 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode) , Error, 'Arrow to boolean equality')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
 })
 
 Deno.test('Case 109 test', () => {
@@ -2922,5 +2907,323 @@ Deno.test('Case 119 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode))
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
 })
+
+// Deno.test('Case 120 test', () => {
+//   const sourceCode = `
+//     const a = (b, c) => {
+//       const d = (e) => {
+//         return (f) => {
+//           if (b(e)) {
+//             return f
+//           }
+//           return d(f)(c)
+//         }
+//       }
+//       return d(c)(b)
+//     }
+//   `
+
+//   const expectedOutput = prepareExpectedOutput(`
+//     export const $a = <$1, $4 extends ((p0: $4) => boolean)>(b: $1, c: ((p0: ((p0: $4) => boolean)) => boolean)) => {
+//       const d = () => {
+//         return <$2 extends ((p0: $4) => boolean)>(e: $2) => {
+//           if (c(e)) {
+//             return b;
+//           }
+//           return d();
+//         }
+//       }
+//       return d()(c);
+//     }
+//   `)
+
+//   assertEquals(compileSourceCode(sourceCode), expectedOutput)
+// })
+
+// Deno.test('Case 121 test', () => {
+//   const sourceCode = `
+//     const a = (b, c) => {
+//       const d = (e) => {
+//         const f = (g) => {
+//           if (e(g)) {
+//             return d(c)(f)
+//           }
+//           return () => g(e)
+//         }
+//         return f
+//       }
+//       return d(b)(b)
+//     }
+//   `
+
+//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
+// })
+
+Deno.test('Case 122 test', () => {
+  const sourceCode = `
+    const a = () => {
+      const b = () => {}
+
+      if (b()) {
+        return c
+      }
+
+      return c
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'void to boolean equality')
+})
+
+// Deno.test('Case 123 test', () => {
+//   const sourceCode = `
+//     const a = () => {
+//       const d = (g) => g(e)
+//       const e = (g) => g(d)
+
+//       return d(e)
+//     }
+//   `
+
+//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
+// })
+
+Deno.test('Case 124 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(c)
+
+      const d = (e) => {
+        b(e)
+      }
+
+      d(c)
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      c: $1,
+    }
+
+    export const $a = <$1>($: $A<$1>) => <$2>(b: ((p0: $1) => $2)) => {
+      b($.c);
+      const d = <$3 extends $1>(e: $3) => {
+        b(e);
+      }
+      d($.c);
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 125', () => {
+  const sourceCode = `
+    const a = (b) => {
+      while (c(b)) {
+        d(b)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$2, $3, $4> = {
+      c: ((p0: $2) => boolean),
+      d: ((p0: $3) => $4),
+    }
+
+    export const $a = <$2, $3, $4>($: $A<$2, $3, $4>) => <$1 extends $3 & $2>(b: $1) => {
+      while ($.c(b)) {
+        $.d(b);
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 126', () => {
+  const sourceCode = `
+    const a = (b) => {
+      do {
+        c(b)
+      } while (d(b))
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$2, $3, $4> = {
+      d: ((p0: $4) => boolean),
+      c: ((p0: $2) => $3),
+    }
+
+    export const $a = <$2, $3, $4>($: $A<$2, $3, $4>) => <$1 extends $4 & $2>(b: $1) => {
+      do {
+        $.c(b);
+      } while ($.d(b));
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 127', () => {
+  const sourceCode = `
+    const a = (b) => {
+      while (c(b)) {
+        d(b)
+        e(b)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$2, $3, $4, $5, $6> = {
+      c: ((p0: $2) => boolean),
+      d: ((p0: $3) => $4),
+      e: ((p0: $5) => $6),
+    }
+
+    export const $a = <$2, $3, $4, $5, $6>($: $A<$2, $3, $4, $5, $6>) => <$1 extends $5 & $3 & $2>(b: $1) => {
+      while ($.c(b)) {
+        $.d(b);
+        $.e(b);
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 128', () => {
+  const sourceCode = `
+    const a = (b) => {
+      while (c(b)) {
+        while (d(b)) {
+          e(b)
+        }
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$2, $3, $4, $5> = {
+      c: ((p0: $2) => boolean),
+      d: ((p0: $3) => boolean),
+      e: ((p0: $4) => $5),
+    }
+
+    export const $a = <$2, $3, $4, $5>($: $A<$2, $3, $4, $5>) => <$1 extends $4 & $3 & $2>(b: $1) => {
+      while ($.c(b)) {
+        while ($.d(b)) {
+          $.e(b);
+        }
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 129', () => {
+  const sourceCode = `
+    const a = (b) => {
+      while (c(b)) {
+        const x = d(b)
+        e(x)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$2, $3, $4 extends $5, $5, $6> = {
+      c: ((p0: $2) => boolean),
+      d: ((p0: $3) => $4),
+      e: ((p0: $5) => $6),
+    }
+
+    export const $a = <$2, $3, $4 extends $5, $5, $6>($: $A<$2, $3, $4, $5, $6>) => <$1 extends $3 & $2>(b: $1) => {
+      while ($.c(b)) {
+        const x = $.d(b);
+        $.e(x);
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+// const a = () => {
+//   const d = (e) => {
+//     return e(d)
+//     return e
+//   }
+
+//   d(d(g))
+// }
+
+// const a = () => {
+//   const d = (e) => {
+//     return e(r)
+//     return e
+//   }
+
+//   const r = (e) => {
+//     return e(d)
+//     return e
+//   }
+
+//   d(g)
+// }
+
+// const a = () => {
+//   const d = (e) => {
+//     return e(r)
+//     return e
+//   }
+
+//   const r = (e) => {
+//     return e(d)
+//     return e
+//   }
+
+//   d(r(g))
+// }
+
+// const a = () => {
+//   const d = (e) => {
+//     return e(r)
+//     return e
+//   }
+
+//   const r = (e) => {
+//     return e(d)
+//     return e
+//   }
+
+//   d(r(d(g)))
+// }
+
+
+// const a = () => {
+//   const d = (e) => {
+//     return e(r)
+//     return e
+//   }
+
+//   const r = (e) => {
+//     return e(d)
+//     return e
+//   }
+
+//   d(r(r(g)))
+// }
+
+// const a = () => {
+//   const d = (e) => (f) => d(e)(f)
+
+//   d(d(g))(d(g))
+// }

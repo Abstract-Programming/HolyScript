@@ -18,7 +18,11 @@ export type BlockStatement = Readonly<{ type: 'block-statement', statements: Rea
 
 export type SingleParameterDeclaration = Readonly<{ type: 'single-parameter-declaration', name: string }>
 
+export type WhileStatement = Readonly<{ type: 'while-statement', condition: Expression, body: Statement }>
+
 export type RootConstStatement = Readonly<{ type: 'root-const-statement', name: string, value: ArrowExpression }>
+
+export type DoWhileStatement = Readonly<{ type: 'do-while-statement', body: BlockStatement, condition: Expression }>
 
 export type ArrowExpression = Readonly<{ type: 'arrow-expression', params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody }>
 
@@ -32,7 +36,7 @@ export type ParameterDeclaration = SingleParameterDeclaration
 
 export type Expression = ArrowExpression | FunctionCallExpression | RefExpression
 
-export type Statement = ExpressionStatement | ConstStatement | BlockStatement | ReturnStatement | IfStatement | EmptyReturnStatement
+export type Statement = ExpressionStatement | ConstStatement | BlockStatement | ReturnStatement | IfStatement | WhileStatement | DoWhileStatement | EmptyReturnStatement
 
 export type TraversableTerm =
   | SingleParameterDeclaration
@@ -40,10 +44,12 @@ export type TraversableTerm =
   | ExpressionStatement
   | EmptyReturnStatement
   | RootConstStatement
+  | DoWhileStatement
   | ArrowExpression
   | ReturnStatement
   | ConstStatement
   | BlockStatement
+  | WhileStatement
   | RefExpression
   | IfStatement
 
@@ -69,7 +75,11 @@ export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{
 
 export const expressionStatementCstNode = (expression: Expression) => <const>{ type: 'expression-statement', expression }
 
+export const whileStatement = (condition: Expression, body: Statement) => <const>{ type: 'while-statement', condition, body }
+
 export const rootConstStatement = (name: string, value: ArrowExpression) => <const>{ type: 'root-const-statement', name, value }
+
+export const doWhileStatement = (body: BlockStatement, condition: Expression) => <const>{ type: 'do-while-statement', body, condition }
 
 export const arrowExpression = (params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', params, body }
 

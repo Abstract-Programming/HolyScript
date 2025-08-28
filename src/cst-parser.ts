@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -95,6 +95,12 @@ export type StatementCstNode = CstNode & {
     | {
       'if-statement': [IfStatementCstNode]
     }
+    | {
+      'while-statement': [WhileStatementCstNode]
+    }
+    | {
+      'do-while-statement': [DoWhileStatementCstNode]
+    }
   )
 }
 
@@ -125,6 +131,22 @@ export type IfStatementCstNode = CstNode & {
   children: {
     'expression-2': [Expression2CstNode]
     'statement': [StatementCstNode] | [StatementCstNode, StatementCstNode]
+  }
+}
+
+export type WhileStatementCstNode = CstNode & {
+  name: 'while-statement'
+  children: {
+    'expression-2': [Expression2CstNode]
+    'statement': [StatementCstNode]
+  }
+}
+
+export type DoWhileStatementCstNode = CstNode & {
+  name: 'do-while-statement'
+  children: {
+    'block-statement': [BlockStatementCstNode]
+    'expression-2': [Expression2CstNode]
   }
 }
 
@@ -221,6 +243,8 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(constStatement) },
         { ALT: () => this.SUBRULE(returnStatement) },
         { ALT: () => this.SUBRULE(ifStatement) },
+        { ALT: () => this.SUBRULE(whileStatement) },
+        { ALT: () => this.SUBRULE(doWhileStatement) },
       ])
       this.MANY(() => {
         this.CONSUME(semicolonToken)
@@ -263,6 +287,23 @@ class HolyScriptCstParser extends CstParser {
         this.CONSUME(elseToken)
         this.SUBRULE2(statement)
       })
+    })
+
+    const whileStatement = this.RULE('while-statement', () => {
+      this.CONSUME(whileToken)
+      this.CONSUME(leftParenToken)
+      this.SUBRULE(expression2)
+      this.CONSUME(rightParenToken)
+      this.SUBRULE(statement)
+    })
+
+    const doWhileStatement = this.RULE('do-while-statement', () => {
+      this.CONSUME(doToken)
+      this.SUBRULE(blockStatement)
+      this.CONSUME(whileToken)
+      this.CONSUME(leftParenToken)
+      this.SUBRULE(expression2)
+      this.CONSUME(rightParenToken)
     })
 
     this.performSelfAnalysis()

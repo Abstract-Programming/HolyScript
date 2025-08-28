@@ -149,6 +149,14 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `${codegenNode(term.expression, state, offset)};`
     }
 
+    case 'while-statement': {
+      return `while (${codegenNode(term.condition, state, offset)})${term.body.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+    }
+
+    case 'do-while-statement': {
+      return `do ${codegenNode(term.body, state, offset)} while (${codegenNode(term.condition, state, offset)});`
+    }
+
     default: F.absurd(term)
   }
 }

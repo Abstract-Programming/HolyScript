@@ -12,6 +12,10 @@ export const ifToken = createToken({ name: 'if', pattern: /if/ })
 
 export const elseToken = createToken({ name: 'else', pattern: /else/ })
 
+export const doToken = createToken({ name: 'do', pattern: /do/ })
+
+export const whileToken = createToken({ name: 'while', pattern: /while/ })
+
 export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/ })
 
 export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/ })
@@ -40,6 +44,8 @@ export const allTokens = [
   returnToken,
   ifToken,
   elseToken,
+  doToken,
+  whileToken,
   arrowToken,
   equalsToken,
   commaToken,
