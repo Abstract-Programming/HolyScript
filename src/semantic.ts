@@ -414,6 +414,86 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'while-statement': {
+      traverseTerm(state, term.condition)
+
+      const conditionRef = getTermRef(state, term.condition)
+
+      assert(O.isSome(conditionRef))
+
+      addRule(state, equalityRule(conditionRef, booleanRef))
+
+      traverseTerm(state, term.body)
+
+      if (state.returningStatements.has(term.body)) {
+        state.returningStatements.add(term)
+      }
+
+      if (state.returningEmptyStatements.has(term.body)) {
+        state.returningEmptyStatements.add(term)
+      }
+
+      break
+    }
+
+    case 'do-while-statement': {
+      traverseTerm(state, term.body)
+
+      traverseTerm(state, term.condition)
+
+      const conditionRef = getTermRef(state, term.condition)
+
+      assert(O.isSome(conditionRef))
+
+      addRule(state, equalityRule(conditionRef, booleanRef))
+
+      if (state.returningStatements.has(term.body)) {
+        state.returningStatements.add(term)
+      }
+
+      if (state.returningEmptyStatements.has(term.body)) {
+        state.returningEmptyStatements.add(term)
+      }
+
+      break
+    }
+
+    case 'basic-for-statement': {
+      addNewNamespace(state)
+
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
+
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+
+        const conditionRef = getTermRef(state, term.condition)
+
+        assert(O.isSome(conditionRef))
+
+        addRule(state, equalityRule(conditionRef, booleanRef))
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      traverseTerm(state, term.body)
+
+      if (state.returningStatements.has(term.body)) {
+        state.returningStatements.add(term)
+      }
+
+      if (state.returningEmptyStatements.has(term.body)) {
+        state.returningEmptyStatements.add(term)
+      }
+
+      popNamespace(state)
+
+      break
+    }
+
     case 'expression-statement': {
       traverseTerm(state, term.expression)
 

@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -101,6 +101,9 @@ export type StatementCstNode = CstNode & {
     | {
       'do-while-statement': [DoWhileStatementCstNode]
     }
+    | {
+      'basic-for-statement': [BasicForStatementCstNode]
+    }
   )
 }
 
@@ -147,6 +150,16 @@ export type DoWhileStatementCstNode = CstNode & {
   children: {
     'block-statement': [BlockStatementCstNode]
     'expression-2': [Expression2CstNode]
+  }
+}
+
+export type BasicForStatementCstNode = CstNode & {
+  name: 'basic-for-statement'
+  children: {
+    'expression-statement'?: [ExpressionStatementCstNode]
+    'const-statement'?: [ConstStatementCstNode]
+    'expression-2'?: [Expression2CstNode]
+    'statement': [StatementCstNode]
   }
 }
 
@@ -245,6 +258,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
+        { ALT: () => this.SUBRULE(basicForStatement) },
       ])
       this.MANY(() => {
         this.CONSUME(semicolonToken)
@@ -304,6 +318,24 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(leftParenToken)
       this.SUBRULE(expression2)
       this.CONSUME(rightParenToken)
+    })
+
+    const basicForStatement = this.RULE('basic-for-statement', () => {
+      this.CONSUME(forToken)
+      this.CONSUME(leftParenToken)
+      this.OPTION(() => {
+        this.SUBRULE(constStatement)
+      })
+      this.CONSUME(semicolonToken)
+      this.OPTION2(() => {
+        this.SUBRULE(expression2)
+      })
+      this.CONSUME2(semicolonToken)
+      this.OPTION3(() => {
+        this.SUBRULE(expressionStatement)
+      })
+      this.CONSUME(rightParenToken)
+      this.SUBRULE(statement)
     })
 
     this.performSelfAnalysis()

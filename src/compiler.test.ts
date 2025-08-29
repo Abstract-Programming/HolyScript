@@ -3156,6 +3156,82 @@ Deno.test('Case 129', () => {
   assertEquals(compileSourceCode(sourceCode), expectedOutput)
 })
 
+Deno.test('Case 130', () => {
+  const sourceCode = `
+    const a = () => {
+      for (const b = c(); d(b); e(b)) {
+        f(b)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1 extends $5 & $3 & $2, $2, $3, $4, $5, $6> = {
+      d: ((p0: $2) => boolean),
+      e: ((p0: $3) => $4),
+      f: ((p0: $5) => $6),
+      c: (() => $1),
+    }
+
+    export const $a = <$1 extends $5 & $3 & $2, $2, $3, $4, $5, $6>($: $A<$1, $2, $3, $4, $5, $6>) => () => {
+      for (const b = $.c(); $.d(b); $.e(b)) {
+        $.f(b);
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 131', () => {
+  const sourceCode = `
+    const a = () => {
+      for (;;) {
+        b()
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      b: (() => $1),
+    }
+
+    export const $a = <$1>($: $A<$1>) => () => {
+      for (;;) {
+        $.b();
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
+Deno.test('Case 132', () => {
+  const sourceCode = `
+    const a = () => {
+      for (; c();) {
+        b()
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      c: (() => boolean),
+      b: (() => $1),
+    }
+
+    export const $a = <$1>($: $A<$1>) => () => {
+      for (; $.c();) {
+        $.b();
+      }
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+})
+
 // const a = () => {
 //   const d = (e) => {
 //     return e(d)

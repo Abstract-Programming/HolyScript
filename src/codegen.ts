@@ -157,6 +157,14 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `do ${codegenNode(term.body, state, offset)} while (${codegenNode(term.condition, state, offset)});`
     }
 
+    case 'basic-for-statement': {
+      const init = O.isSome(term.init) ? codegenNode(term.init, state, offset).replace(/;$/, '') : ''
+      const condition = O.isSome(term.condition) ? codegenNode(term.condition, state, offset) : ''
+      const update = O.isSome(term.update) ? codegenNode(term.update, state, offset).replace(/;$/, '') : ''
+
+      return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${term.body.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+    }
+
     default: F.absurd(term)
   }
 }

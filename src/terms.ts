@@ -1,3 +1,5 @@
+import type { Option } from '@awerlogus/data-types/lib/option.js'
+
 // MODULE Terms
 
 // SECTION Types
@@ -30,13 +32,33 @@ export type FunctionCallExpression = Readonly<{ type: 'function-call-expression'
 
 export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
 
-export type ArrowBody = Expression | BlockStatement
+export type BasicForStatement = Readonly<{ type: 'basic-for-statement', init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement }>
 
-export type ParameterDeclaration = SingleParameterDeclaration
+export type ArrowBody =
+  | BlockStatement
+  | Expression
 
-export type Expression = ArrowExpression | FunctionCallExpression | RefExpression
+export type ParameterDeclaration =
+  | SingleParameterDeclaration
 
-export type Statement = ExpressionStatement | ConstStatement | BlockStatement | ReturnStatement | IfStatement | WhileStatement | DoWhileStatement | EmptyReturnStatement
+export type Expression =
+  | FunctionCallExpression
+  | ArrowExpression
+  | RefExpression
+
+export type Statement =
+  | EmptyReturnStatement
+  | ExpressionStatement
+  | BasicForStatement
+  | DoWhileStatement
+  | ReturnStatement
+  | ConstStatement
+  | BlockStatement
+  | WhileStatement
+  | IfStatement
+
+export type VarDeclaration =
+  | ConstStatement
 
 export type TraversableTerm =
   | SingleParameterDeclaration
@@ -44,6 +66,7 @@ export type TraversableTerm =
   | ExpressionStatement
   | EmptyReturnStatement
   | RootConstStatement
+  | BasicForStatement
   | DoWhileStatement
   | ArrowExpression
   | ReturnStatement
@@ -86,3 +109,5 @@ export const arrowExpression = (params: ReadonlyArray<ParameterDeclaration>, bod
 export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>) => <const>{ type: 'function-call-expression', func, args }
 
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
+
+export const basicForStatement = (init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement) => <const>{ type: 'basic-for-statement', init, condition, update, body }

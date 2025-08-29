@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement } from './terms.ts'
+import type { ArrowFunctionCstNode, BasicForStatementCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -36,6 +36,13 @@ const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStateme
 
 const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileStatement(parseBlockStatementCstNode(node.children['block-statement'][0]), parseExpression2CstNode(node.children['expression-2'][0]))
 
+const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicForStatement(
+  O.map(node.children['const-statement']?.[0], parseConstStatementCstNode),
+  O.map(node.children['expression-2']?.[0], parseExpression2CstNode),
+  O.map(node.children['expression-statement']?.[0], parseExpressionStatementCstNode),
+  parseStatementCstNode(node.children['statement'][0])
+)
+
 const parseExpressionStatementCstNode = (node: ExpressionStatementCstNode) => expressionStatementCstNode(parseExpression2CstNode(node.children['expression-2'][0]))
 
 const parseStatementCstNode = (node: StatementCstNode): Statement => {
@@ -70,7 +77,12 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
   }
 
   if ('do-while-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
     return parseDoWhileStatementCstNode(node.children['do-while-statement'][0])
+  }
+
+  if ('basic-for-statement' in node.children) {
+    return parseBasicForStatementCstNode(node.children['basic-for-statement'][0])
   }
 
   F.absurd(node.children)

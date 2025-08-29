@@ -16,6 +16,8 @@ export const doToken = createToken({ name: 'do', pattern: /do/ })
 
 export const whileToken = createToken({ name: 'while', pattern: /while/ })
 
+export const forToken = createToken({ name: 'for', pattern: /for/ })
+
 export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/ })
 
 export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/ })
@@ -46,6 +48,7 @@ export const allTokens = [
   elseToken,
   doToken,
   whileToken,
+  forToken,
   arrowToken,
   equalsToken,
   commaToken,
