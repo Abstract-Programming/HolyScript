@@ -215,7 +215,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'single-parameter-declaration': {
+    case 'regular-parameter-declaration': {
       if (hasCurrentNamespaceName(state, term.name)) {
         addError(state, duplicateIdentifier(term, term.name))
 

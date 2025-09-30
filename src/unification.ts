@@ -1,4 +1,4 @@
-import { arrowRef, ExprArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, serializeRef, unionRef, uniqueRefs } from './references.ts'
+import { arrowRef, ExprLikeArrowRef, exprLikeRefToParamLikeRef, ExprRef, exprRef, exprRefToParamRef, getAtomicRefs, intersectionRef, isArrowRef, isExprLikeArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isParamHavingArrowRef, isParamRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprParamLikeRefDepth, minExprParamLikeRefDepth, paramRef, paramRefToExprRef, Ref, refsEqual, replaceRef, serializeRef, UnionRef, unionRef, uniqueRefs } from './references.ts'
 import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, ruleName, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -351,16 +351,29 @@ function unionToExprEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  if (isUnionRef(rule.left) && isExprRef(rule.right)) {
+  const applyRule = (union: UnionRef, expr: ExprRef) => {
     removeRule(state, rule)
-    replaceRefInSemanticData(state, rule.right, rule.left)
+    const atomicRefs = getAtomicRefs(union)
+
+    for (const ref of atomicRefs) {
+      assert(isExprRef(ref) || isParamRef(ref))
+
+      if (expr.depth < ref.depth) {
+        replaceRefInSemanticData(state, ref, exprRef(ref.id, expr.depth))
+      }
+    }
+
+    replaceRefInSemanticData(state, expr, union)
+  }
+
+  if (isUnionRef(rule.left) && isExprRef(rule.right)) {
+    applyRule(rule.left, rule.right)
 
     return true
   }
 
   if (isUnionRef(rule.right) && isExprRef(rule.left)) {
-    removeRule(state, rule)
-    replaceRefInSemanticData(state, rule.left, rule.right)
+    applyRule(rule.right, rule.left)
 
     return true
   }
@@ -373,7 +386,7 @@ function unionToExprArrowEqualityRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  if (!isUnionRef(rule.left) || !isExprArrowRef(rule.right)) {
+  if (!isUnionRef(rule.left) || !isExprLikeArrowRef(rule.right)) {
     return false
   }
 
@@ -381,7 +394,7 @@ function unionToExprArrowEqualityRule(rule: Rule, state: TermSemanticData) {
 
   const refsClones = new Map<ExprRef, Array<ExprRef>>()
 
-  const cloneExprArrowRef = (ref: ExprArrowRef): Ref => {
+  const cloneExprArrowRef = (ref: ExprLikeArrowRef): Ref => {
     const params = ref.params.map(param => {
       assert(isExprRef(param))
 
@@ -392,7 +405,7 @@ function unionToExprArrowEqualityRule(rule: Rule, state: TermSemanticData) {
       return newParam
     })
 
-    const result = isExprArrowRef(ref.result)
+    const result = isExprLikeArrowRef(ref.result)
       ? cloneExprArrowRef(ref.result)
       : (() => {
         const newResult = exprRef(nextRefId(state), ref.result.depth)
@@ -569,7 +582,7 @@ function arrowToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
 
   const exprArrow = arrowRef(params, result)
 
-  assert(isExprArrowRef(exprArrow))
+  assert(isExprLikeArrowRef(exprArrow))
 
   replaceRefInSemanticData(state, rule.right, exprArrow)
   replaceRefInSemanticData(state, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
@@ -586,10 +599,8 @@ function unionEliminationRule(rule: Rule, state: TermSemanticData) {
     return false
   }
 
-  const ruleConstructor = isEqualityRule(rule) ? equalityRule : assignabilityRule
-
   removeRule(state, rule)
-  addRules(state, rule.left.refs.map(ref => ruleConstructor(ref, rule.right)))
+  addRules(state, rule.left.refs.map(ref => assignabilityRule(ref, rule.right)))
 
   return true
 }
@@ -632,8 +643,8 @@ function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: TermSemantic
     .filter(_rule => isAssignabilityRule(_rule))
     .filter(_rule => refsEqual(rule.right, _rule.right))
     .filter(_rule => false
-      || isExprLikeRef(_rule.left) && minExprLikeRefDepth(_rule.left) < depth
-      || isUnionRef(_rule.left) && _rule.left.refs.every(ref => isExprLikeRef(ref) && minExprLikeRefDepth(ref) < depth)
+      || isExprLikeRef(_rule.left) && minExprParamLikeRefDepth(_rule.left) < depth
+      || isUnionRef(_rule.left) && _rule.left.refs.every(ref => isExprLikeRef(ref) && minExprParamLikeRefDepth(ref) < depth)
     )
 
   if (rulesToRemove.length <= 1) {
@@ -672,12 +683,12 @@ function exprLikeToExprAssignabilityRule(rule: Rule, state: TermSemanticData) {
   return true
 }
 
-function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: TermSemanticData) {
+function exprToHigherDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: TermSemanticData) {
   if (!isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isExprRef(rule.left) || !(isExprArrowRef(rule.right) && rule.left.depth < maxExprLikeRefDepth(rule.right)) && !isParamHavingArrowRef(rule.right)) {
+  if (!isExprRef(rule.left) || !(isExprLikeArrowRef(rule.right) && rule.left.depth < maxExprParamLikeRefDepth(rule.right)) && !isParamHavingArrowRef(rule.right)) {
     return false
   }
 
@@ -688,7 +699,7 @@ function exprToLowerDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: 
 
   const exprArrow = arrowRef(params, result)
 
-  assert(isExprArrowRef(exprArrow))
+  assert(isExprLikeArrowRef(exprArrow))
 
   replaceRefInSemanticData(state, rule.left, exprArrow)
   replaceRefInSemanticData(state, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(exprArrow))
@@ -744,7 +755,7 @@ const unifiers = [
   multipleExprLikeToExprAssignabilityRule,
   arrowToExprAssignabilityRule,
   exprLikeToExprAssignabilityRule,
-  exprToLowerDepthOrParamHavingArrowAssignabilityRule,
+  exprToHigherDepthOrParamHavingArrowAssignabilityRule,
   multipleExprAssignabilityRule,
   // Union elimination
   unionEliminationRule,

@@ -2118,7 +2118,23 @@ Deno.test('Case 91 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)> = {
+      d: ((p0: ((p0: $4) => $2 | $1)) => $1),
+      e: ((p0: ((p0: $3) => $2 | $1)) => $2),
+    }
+
+    export const $a = <$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)>($: $A<$1, $2, $3, $4>) => () => {
+      const b = (c: ((p0: $3 | $4) => $2 | $1)) => {
+        return $.d(c);
+        return $.e(c);
+      }
+      b(b);
+    }
+  `)
+
+  assertEquals(compileSourceCode(sourceCode), expectedOutput)
+
 })
 
 Deno.test('Case 92 test', () => {
@@ -2210,14 +2226,14 @@ Deno.test('Case 95 test', () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$2 extends $3, $3> = {
+    export type $A<$1 extends $3, $3> = {
       h: ((p0: $3) => boolean),
-      g: ((p0: $2) => $2),
+      g: ((p0: $1) => $1),
     }
 
-    export const $a = <$2 extends $3, $3>($: $A<$2, $3>) => (b: $2, c: $2) => {
-      const d = (e: $2) => {
-        return (f: ((p0: $2) => boolean)) => {
+    export const $a = <$1 extends $3, $3>($: $A<$1, $3>) => (b: $1, c: $1) => {
+      const d = (e: $1) => {
+        return (f: ((p0: $1) => boolean)) => {
           if (f(e)) {
             return d($.g(e))(f);
           }
@@ -2522,7 +2538,7 @@ Deno.test('Case 105 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
 })
 
 Deno.test('Case 106 test', () => {
@@ -2593,7 +2609,7 @@ Deno.test('Case 108 test', () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow to boolean equality')
 })
 
 Deno.test('Case 109 test', () => {
@@ -3231,6 +3247,14 @@ Deno.test('Case 132', () => {
 
   assertEquals(compileSourceCode(sourceCode), expectedOutput)
 })
+
+// const a = () => {
+//   const b = (c) => {
+//     return (d) => b(d)
+//     return c
+//   }
+//   return b(c)(d)(b)
+// }
 
 // const a = () => {
 //   const d = (e) => {

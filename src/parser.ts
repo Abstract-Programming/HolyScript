@@ -1,5 +1,5 @@
 import type { ArrowFunctionCstNode, BasicForStatementCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, singleParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
+import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -26,7 +26,7 @@ const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arro
 
 const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => parseInnerArrowFunctionCstNode(node.children['inner-arrow-function'][0])
 
-const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map(identifier => singleParameterDeclaration(identifier.image)) ?? []
+const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map(identifier => regularParameterDeclaration(identifier.image)) ?? []
 
 const parseBlockStatementCstNode = (node: BlockStatementCstNode) => blockStatement(node.children.statement?.map(parseStatementCstNode) ?? [])
 

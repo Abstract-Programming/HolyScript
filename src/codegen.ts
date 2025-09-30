@@ -85,7 +85,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
     }
 
-    case 'single-parameter-declaration': {
+    case 'regular-parameter-declaration': {
       const ref = state.termsRefs.get(term)
 
       assert(O.isSome(ref))
