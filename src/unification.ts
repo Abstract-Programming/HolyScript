@@ -62,12 +62,22 @@ const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: 
 }
 
 function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) {
+  let i = 0
+  const start = 0
+
   while (true) {
     const unifier = stepStateRulesUnification(unifiers, state)
 
     if (O.isNone(unifier)) {
       return
     }
+
+    if (++i >= start) {
+      console.log(`[${i}]: ${unifier.name}`)
+      console.log(state.rules.map(serializeRule))
+    }
+
+    if (i === start + 15) { process.exit(0) }
 
     yield unifier
   }
@@ -86,13 +96,15 @@ const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state
 
   result.push(dashLine, stepLine, stepsLine)
 
-  for (const unifier of unifyRulesStepByStep(unifiers, state)) {
-    const stepLine = `STEP ${step++}: ${unifier.name}`
+  try {
+    for (const unifier of unifyRulesStepByStep(unifiers, state)) {
+      const stepLine = `STEP ${step++}: ${unifier.name}`
 
-    const stepsLine = Array.from(state.rules).map(serializeRule).join('\n')
+      const stepsLine = Array.from(state.rules).map(serializeRule).join('\n')
 
-    result.push(dashLine, stepLine, stepsLine)
-  }
+      result.push(dashLine, stepLine, stepsLine)
+    }
+  } catch {}
 
   result.push(dashLine)
 
@@ -194,7 +206,7 @@ function predefinedRefEqualityAssignabilityRule(rule: Rule, state: TermSemanticD
     return true
   }
 
-    if ((isExprRef(rule.left) || isParamRef(rule.left)) && isPredefinedRef(rule.right)) {
+  if ((isExprRef(rule.left) || isParamRef(rule.left)) && isPredefinedRef(rule.right)) {
     removeRule(state, rule)
 
     replaceRefInSemanticData(state, rule.left, rule.right)

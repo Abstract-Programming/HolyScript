@@ -5,7 +5,7 @@ import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
-import { unifyState } from './unification.ts'
+import { getStepByStepLog, unifyState } from './unification.ts'
 import { analyzeTerm } from './semantic.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
@@ -62,6 +62,8 @@ export const compileSourceCode = (sourceCode: string) => {
     if (semanticData.errors.length !== 0) {
       return E.left(semanticData.errors)
     }
+
+    console.log(getStepByStepLog(semanticData))
 
     unifyState(semanticData)
 
