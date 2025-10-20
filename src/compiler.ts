@@ -6,7 +6,7 @@ import { codegen, CodegenData } from './codegen.ts'
 import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
 import { getStepByStepLog, unifyState } from './unification.ts'
-import { analyzeTerm } from './semantic.ts'
+import { analyzeTerm } from './frontend.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
 

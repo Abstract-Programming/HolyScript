@@ -3,7 +3,7 @@ import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, i
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { TermSemanticData } from './semantic.ts'
+import { TermSemanticData } from './frontend.ts'
 import { mutMap, zipArrays } from './utils.ts'
 import assert from 'node:assert'
 
