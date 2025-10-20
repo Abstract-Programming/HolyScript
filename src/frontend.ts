@@ -13,11 +13,23 @@ import assert from 'node:assert'
 type ErrorData =
   | { $type: 'bad-parameters-count' }
   | { $type: 'duplicate-root-const-statement' }
+  | { $type: 'variable-not-found', identifier: string }
+  | { $type: 'assignment-to-const', identifier: string }
+  | { $type: 'assignment-to-param', identifier: string }
+  | { $type: 'assignment-to-global', identifier: string }
   | { $type: 'duplicate-identifier', identifier: string }
 
 type CompileError = ErrorData & { term: Term }
 
 // SECTION Library
+
+const variableNotFound = (term: Term, identifier: string): CompileError => ({ $type: 'variable-not-found', term, identifier })
+
+const assignmentToConst = (term: Term, identifier: string): CompileError => ({ $type: 'assignment-to-const', term, identifier })
+
+const assignmentToParam = (term: Term, identifier: string): CompileError => ({ $type: 'assignment-to-param', term, identifier })
+
+const assignmentToGlobal = (term: Term, identifier: string): CompileError => ({ $type: 'assignment-to-global', term, identifier })
 
 const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({ $type: 'duplicate-identifier', term, identifier })
 
@@ -25,7 +37,11 @@ const duplicateIdentifier = (term: Term, identifier: string): CompileError => ({
 
 // SECTION Types
 
-export type Namespace = Map<string, Ref>
+export type VariableType = 'let' | 'const' | 'param' | 'global'
+
+export type NamespaceEntry = { ref: Ref, variableType: VariableType }
+
+export type Namespace = Map<string, NamespaceEntry>
 
 type TraverseState = {
   blocksArrows: Map<Term, Set<ArrowExpression>>
@@ -57,16 +73,14 @@ const pushNamespace = (state: TraverseState, namespace: Namespace) => { state.na
 
 const popNamespace = (state: TraverseState) => state.namespaces.pop()
 
-const newNamespace = () => new Map<string, Ref>()
+const addNewNamespace = (state: TraverseState) => pushNamespace(state, new Map())
 
-const addNewNamespace = (state: TraverseState) => pushNamespace(state, newNamespace())
-
-const addNamespaceRef = (state: TraverseState, name: string, ref: Ref) => {
+const addNamespaceEntry = (state: TraverseState, name: string, ref: Ref, variableType: VariableType) => {
   const namespace = state.namespaces.at(-1)
 
   assert(O.isSome(namespace))
 
-  namespace.set(name, ref)
+  namespace.set(name, { ref, variableType })
 }
 
 const hasCurrentNamespaceName = (state: TraverseState, name: string) => {
@@ -77,26 +91,30 @@ const hasCurrentNamespaceName = (state: TraverseState, name: string) => {
   return namespace.has(name)
 }
 
-const getNameRef = (state: TraverseState, name: string) => {
+const getNameEntry = (state: TraverseState, name: string) => {
   const namespaces = state.namespaces.toReversed()
 
   for (const namespace of namespaces) {
-    const ref = namespace.get(name)
+    const entry = namespace.get(name)
 
-    if (O.isSome(ref)) {
-      return ref
+    if (O.isSome(entry)) {
+      return entry
     }
+  }
+
+  const globalEntry = state.globalRefs.get(name)
+
+  if (O.isSome(globalEntry)) {
+    return globalEntry
   }
 
   return O.none
 }
 
-const getNameGlobalRef = (state: TraverseState, name: string) => state.globalRefs.get(name)
-
 const setNameGlobalRef = (state: TraverseState, name: string, ref: Ref) => {
   assert(!state.globalRefs.has(name))
 
-  state.globalRefs.set(name, ref)
+  state.globalRefs.set(name, { ref, variableType: 'global' })
 }
 
 const setTermRef = (state: TraverseState, term: Term, ref: Ref) => {
@@ -225,7 +243,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const ref = newExprRef(state)
 
       setTermRef(state, term, ref)
-      addNamespaceRef(state, term.name, ref)
+      addNamespaceEntry(state, term.name, ref, 'param')
 
       break
     }
@@ -280,13 +298,13 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'ref-expression': {
-      let ref = getNameRef(state, term.name)
+      const entry = getNameEntry(state, term.name)
 
-      if (O.isNone(ref)) {
+      if (O.isNone(entry) || entry.variableType === 'global') {
         state.globalTerms.add(term)
-
-        ref = getNameGlobalRef(state, term.name)
       }
+
+      let ref = entry?.ref
 
       if (O.isNone(ref)) {
         ref = newExprRef(state, 0)
@@ -295,6 +313,63 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       }
 
       setTermRef(state, term, ref)
+
+      break
+    }
+
+    case 'let-statement': {
+      const ref = newExprRef(state)
+
+      if (hasCurrentNamespaceName(state, term.name)) {
+        addError(state, duplicateIdentifier(term, term.name))
+
+        break
+      }
+
+      setTermRef(state, term, ref)
+      addNamespaceEntry(state, term.name, ref, 'let')
+
+      if (O.isSome(term.value)) {
+        traverseTerm(state, term.value)
+
+        const valRef = getTermRef(state, term.value)
+
+        assert(O.isSome(valRef))
+
+        addRule(state, subtypeRule(valRef, ref))
+      }
+
+      break
+    }
+
+case 'assignment-statement': {
+      const existingEntry = getNameEntry(state, term.target)
+
+      if (O.isNone(existingEntry)) {
+        addError(state, variableNotFound(term, term.target))
+        break
+      }
+
+      // Check if the variable is mutable (can only assign to let variables)
+      if (existingEntry.variableType !== 'let') {
+        if (existingEntry.variableType === 'const') {
+          addError(state, assignmentToConst(term, term.target))
+        } else if (existingEntry.variableType === 'param') {
+          addError(state, assignmentToParam(term, term.target))
+        } else if (existingEntry.variableType === 'global') {
+          addError(state, assignmentToGlobal(term, term.target))
+        }
+        break
+      }
+
+      traverseTerm(state, term.value)
+
+      const valueRef = getTermRef(state, term.value)
+
+      if (O.isSome(valueRef)) {
+        // Check type compatibility: value should be assignable to variable type
+        addRule(state, subtypeRule(valueRef, existingEntry.ref))
+      }
 
       break
     }
@@ -309,7 +384,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       }
 
       setTermRef(state, term, ref)
-      addNamespaceRef(state, term.name, ref)
+      addNamespaceEntry(state, term.name, ref, 'const')
 
       traverseTerm(state, term.value)
 

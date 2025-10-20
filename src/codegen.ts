@@ -125,6 +125,24 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return state.globalTerms.has(term) ? `$.${term.name}` : term.name
     }
 
+    case 'let-statement': {
+      const varRef = state.termsRefs.get(term)
+
+      assert(O.isSome(varRef))
+
+      const typeAnnotation = serializeRefToCode(varRef)
+
+      if (O.isSome(term.value)) {
+        return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
+      } else {
+        return `let ${term.name}: ${typeAnnotation};`
+      }
+    }
+
+    case 'assignment-statement': {
+      return `${term.target} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
+    }
+
     case 'const-statement': {
       return `const ${term.name} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }

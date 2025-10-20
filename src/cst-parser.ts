@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -90,7 +90,10 @@ export type StatementCstNode = CstNode & {
       'block-statement': [BlockStatementCstNode]
     }
     | {
-      'const-statement': [ConstStatementCstNode]
+      'var-declaration-statement': [VarDeclarationStatementCstNode]
+    }
+    | {
+      'assignment-statement': [AssignmentStatementCstNode]
     }
     | {
       'if-statement': [IfStatementCstNode]
@@ -120,6 +123,34 @@ export type ConstStatementCstNode = CstNode & {
     'identifier': [IdentifierCstNode]
     'expression-2': [Expression2CstNode]
   }
+}
+
+export type LetStatementCstNode = CstNode & {
+  name: 'let-statement'
+  children: {
+    'identifier': [IdentifierCstNode]
+    'expression-2'?: [Expression2CstNode]
+  }
+}
+
+export type AssignmentStatementCstNode = CstNode & {
+  name: 'assignment-statement'
+  children: {
+    'identifier': [IdentifierCstNode]
+    'expression-2': [Expression2CstNode]
+  }
+}
+
+export type VarDeclarationStatementCstNode = CstNode & {
+  name: 'var-declaration-statement'
+  children: (
+    | {
+      'const-statement': [ConstStatementCstNode]
+    }
+    | {
+      'let-statement': [LetStatementCstNode]
+    }
+  )
 }
 
 export type ArgumentListCstNode = CstNode & {
@@ -156,8 +187,8 @@ export type DoWhileStatementCstNode = CstNode & {
 export type BasicForStatementCstNode = CstNode & {
   name: 'basic-for-statement'
   children: {
+    'var-declaration-statement'?: [VarDeclarationStatementCstNode]
     'expression-statement'?: [ExpressionStatementCstNode]
-    'const-statement'?: [ConstStatementCstNode]
     'expression-2'?: [Expression2CstNode]
     'statement': [StatementCstNode]
   }
@@ -253,7 +284,8 @@ class HolyScriptCstParser extends CstParser {
       this.OR([
         { ALT: () => this.SUBRULE(expressionStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
-        { ALT: () => this.SUBRULE(constStatement) },
+        { ALT: () => this.SUBRULE(varDeclarationStatement) },
+        { ALT: () => this.SUBRULE(assignmentStatement) },
         { ALT: () => this.SUBRULE(returnStatement) },
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
@@ -282,6 +314,28 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(identifierToken)
       this.CONSUME(equalsToken)
       this.SUBRULE(expression2)
+    })
+
+    const letStatement = this.RULE('let-statement', () => {
+      this.CONSUME(letToken)
+      this.CONSUME(identifierToken)
+      this.OPTION(() => {
+        this.CONSUME(equalsToken)
+        this.SUBRULE(expression2)
+      })
+    })
+
+    const assignmentStatement = this.RULE('assignment-statement', () => {
+      this.CONSUME(identifierToken)
+      this.CONSUME(equalsToken)
+      this.SUBRULE(expression2)
+    })
+
+    const varDeclarationStatement = this.RULE('var-declaration-statement', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(constStatement) },
+        { ALT: () => this.SUBRULE(letStatement) },
+      ])
     })
 
     const returnStatement = this.RULE('return-statement', () => {
@@ -324,7 +378,7 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(forToken)
       this.CONSUME(leftParenToken)
       this.OPTION(() => {
-        this.SUBRULE(constStatement)
+        this.SUBRULE(varDeclarationStatement)
       })
       this.CONSUME(semicolonToken)
       this.OPTION2(() => {

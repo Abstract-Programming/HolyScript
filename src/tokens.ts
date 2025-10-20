@@ -6,6 +6,8 @@ import { createToken, Lexer } from 'chevrotain'
 
 export const constToken = createToken({ name: 'const', pattern: /const/ })
 
+export const letToken = createToken({ name: 'let', pattern: /let/ })
+
 export const returnToken = createToken({ name: 'return', pattern: /return/ })
 
 export const ifToken = createToken({ name: 'if', pattern: /if/ })
@@ -43,6 +45,7 @@ export const numberToken = createToken({ name: 'number', pattern: /-?\d+([.]\d+)
 export const allTokens = [
   whiteSpaceToken,
   constToken,
+  letToken,
   returnToken,
   ifToken,
   elseToken,

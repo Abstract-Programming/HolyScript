@@ -3327,3 +3327,25 @@ Deno.test('Case 132', () => {
 
 //   d(d(g))(d(g))
 // }
+
+// const a = () => {
+//   let b = c
+
+//   b = d
+// }
+
+// const a = () => {
+//   const b = c
+
+//   b = d
+// }
+
+// const a = () => {
+//   let b = c
+
+//   {
+//     const b = d
+
+//     b = e
+//   }
+// }

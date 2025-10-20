@@ -16,11 +16,15 @@ export type ConstStatement = Readonly<{ type: 'const-statement', name: string, v
 
 export type ExpressionStatement = Readonly<{ type: 'expression-statement', expression: Expression }>
 
+export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Option<Expression> }>
+
 export type BlockStatement = Readonly<{ type: 'block-statement', statements: ReadonlyArray<Statement> }>
 
 export type WhileStatement = Readonly<{ type: 'while-statement', condition: Expression, body: Statement }>
 
 export type RegularParameterDeclaration = Readonly<{ type: 'regular-parameter-declaration', name: string }>
+
+export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: string, value: Expression }>
 
 export type RootConstStatement = Readonly<{ type: 'root-const-statement', name: string, value: ArrowExpression }>
 
@@ -49,22 +53,26 @@ export type Expression =
 export type Statement =
   | EmptyReturnStatement
   | ExpressionStatement
+  | AssignmentStatement
   | BasicForStatement
   | DoWhileStatement
   | ReturnStatement
   | ConstStatement
   | BlockStatement
   | WhileStatement
+  | LetStatement
   | IfStatement
 
 export type VarDeclaration =
   | ConstStatement
+  | LetStatement
 
 export type TraversableTerm =
   | RegularParameterDeclaration
   | FunctionCallExpression
-  | ExpressionStatement
   | EmptyReturnStatement
+  | ExpressionStatement
+  | AssignmentStatement
   | RootConstStatement
   | BasicForStatement
   | DoWhileStatement
@@ -74,6 +82,7 @@ export type TraversableTerm =
   | BlockStatement
   | WhileStatement
   | RefExpression
+  | LetStatement
   | IfStatement
 
 export type Term = TraversableTerm | Root
@@ -94,6 +103,8 @@ export const constStatement = (name: string, value: Expression) => <const>{ type
 
 export const regularParameterDeclaration = (name: string) => <const>{ type: 'regular-parameter-declaration', name }
 
+export const letStatement = (name: string, value: Option<Expression>) => <const>{ type: 'let-statement', name, value }
+
 export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{ type: 'block-statement', statements }
 
 export const expressionStatementCstNode = (expression: Expression) => <const>{ type: 'expression-statement', expression }
@@ -101,6 +112,8 @@ export const expressionStatementCstNode = (expression: Expression) => <const>{ t
 export const whileStatement = (condition: Expression, body: Statement) => <const>{ type: 'while-statement', condition, body }
 
 export const rootConstStatement = (name: string, value: ArrowExpression) => <const>{ type: 'root-const-statement', name, value }
+
+export const assignmentStatement = (target: string, value: Expression) => <const>{ type: 'assignment-statement', target, value }
 
 export const doWhileStatement = (body: BlockStatement, condition: Expression) => <const>{ type: 'do-while-statement', body, condition }
 

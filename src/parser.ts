@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, BasicForStatementCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
+import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -37,7 +37,7 @@ const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStateme
 const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileStatement(parseBlockStatementCstNode(node.children['block-statement'][0]), parseExpression2CstNode(node.children['expression-2'][0]))
 
 const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicForStatement(
-  O.map(node.children['const-statement']?.[0], parseConstStatementCstNode),
+  O.map(node.children['var-declaration-statement']?.[0], parseVarDeclarationStatementCstNode),
   O.map(node.children['expression-2']?.[0], parseExpression2CstNode),
   O.map(node.children['expression-statement']?.[0], parseExpressionStatementCstNode),
   parseStatementCstNode(node.children['statement'][0])
@@ -61,9 +61,14 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
     return parseBlockStatementCstNode(node.children['block-statement'][0])
   }
 
-  if ('const-statement' in node.children) {
+  if ('var-declaration-statement' in node.children) {
     // @ts-ignore buggy typescript -_-
-    return parseConstStatementCstNode(node.children['const-statement'][0])
+    return parseVarDeclarationStatementCstNode(node.children['var-declaration-statement'][0])
+  }
+
+  if ('assignment-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseAssignmentStatementCstNode(node.children['assignment-statement'][0])
   }
 
   if ('if-statement' in node.children) {
@@ -126,3 +131,20 @@ const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
 }
 
 const parseConstStatementCstNode = (node: ConstStatementCstNode) => constStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
+
+const parseLetStatementCstNode = (node: LetStatementCstNode) => letStatement(node.children.identifier[0].image, O.map(node.children['expression-2']?.[0], parseExpression2CstNode))
+
+const parseAssignmentStatementCstNode = (node: AssignmentStatementCstNode) => assignmentStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
+
+const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNode) => {
+  if ('const-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseConstStatementCstNode(node.childrten['const-statement'][0])
+  }
+
+  if ('let-statement' in node.children) {
+    return parseLetStatementCstNode(node.children['let-statement'][0])
+  }
+
+  F.absurd(node.children)
+}
