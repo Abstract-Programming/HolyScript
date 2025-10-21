@@ -282,15 +282,15 @@ class HolyScriptCstParser extends CstParser {
 
     const statement = this.RULE('statement', () => {
       this.OR([
-        { ALT: () => this.SUBRULE(expressionStatement) },
-        { ALT: () => this.SUBRULE(blockStatement) },
-        { ALT: () => this.SUBRULE(varDeclarationStatement) },
-        { ALT: () => this.SUBRULE(assignmentStatement) },
         { ALT: () => this.SUBRULE(returnStatement) },
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
+        { ALT: () => this.SUBRULE(blockStatement) },
+        { ALT: () => this.SUBRULE(varDeclarationStatement) },
+        { ALT: () => this.SUBRULE(assignmentStatement) },
+        { ALT: () => this.SUBRULE(expressionStatement) },
       ])
       this.MANY(() => {
         this.CONSUME(semicolonToken)
