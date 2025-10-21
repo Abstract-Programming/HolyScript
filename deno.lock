@@ -80,7 +80,8 @@
         "npm:@awerlogus/data-types@2",
         "npm:@types/deno@^2.3.0",
         "npm:@types/node@24",
-        "npm:chevrotain@^11.0.3"
+        "npm:chevrotain@^11.0.3",
+        "npm:typescript@^6.0.0-dev.20251020"
       ]
     }
   }
