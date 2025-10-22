@@ -12,7 +12,7 @@ import assert from 'node:assert'
 
 const normalizeRefIds = (data: CodegenData) => {
   const refIds = uniqueRefs([
-    ...data.globalRefs.values(),
+    ...data.globalEntries.values().map(x => x.ref),
     ...data.termsRefs.values(),
     ...data.refAssignability.values(),
   ].flatMap(getAtomicRefs))
@@ -21,8 +21,8 @@ const normalizeRefIds = (data: CodegenData) => {
     .map((x, i) => <const>[x, i + 1])
 
   for (const [oldRef, newRefId] of refIds) {
-    for (const [name, ref] of data.globalRefs) {
-      data.globalRefs.set(name, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
+    for (const [name, entry] of data.globalEntries) {
+      data.globalEntries.set(name, { ...entry, ref: replaceRef(entry.ref, oldRef, { ...oldRef, id: newRefId }) })
     }
 
     for (const [refId, ref] of data.refAssignability) {
@@ -75,8 +75,8 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const codegenData: CodegenData = {
       refAssignability: new Map(refAssignability),
+      globalEntries: semanticData.globalEntries,
       globalTerms: semanticData.globalTerms,
-      globalRefs: semanticData.globalRefs,
       termsRefs: semanticData.termsRefs,
       instantiatedRefIds: new Set(),
     }

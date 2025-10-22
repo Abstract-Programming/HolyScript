@@ -40,8 +40,8 @@ const replaceRefInSemanticData = (state: TermSemanticData, from: Ref, to: Ref) =
     state.termsRefs.set(term, replaceRef(ref, from, to))
   }
 
-  for (const [name, ref] of state.globalRefs) {
-    state.globalRefs.set(name, replaceRef(ref, from, to))
+  for (const [name, entry] of state.globalEntries) {
+    state.globalEntries.set(name, { ...entry, ref: replaceRef(entry.ref, from, to) })
   }
 }
 

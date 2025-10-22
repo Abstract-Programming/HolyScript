@@ -61,8 +61,8 @@ type TraverseState = {
 export type TermSemanticData = {
   errors: Array<CompileError>
   termsRefs: Map<Term, Ref>
+  globalEntries: Namespace
   globalTerms: Set<Term>
-  globalRefs: Namespace
   rules: Array<Rule>
   nextRefId: number
 }
@@ -162,7 +162,7 @@ export const analyzeTerm = (term: TraversableTerm): TermSemanticData => {
   return {
     rules: state.rules.toReversed(),
     globalTerms: state.globalTerms,
-    globalRefs: state.globalRefs,
+    globalEntries: state.globalRefs,
     termsRefs: state.termsRefs,
     nextRefId: state.nextRefId,
     errors: state.errors,

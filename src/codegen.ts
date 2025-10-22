@@ -2,6 +2,7 @@ import { getAtomicRefs, isExprRef, isParamRef, Ref, serializeRefToCode, uniqueRe
 import { Expression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { NamespaceEntry } from './frontend.ts'
 import assert from 'node:assert'
 
 // MODULE Code generator
@@ -9,9 +10,9 @@ import assert from 'node:assert'
 // SECTION Types
 
 export type CodegenData = {
+  globalEntries: Map<string, NamespaceEntry>
   refAssignability: Map<number, Ref>
   instantiatedRefIds: Set<number>
-  globalRefs: Map<string, Ref>
   termsRefs: Map<Term, Ref>
   globalTerms: Set<Term>
 }
@@ -32,7 +33,7 @@ const sortByLengthDesc = (array: Array<string>) => array.toSorted((string1, stri
 export const codegen = (nodes: Map<RootConstStatement, CodegenData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
 
 const codegenStatement = (statement: RootConstStatement, state: CodegenData) => {
-  if (state.globalRefs.size === 0) {
+  if (state.globalEntries.size === 0) {
     return codegenBody(statement, state)
   }
 
@@ -40,7 +41,7 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
+  const globalAtomicRefs = uniqueRefs(Array.from(state.globalEntries.values()).map(x => x.ref).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
 
   for (const ref of globalAtomicRefs) {
     state.instantiatedRefIds.add(ref.id)
@@ -55,7 +56,7 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
   })
 
   return `export type $${capitalize(statement.name)}<${refs.join(', ')}> = {
-${sortByLengthDesc(Array.from(state.globalRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref)},`)).join('\n')}
+${sortByLengthDesc(Array.from(state.globalEntries.entries()).map(([key, entry]) => `  ${key}: ${serializeRefToCode(entry.ref)},`)).join('\n')}
 }`
 }
 
@@ -68,7 +69,7 @@ const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => e
 const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
   switch (term.type) {
     case 'root-const-statement': {
-      const globalAtomicRefs = uniqueRefs(Array.from(state.globalRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
+      const globalAtomicRefs = uniqueRefs(Array.from(state.globalEntries.values()).map(x => x.ref).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref) || isParamRef(ref))
 
       const angleRefs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
         const refBase = `$${ref.id}`
@@ -80,7 +81,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       const refs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => `$${ref.id}`)
 
-      const context = state.globalRefs.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
+      const context = state.globalEntries.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
 
       return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
     }
