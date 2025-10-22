@@ -139,7 +139,7 @@ const parseAssignmentStatementCstNode = (node: AssignmentStatementCstNode) => as
 const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNode) => {
   if ('const-statement' in node.children) {
     // @ts-ignore buggy typescript -_-
-    return parseConstStatementCstNode(node.childrten['const-statement'][0])
+    return parseConstStatementCstNode(node.children['const-statement'][0])
   }
 
   if ('let-statement' in node.children) {
