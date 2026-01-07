@@ -87,8 +87,6 @@ export type TraversableTerm =
 
 export type Term = TraversableTerm | Root
 
-export type TermType = Term['type']
-
 // SECTION Constructors
 
 export const emptyReturnStatement = <const>{ type: 'empty-return-statement' }
