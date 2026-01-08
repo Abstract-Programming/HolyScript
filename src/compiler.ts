@@ -1,3 +1,4 @@
+import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -56,6 +57,12 @@ export const compileSourceCode = (sourceCode: string) => {
   }
 
   const root = parseRootCstNode(E.get(cstParseResult))
+
+  const duplicateRootConstants = findDuplicateRootConstants(root)
+
+  if (duplicateRootConstants.length !== 0) {
+    throw duplicateRootConstants
+  }
 
   const a = root.statements.map(term => {
     const selfUsages = findDeclarationSelfUsages(term)
