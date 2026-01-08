@@ -13,7 +13,7 @@ export type SelfUsage = readonly [VarDeclaration, Expression]
 
 // SECTION Constants
 
-const noUsages: ReadonlyArray<SelfUsage> = []
+const noUsages: Array<SelfUsage> = []
 
 // SECTION Library
 
@@ -23,7 +23,7 @@ const selfUsage = (declaration: VarDeclaration, usage: Expression) => <const>[de
 
 export const findDeclarationSelfUsages = (term: RootConstStatement) => traverseTerm(O.none, term)
 
-const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: TraversableTerm): ReadonlyArray<SelfUsage> => {
+const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: TraversableTerm): Array<SelfUsage> => {
   switch (term.type) {
     case 'regular-parameter-declaration': {
       assert(O.isNone(declarationTerm))
