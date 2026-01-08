@@ -3,7 +3,7 @@ import * as MS from '@awerlogus/data-types/lib/map-set.js'
 
 // SECTION Types
 
-type DuplicateRootConstants = readonly [name: string, rootConsts: ReadonlySet<RootConstStatement>]
+export type DuplicateRootConstants = readonly [name: string, rootConsts: ReadonlySet<RootConstStatement>]
 
 // SECTION Library
 
