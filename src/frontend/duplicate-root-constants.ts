@@ -1,5 +1,5 @@
+import type { Root, RootConstStatement } from '../terms.ts'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
-import { Root, RootConstStatement } from '../terms.ts'
 
 // SECTION Types
 
