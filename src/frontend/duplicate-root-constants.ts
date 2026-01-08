@@ -1,27 +1,27 @@
+import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import type { Root, RootConstStatement } from '../terms.ts'
-import * as MS from '@awerlogus/data-types/lib/map-set.js'
 
 // SECTION Types
 
-export type DuplicateRootConstants = readonly [name: string, rootConsts: ReadonlySet<RootConstStatement>]
+export type DuplicateRootConstants = readonly [name: string, rootConsts: ReadonlyArray<RootConstStatement>]
 
 // SECTION Library
 
-const duplicateRootConstants = (name: string, rootConsts: ReadonlySet<RootConstStatement>) => <const>[name, rootConsts]
+const duplicateRootConstants = (name: string, rootConsts: ReadonlyArray<RootConstStatement>) => <const>[name, rootConsts]
 
 // SECTION Methods
 
 export const findDuplicateRootConstants = (root: Root) => {
-  const namesRootConsts = new Map<string, Set<RootConstStatement>>()
+  const namesRootConsts = new Map<string, Array<RootConstStatement>>()
 
   for (const statement of root.statements) {
-    MS.add(namesRootConsts, statement.name, statement)
+    MA.add(namesRootConsts, statement.name, statement)
   }
 
   const result: Array<DuplicateRootConstants> = []
 
   for (const [name, rootConsts] of namesRootConsts) {
-    if (rootConsts.size > 1) {
+    if (rootConsts.length > 1) {
       result.push(duplicateRootConstants(name, rootConsts))
     }
   }
