@@ -1,4 +1,5 @@
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
+import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
@@ -57,6 +58,12 @@ export const compileSourceCode = (sourceCode: string) => {
   const root = parseRootCstNode(E.get(cstParseResult))
 
   const a = root.statements.map(term => {
+    const selfUsages = findDeclarationSelfUsages(term)
+
+    if(selfUsages.length !== 0) {
+      throw selfUsages
+    }
+
     const semanticData = analyzeTerm(term)
 
     if (semanticData.errors.length !== 0) {

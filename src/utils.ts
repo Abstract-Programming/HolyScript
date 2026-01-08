@@ -45,3 +45,7 @@ export const intersectArrays = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArr
 
   return result
 }
+
+export const concat2 = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArray<T>) => [...array1, ...array2]
+
+export const concat = <T>(...arrays: ReadonlyArray<ReadonlyArray<T>>) => arrays.reduce(concat2)
