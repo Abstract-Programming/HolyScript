@@ -2,3 +2,4 @@ node_modules
 .vscode
 .roo
 src/test
+claude-run.sh

@@ -9,7 +9,7 @@ import assert from 'node:assert'
 
 // SECTION Types
 
-export type SelfUsage = readonly [VarDeclaration, Expression]
+export type SelfUsage = [VarDeclaration, Expression]
 
 // SECTION Constants
 
@@ -17,7 +17,7 @@ const noUsages: Array<SelfUsage> = []
 
 // SECTION Library
 
-const selfUsage = (declaration: VarDeclaration, usage: Expression) => <const>[declaration, usage]
+const selfUsage = (declaration: VarDeclaration, usage: Expression) => [declaration, usage] satisfies SelfUsage
 
 // SECTION Methods
 
