@@ -1,6 +1,7 @@
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
+import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
@@ -65,6 +66,12 @@ export const compileSourceCode = (sourceCode: string) => {
   }
 
   const a = root.statements.map(term => {
+    const duplicateDeclarations = findDuplicateDeclarations(term)
+
+    if (duplicateDeclarations.length !== 0) {
+      throw duplicateDeclarations
+    }
+
     const selfUsages = findDeclarationSelfUsages(term)
 
     if(selfUsages.length !== 0) {
