@@ -122,3 +122,76 @@ export const functionCallExpression = (func: Expression, args: ReadonlyArray<Exp
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
 
 export const basicForStatement = (init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement) => <const>{ type: 'basic-for-statement', init, condition, update, body }
+
+// SECTION Predicates
+
+export const isRoot = (term: Term): term is Root => term.type === 'root'
+
+export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
+
+export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
+
+export const isRefExpression = (term: Term): term is RefExpression => term.type === 'ref-expression'
+
+export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
+
+export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
+
+export const isWhileStatement = (term: Term): term is WhileStatement => term.type === 'while-statement'
+
+export const isArrowExpression = (term: Term): term is ArrowExpression => term.type === 'arrow-expression'
+
+export const isReturnStatement = (term: Term): term is ReturnStatement => term.type === 'return-statement'
+
+export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
+
+export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
+
+export const isRootConstStatement = (term: Term): term is RootConstStatement => term.type === 'root-const-statement'
+
+export const isAssignmentStatement = (term: Term): term is AssignmentStatement => term.type === 'assignment-statement'
+
+export const isExpressionStatement = (term: Term): term is ExpressionStatement => term.type === 'expression-statement'
+
+export const isEmptyReturnStatement = (term: Term): term is EmptyReturnStatement => term.type === 'empty-return-statement'
+
+export const isFunctionCallExpression = (term: Term): term is FunctionCallExpression => term.type === 'function-call-expression'
+
+export const isParameterDeclaration = (term: Term): term is ParameterDeclaration => term.type === 'regular-parameter-declaration'
+
+export const isRegularParameterDeclaration = (term: Term): term is RegularParameterDeclaration => term.type === 'regular-parameter-declaration'
+
+export const isExpression = (term: Term): term is Expression => isFunctionCallExpression(term) || isArrowExpression(term) || isRefExpression(term)
+
+export const isStatement = (term: Term): term is Statement =>
+  isEmptyReturnStatement(term) ||
+  isExpressionStatement(term) ||
+  isAssignmentStatement(term) ||
+  isBasicForStatement(term) ||
+  isDoWhileStatement(term) ||
+  isReturnStatement(term) ||
+  isConstStatement(term) ||
+  isBlockStatement(term) ||
+  isWhileStatement(term) ||
+  isLetStatement(term) ||
+  isIfStatement(term)
+
+export const isVarDeclaration = (term: Term): term is VarDeclaration => isConstStatement(term) || isLetStatement(term)
+
+export const isTraversableTerm = (term: Term): term is TraversableTerm =>
+  isRegularParameterDeclaration(term) ||
+  isFunctionCallExpression(term) ||
+  isEmptyReturnStatement(term) ||
+  isExpressionStatement(term) ||
+  isAssignmentStatement(term) ||
+  isRootConstStatement(term) ||
+  isBasicForStatement(term) ||
+  isDoWhileStatement(term) ||
+  isArrowExpression(term) ||
+  isReturnStatement(term) ||
+  isConstStatement(term) ||
+  isBlockStatement(term) ||
+  isWhileStatement(term) ||
+  isRefExpression(term) ||
+  isLetStatement(term) ||
+  isIfStatement(term)
