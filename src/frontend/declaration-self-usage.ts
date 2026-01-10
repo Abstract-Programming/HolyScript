@@ -66,9 +66,9 @@ const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: Traversable
     case 'basic-for-statement': {
       assert(O.isNone(declarationTerm))
 
-      const initResult = O.map(term.init, init => traverseTerm(declarationTerm, init)) ?? noUsages
-      const conditionResult = O.map(term.condition, condition => traverseTerm(declarationTerm, condition)) ?? noUsages
-      const updateResult = O.map(term.update, update => traverseTerm(declarationTerm, update)) ?? noUsages
+      const initResult = O.fold(term.init, init => traverseTerm(declarationTerm, init), noUsages)
+      const conditionResult = O.fold(term.condition, condition => traverseTerm(declarationTerm, condition), noUsages)
+      const updateResult = O.fold(term.update, update => traverseTerm(declarationTerm, update), noUsages)
       const bodyResult = traverseTerm(declarationTerm, term.body)
 
       return concat(initResult, conditionResult, updateResult, bodyResult)
@@ -126,7 +126,7 @@ const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: Traversable
     case 'let-statement': {
       assert(O.isNone(declarationTerm))
 
-      return O.map(term.value, value => traverseTerm(term, value)) ?? noUsages
+      return O.fold(term.value, value => traverseTerm(term, value), noUsages)
     }
 
     case 'if-statement': {
@@ -134,7 +134,7 @@ const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: Traversable
 
       const conditionResult = traverseTerm(declarationTerm, term.condition)
       const thenResult = traverseTerm(declarationTerm, term.thenStatement)
-      const elseResult = O.map(term.elseStatement, elseStatement => traverseTerm(declarationTerm, elseStatement)) ?? noUsages
+      const elseResult = O.fold(term.elseStatement, elseStatement => traverseTerm(declarationTerm, elseStatement), noUsages)
 
       return concat(conditionResult, thenResult, elseResult)
     }
