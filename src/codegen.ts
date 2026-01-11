@@ -141,7 +141,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'assignment-statement': {
-      return `${term.target} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
+      return `${term.target.name} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }
 
     case 'const-statement': {

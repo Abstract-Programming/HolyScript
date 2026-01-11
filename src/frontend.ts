@@ -343,21 +343,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
 case 'assignment-statement': {
-      const existingEntry = getNameEntry(state, term.target)
+      const existingEntry = getNameEntry(state, term.target.name)
 
       if (O.isNone(existingEntry)) {
-        addError(state, variableNotFound(term, term.target))
+        addError(state, variableNotFound(term, term.target.name))
         break
       }
 
       // Check if the variable is mutable (can only assign to let variables)
       if (existingEntry.variableType !== 'let') {
         if (existingEntry.variableType === 'const') {
-          addError(state, assignmentToConst(term, term.target))
+          addError(state, assignmentToConst(term, term.target.name))
         } else if (existingEntry.variableType === 'param') {
-          addError(state, assignmentToParam(term, term.target))
+          addError(state, assignmentToParam(term, term.target.name))
         } else if (existingEntry.variableType === 'global') {
-          addError(state, assignmentToGlobal(term, term.target))
+          addError(state, assignmentToGlobal(term, term.target.name))
         }
         break
       }

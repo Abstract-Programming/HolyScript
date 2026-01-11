@@ -24,7 +24,7 @@ export type WhileStatement = Readonly<{ type: 'while-statement', condition: Expr
 
 export type RegularParameterDeclaration = Readonly<{ type: 'regular-parameter-declaration', name: string }>
 
-export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: string, value: Expression }>
+export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
 
 export type RootConstStatement = Readonly<{ type: 'root-const-statement', name: string, value: ArrowExpression }>
 
@@ -111,7 +111,7 @@ export const whileStatement = (condition: Expression, body: Statement) => <const
 
 export const rootConstStatement = (name: string, value: ArrowExpression) => <const>{ type: 'root-const-statement', name, value }
 
-export const assignmentStatement = (target: string, value: Expression) => <const>{ type: 'assignment-statement', target, value }
+export const assignmentStatement = (target: RefExpression, value: Expression) => <const>{ type: 'assignment-statement', target, value }
 
 export const doWhileStatement = (body: BlockStatement, condition: Expression) => <const>{ type: 'do-while-statement', body, condition }
 
