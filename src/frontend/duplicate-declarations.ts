@@ -29,7 +29,7 @@ export const traverseTerm = (term: TraversableTerm): Array<DuplicateDeclarations
 
     case 'function-call-expression': {
       const funcResult = traverseTerm(term.func)
-      const argsResults = term.args.flatMap(arg => traverseTerm(arg))
+      const argsResults = term.args.flatMap(traverseTerm)
 
       return concat(funcResult, argsResults)
     }
@@ -95,7 +95,7 @@ export const traverseTerm = (term: TraversableTerm): Array<DuplicateDeclarations
 
       const declarationsResult = Array.from(I.filter(namesDeclarations.values(), (declarations) => declarations.length > 1))
 
-      const statementsResult = term.statements.flatMap(statement => traverseTerm(statement))
+      const statementsResult = term.statements.flatMap(traverseTerm)
 
       return concat(declarationsResult, statementsResult)
     }
