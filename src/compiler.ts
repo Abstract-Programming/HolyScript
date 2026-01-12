@@ -2,6 +2,7 @@ import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
+import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
@@ -77,6 +78,10 @@ export const compileSourceCode = (sourceCode: string) => {
     if(selfUsages.length !== 0) {
       throw selfUsages
     }
+
+    const refsDeclarations = getRefsDeclarations(term)
+
+    console.log(refsDeclarations)
 
     const semanticData = analyzeTerm(term)
 
