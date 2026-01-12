@@ -2,6 +2,7 @@ import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
+import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -81,7 +82,11 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const refsDeclarations = getRefsDeclarations(term)
 
-    console.log(refsDeclarations)
+    const nonLetAssignments = findNonLetAssignments(refsDeclarations, term)
+
+    if (nonLetAssignments.length !== 0) {
+      throw nonLetAssignments
+    }
 
     const semanticData = analyzeTerm(term)
 
