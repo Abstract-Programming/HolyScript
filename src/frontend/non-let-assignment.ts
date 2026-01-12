@@ -1,9 +1,10 @@
 import { AssignmentStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
-import * as NL from '@awerlogus/data-types/lib/nilable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
+import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { concat } from '../utils.ts'
+import assert from 'node:assert'
 
 // SECTION Constants
 
@@ -41,7 +42,9 @@ const traverseTerm = (refsDeclarations: Map<RefExpression, Nullable<VarDeclarati
     case 'assignment-statement': {
       const declaration = refsDeclarations.get(term.target)
 
-      return NL.isSome(declaration) && declaration.type !== 'let-statement' ? [term] : noBadAssignments
+      assert(O.isSome(declaration))
+
+      return N.isNull(declaration) || declaration.type !== 'let-statement' ? [term] : noBadAssignments
     }
 
     case 'basic-for-statement': {
