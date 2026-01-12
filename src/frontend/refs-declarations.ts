@@ -81,7 +81,10 @@ export const getRefsDeclarations = (term: RootConstStatement) => {
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'empty-return-statement':
+    case 'empty-return-statement': {
+      break
+    }
+
     case 'regular-parameter-declaration': {
       break
     }
