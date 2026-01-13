@@ -4,13 +4,15 @@ import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
+import { getArrowsTotalities } from './frontend/arrows-totality.ts'
+import { getStepByStepLog, unifyState } from './unification.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
-import { getStepByStepLog, unifyState } from './unification.ts'
+import { ArrowExpression } from './terms.ts'
 import { analyzeTerm } from './frontend.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
@@ -87,6 +89,22 @@ export const compileSourceCode = (sourceCode: string) => {
     if (nonLetAssignments.length !== 0) {
       throw nonLetAssignments
     }
+
+    const arrowTotality = getArrowsTotalities(term)
+
+    const partialArrows = new Set<ArrowExpression>()
+
+    for (const [arrow, totality] of arrowTotality) {
+      if (totality === 'partial') {
+        partialArrows.add(arrow)
+      }
+    }
+
+    if (partialArrows.size !== 0) {
+      throw partialArrows
+    }
+
+    process.exit(0)
 
     const semanticData = analyzeTerm(term)
 

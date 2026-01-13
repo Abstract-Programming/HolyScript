@@ -49,3 +49,15 @@ export const intersectArrays = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArr
 export const concat2 = <T>(array1: ReadonlyArray<T>, array2: ReadonlyArray<T>) => [...array1, ...array2]
 
 export const concat = <T>(...arrays: ReadonlyArray<ReadonlyArray<T>>) => arrays.reduce<Array<T>>(concat2, [])
+
+export const mergeMaps = <K, V>(...maps: ReadonlyArray<ReadonlyMap<K, V>>) => {
+  const result = new Map<K, V>()
+
+  for (const map of maps) {
+    for (const [key, value] of map) {
+      result.set(key, value)
+    }
+  }
+
+  return result
+}
