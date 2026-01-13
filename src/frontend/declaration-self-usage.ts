@@ -19,6 +19,8 @@ type TraverseState = {
 
 const selfUsage = (declaration: VarDeclaration, usage: Expression) => [declaration, usage] satisfies SelfUsage
 
+// SECTION Utils
+
 const withDeclarationTerm = (state: TraverseState, declarationTerm: Option<VarDeclaration>) => ({ ...state, declarationTerm })
 
 // SECTION Methods
