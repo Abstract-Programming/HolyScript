@@ -1,65 +1,88 @@
 import type { ParameterDeclaration, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
-import * as I from '@awerlogus/data-types/lib/iterable.js'
+import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { isVarDeclaration } from '../terms.ts'
-import { concat } from '../utils.ts'
 
 // SECTION Types
 
 export type DuplicateDeclarations = Array<VarDeclaration> | Array<ParameterDeclaration>
 
-// SECTION Constants
-
-const noDuplicates: Array<DuplicateDeclarations> = []
+type TraverseState = {
+  readonly duplicateDeclarations: Array<DuplicateDeclarations>
+}
 
 // SECTION Methods
 
-export const findDuplicateDeclarations = (term: RootConstStatement) => traverseTerm(term)
+export const findDuplicateDeclarations = (term: RootConstStatement) => {
+  const duplicateDeclarations: Array<DuplicateDeclarations> = []
 
-export const traverseTerm = (term: TraversableTerm): Array<DuplicateDeclarations> => {
+  traverseTerm({ duplicateDeclarations }, term)
+
+  return duplicateDeclarations
+}
+
+export const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'root-const-statement': {
-      return traverseTerm(term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'regular-parameter-declaration': {
-      return noDuplicates
+      break
     }
 
     case 'function-call-expression': {
-      const funcResult = traverseTerm(term.func)
-      const argsResults = term.args.flatMap(traverseTerm)
+      traverseTerm(state, term.func)
 
-      return concat(funcResult, argsResults)
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
+
+      break
     }
 
     case 'empty-return-statement': {
-      return noDuplicates
+      break
     }
 
     case 'expression-statement': {
-      return traverseTerm(term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'assignment-statement': {
-      return traverseTerm(term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'basic-for-statement': {
-      const initResult = O.fold(term.init, init => traverseTerm(init), noDuplicates)
-      const conditionResult = O.fold(term.condition, condition => traverseTerm(condition), noDuplicates)
-      const updateResult = O.fold(term.update, update => traverseTerm(update), noDuplicates)
-      const bodyResult = traverseTerm(term.body)
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
 
-      return concat(initResult, conditionResult, updateResult, bodyResult)
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'do-while-statement': {
-      const conditionResult = traverseTerm(term.condition)
-      const bodyResult = traverseTerm(term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'arrow-expression': {
@@ -69,19 +92,27 @@ export const traverseTerm = (term: TraversableTerm): Array<DuplicateDeclarations
         MA.add(paramsNamesParams, param.name, param)
       }
 
-      const paramsResult = Array.from(I.filter(paramsNamesParams.values(), (params) => params.length > 1))
+      for (const params of paramsNamesParams.values()) {
+        if (params.length > 1) {
+          state.duplicateDeclarations.push(params)
+        }
+      }
 
-      const bodyResult = traverseTerm(term.body)
+      traverseTerm(state, term.body)
 
-      return concat(paramsResult, bodyResult)
+      break
     }
 
     case 'return-statement': {
-      return traverseTerm(term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'const-statement': {
-      return traverseTerm(term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'block-statement': {
@@ -93,38 +124,50 @@ export const traverseTerm = (term: TraversableTerm): Array<DuplicateDeclarations
         }
       }
 
-      const declarationsResult = Array.from(I.filter(namesDeclarations.values(), (declarations) => declarations.length > 1))
+      for (const params of namesDeclarations.values()) {
+        if (params.length > 1) {
+          state.duplicateDeclarations.push(params)
+        }
+      }
 
-      const statementsResult = term.statements.flatMap(traverseTerm)
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
 
-      return concat(declarationsResult, statementsResult)
+      break
     }
 
     case 'while-statement': {
-      const conditionResult = traverseTerm(term.condition)
-      const bodyResult = traverseTerm(term.body)
+      traverseTerm(state, term.condition)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'ref-expression': {
-      return noDuplicates
+      break
     }
 
     case 'let-statement': {
-      return O.fold(term.value, value => traverseTerm(value), noDuplicates)
+      if (O.isSome(term.value)) {
+        traverseTerm(state, term.value)
+      }
+
+      break
     }
 
     case 'if-statement': {
-      const conditionResult = traverseTerm(term.condition)
-      const thenResult = traverseTerm(term.thenStatement)
-      const elseResult = O.fold(term.elseStatement, elseStatement => traverseTerm(elseStatement), noDuplicates)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.thenStatement)
 
-      return concat(conditionResult, thenResult, elseResult)
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
+      break
     }
 
     default: {
-      return noDuplicates
+      F.absurd(term)
     }
   }
 }

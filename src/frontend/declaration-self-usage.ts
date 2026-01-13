@@ -2,7 +2,6 @@ import type { Expression, RootConstStatement, TraversableTerm, VarDeclaration } 
 import type { Option } from '@awerlogus/data-types/lib/option.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { concat } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Declaration in itself usage check
@@ -11,132 +10,180 @@ import assert from 'node:assert'
 
 export type SelfUsage = [VarDeclaration, Expression]
 
-// SECTION Constants
-
-const noUsages: Array<SelfUsage> = []
+type TraverseState = {
+  readonly selfUsages: Array<SelfUsage>
+  readonly declarationTerm: Option<VarDeclaration>
+}
 
 // SECTION Library
 
 const selfUsage = (declaration: VarDeclaration, usage: Expression) => [declaration, usage] satisfies SelfUsage
 
+const withDeclarationTerm = (state: TraverseState, declarationTerm: Option<VarDeclaration>) => ({ ...state, declarationTerm })
+
 // SECTION Methods
 
-export const findDeclarationSelfUsages = (term: RootConstStatement) => traverseTerm(O.none, term)
+export const findDeclarationSelfUsages = (term: RootConstStatement) => {
+  const selfUsages: Array<SelfUsage> = []
 
-const traverseTerm = (declarationTerm: Option<VarDeclaration>, term: TraversableTerm): Array<SelfUsage> => {
+  traverseTerm({ selfUsages, declarationTerm: O.none }, term)
+
+  return selfUsages
+}
+
+const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'regular-parameter-declaration': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return noUsages
+      break
     }
 
     case 'function-call-expression': {
-      const funcResult = traverseTerm(declarationTerm, term.func)
-      const argsResults = term.args.flatMap(arg => traverseTerm(declarationTerm, arg))
+      traverseTerm(state, term.func)
 
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
 
-      return concat(funcResult, argsResults)
+      break
     }
 
     case 'empty-return-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return noUsages
+      break
     }
 
     case 'expression-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return traverseTerm(declarationTerm, term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'assignment-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return traverseTerm(declarationTerm, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'root-const-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return traverseTerm(declarationTerm, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'basic-for-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      const initResult = O.fold(term.init, init => traverseTerm(declarationTerm, init), noUsages)
-      const conditionResult = O.fold(term.condition, condition => traverseTerm(declarationTerm, condition), noUsages)
-      const updateResult = O.fold(term.update, update => traverseTerm(declarationTerm, update), noUsages)
-      const bodyResult = traverseTerm(declarationTerm, term.body)
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
 
-      return concat(initResult, conditionResult, updateResult, bodyResult)
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'do-while-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      const conditionResult = traverseTerm(declarationTerm, term.condition)
-      const bodyResult = traverseTerm(declarationTerm, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'arrow-expression': {
-      const paramsResult = term.params.flatMap(param => traverseTerm(O.none, param))
-      const bodyResult = traverseTerm(O.none, term.body)
+      const newState = withDeclarationTerm(state, O.none)
 
-      return concat(paramsResult, bodyResult)
+      for (const param of term.params) {
+        traverseTerm(newState, param)
+      }
+
+      traverseTerm(newState, term.body)
+
+      break
     }
 
     case 'return-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return traverseTerm(declarationTerm, term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'const-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return traverseTerm(term, term.value)
+      traverseTerm(withDeclarationTerm(state, term), term.value)
+
+      break
     }
 
     case 'block-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return term.statements.flatMap(statement => traverseTerm(declarationTerm, statement))
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
+
+      break
     }
 
     case 'while-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      const conditionResult = traverseTerm(declarationTerm, term.condition)
-      const bodyResult = traverseTerm(declarationTerm, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'ref-expression': {
-      return O.isSome(declarationTerm) && declarationTerm.name === term.name
-        ? [selfUsage(declarationTerm, term)]
-        : noUsages
+      if (O.isSome(state.declarationTerm) && state.declarationTerm.name === term.name) {
+        state.selfUsages.push(selfUsage(state.declarationTerm, term))
+      }
+
+      break
     }
 
     case 'let-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      return O.fold(term.value, value => traverseTerm(term, value), noUsages)
+      if (O.isSome(term.value)) {
+        traverseTerm(withDeclarationTerm(state, term), term.value)
+      }
+
+      break
     }
 
     case 'if-statement': {
-      assert(O.isNone(declarationTerm))
+      assert(O.isNone(state.declarationTerm))
 
-      const conditionResult = traverseTerm(declarationTerm, term.condition)
-      const thenResult = traverseTerm(declarationTerm, term.thenStatement)
-      const elseResult = O.fold(term.elseStatement, elseStatement => traverseTerm(declarationTerm, elseStatement), noUsages)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.thenStatement)
 
-      return concat(conditionResult, thenResult, elseResult)
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
+      break
     }
 
     default: {

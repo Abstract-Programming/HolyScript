@@ -11,9 +11,9 @@ import assert from 'node:assert'
 type Namespace = Map<string, VarDeclaration | ParameterDeclaration>
 
 type TraverseState = {
-  namespaces: ReadonlyArray<Namespace>
-  arrowsNamespaces: Map<ArrowExpression, ReadonlyArray<Namespace>>
-  refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly namespaces: ReadonlyArray<Namespace>
+  readonly arrowsNamespaces: Map<ArrowExpression, ReadonlyArray<Namespace>>
+  readonly refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Utils

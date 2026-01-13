@@ -1,66 +1,87 @@
-import type { ArrowExpression, returnStatement, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
+import type { ArrowExpression, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { mergeMaps } from '../utils.ts'
 
 // SECTION Types
 
 export type ArrowTotality = 'total' | 'partial' | 'empty'
 
 type TraverseState = {
-  emptyReturnContainingStatements: Set<Term>
-  returnContainingStatements: Set<Term>
-  returningStatements: Set<Term>
+  readonly arrowsTotalities: Map<ArrowExpression, ArrowTotality>
+  readonly emptyReturnContainingStatements: Set<Term>
+  readonly returnContainingStatements: Set<Term>
+  readonly returningStatements: Set<Term>
 }
-
-// SECTION Constants
-
-const noArrows = new Map<ArrowExpression, ArrowTotality>()
 
 // SECTION Methods
 
-export const getArrowsTotalities = (term: RootConstStatement) => traverseTerm({
-  emptyReturnContainingStatements: new Set(),
-  returnContainingStatements: new Set(),
-  returningStatements: new Set(),
-}, term)
+export const getArrowsTotalities = (term: RootConstStatement) => {
+  const arrowsTotalities = new Map<ArrowExpression, ArrowTotality>()
 
-const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExpression, ArrowTotality> => {
+  traverseTerm({
+    emptyReturnContainingStatements: new Set(),
+    returnContainingStatements: new Set(),
+    returningStatements: new Set(),
+    arrowsTotalities,
+  }, term)
+
+  return arrowsTotalities
+}
+
+const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'regular-parameter-declaration': {
-      return noArrows
+      break
     }
 
     case 'function-call-expression': {
-      const funcResult = traverseTerm(state, term.func)
-      const argsResult = term.args.map(arg => traverseTerm(state, arg))
+      traverseTerm(state, term.func)
 
-      return mergeMaps(funcResult, ...argsResult)
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
+
+      break
     }
 
     case 'empty-return-statement': {
       state.emptyReturnContainingStatements.add(term)
 
-      return noArrows
+      break
     }
 
     case 'expression-statement': {
-      return traverseTerm(state, term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'assignment-statement': {
-      return traverseTerm(state, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'root-const-statement': {
-      return traverseTerm(state, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'basic-for-statement': {
-      const initResult = O.fold(term.init, init => traverseTerm(state, init), noArrows)
-      const conditionResult = O.fold(term.condition, condition => traverseTerm(state, condition), noArrows)
-      const updateResult = O.fold(term.update, update => traverseTerm(state, update), noArrows)
-      const bodyResult = traverseTerm(state, term.body)
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
+
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      traverseTerm(state, term.body)
 
       if (state.emptyReturnContainingStatements.has(term.body)) {
         state.emptyReturnContainingStatements.add(term)
@@ -74,12 +95,12 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExp
         state.returningStatements.add(term)
       }
 
-      return mergeMaps(initResult, conditionResult, updateResult, bodyResult)
+      break
     }
 
     case 'do-while-statement': {
-      const conditionResult = traverseTerm(state, term.condition)
-      const bodyResult = traverseTerm(state, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
       if (state.emptyReturnContainingStatements.has(term.body)) {
         state.emptyReturnContainingStatements.add(term)
@@ -93,49 +114,57 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExp
         state.returningStatements.add(term)
       }
 
-      return mergeMaps(conditionResult, bodyResult)
+      break
     }
 
     case 'arrow-expression': {
-      const bodyResult = traverseTerm(state, term.body)
+      traverseTerm(state, term.body)
 
-      const arrowType = (() => {
-        if (term.body.type !== 'block-statement') {
-          return 'total'
-        }
+      if (term.body.type !== 'block-statement') {
+        state.arrowsTotalities.set(term, 'total')
 
-        if (!state.returnContainingStatements.has(term.body)) {
-          return 'empty'
-        }
+        break
+      }
 
-        const hasEmptyReturns = state.emptyReturnContainingStatements.has(term.body)
-        const returningBody = state.returningStatements.has(term.body)
+      if (!state.returnContainingStatements.has(term.body)) {
+        state.arrowsTotalities.set(term, 'empty')
 
-        if (hasEmptyReturns || !returningBody) {
-          return 'partial'
-        }
+        break
+      }
 
-        return 'total'
-      })()
+      const hasEmptyReturns = state.emptyReturnContainingStatements.has(term.body)
+      const returningBody = state.returningStatements.has(term.body)
 
-      return new Map([...bodyResult, [term, arrowType]])
+      if (hasEmptyReturns || !returningBody) {
+        state.arrowsTotalities.set(term, 'partial')
+
+        break
+      }
+
+      state.arrowsTotalities.set(term, 'total')
+
+      break
     }
 
     case 'return-statement': {
-      const expressionResult = traverseTerm(state, term.expression)
+      traverseTerm(state, term.expression)
 
       state.returnContainingStatements.add(term)
       state.returningStatements.add(term)
 
-      return expressionResult
+      break
     }
 
     case 'const-statement': {
-      return traverseTerm(state, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'block-statement': {
-      const statementResults = term.statements.map(statement => traverseTerm(state, statement))
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
 
       if (term.statements.some(statement => state.emptyReturnContainingStatements.has(statement))) {
         state.emptyReturnContainingStatements.add(term)
@@ -149,12 +178,12 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExp
         state.returningStatements.add(term)
       }
 
-      return mergeMaps(...statementResults)
+      break
     }
 
     case 'while-statement': {
-      const conditionResult = traverseTerm(state, term.condition)
-      const bodyResult = traverseTerm(state, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
       if (state.emptyReturnContainingStatements.has(term.body)) {
         state.emptyReturnContainingStatements.add(term)
@@ -168,21 +197,28 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExp
         state.returningStatements.add(term)
       }
 
-      return mergeMaps(conditionResult, bodyResult)
+      break
     }
 
     case 'ref-expression': {
-      return noArrows
+      break
     }
 
     case 'let-statement': {
-      return O.fold(term.value, value => traverseTerm(state, value), noArrows)
+      if (O.isSome(term.value)) {
+        traverseTerm(state, term.value)
+      }
+
+      break
     }
 
     case 'if-statement': {
-      const conditionResult = traverseTerm(state, term.condition)
-      const thenResult = traverseTerm(state, term.thenStatement)
-      const elseResult = O.fold(term.elseStatement, elseStatement => traverseTerm(state, elseStatement), noArrows)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.thenStatement)
+
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
 
       const statements = O.isSome(term.elseStatement) ? [term.thenStatement, term.elseStatement] : [term.thenStatement]
 
@@ -198,7 +234,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm): Map<ArrowExp
         state.returningStatements.add(term)
       }
 
-      return mergeMaps(conditionResult, thenResult, elseResult)
+      break
     }
 
     default: {

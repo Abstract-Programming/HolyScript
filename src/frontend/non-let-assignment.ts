@@ -3,103 +3,146 @@ import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { concat } from '../utils.ts'
 import assert from 'node:assert'
 
-// SECTION Constants
+// SECTION Types
 
-const noBadAssignments: Array<AssignmentStatement> = []
+type TraverseState = {
+  readonly nonLetAssignments: Array<AssignmentStatement>
+  readonly refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+}
 
 // SECTION Methods
 
-export const findNonLetAssignments = (refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => traverseTerm(refsDeclarations, term)
+export const findNonLetAssignments = (refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+  const nonLetAssignments: Array<AssignmentStatement> = []
 
-const traverseTerm = (refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: TraversableTerm): Array<AssignmentStatement> => {
+  traverseTerm({ nonLetAssignments, refsDeclarations }, term)
+
+  return nonLetAssignments
+}
+
+const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'root-const-statement': {
-      return traverseTerm(refsDeclarations, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'regular-parameter-declaration': {
-      return noBadAssignments
+      break
     }
 
     case 'function-call-expression': {
-      const funcResult = traverseTerm(refsDeclarations, term.func)
-      const argsResults = term.args.flatMap(arg => traverseTerm(refsDeclarations, arg))
+      traverseTerm(state, term.func)
 
-      return concat(funcResult, argsResults)
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
+
+      break
     }
 
     case 'empty-return-statement': {
-      return noBadAssignments
+      break
     }
 
     case 'expression-statement': {
-      return traverseTerm(refsDeclarations, term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'assignment-statement': {
-      const declaration = refsDeclarations.get(term.target)
+      const declaration = state.refsDeclarations.get(term.target)
 
       assert(O.isSome(declaration))
 
-      return N.isNull(declaration) || declaration.type !== 'let-statement' ? [term] : noBadAssignments
+      if (N.isNull(declaration) || declaration.type !== 'let-statement') {
+        state.nonLetAssignments.push(term)
+      }
+
+      break
     }
 
     case 'basic-for-statement': {
-      const initResult = O.fold(term.init, init => traverseTerm(refsDeclarations, init), noBadAssignments)
-      const conditionResult = O.fold(term.condition, condition => traverseTerm(refsDeclarations, condition), noBadAssignments)
-      const updateResult = O.fold(term.update, update => traverseTerm(refsDeclarations, update), noBadAssignments)
-      const bodyResult = traverseTerm(refsDeclarations, term.body)
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
 
-      return concat(initResult, conditionResult, updateResult, bodyResult)
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      break
     }
 
     case 'do-while-statement': {
-      const conditionResult = traverseTerm(refsDeclarations, term.condition)
-      const bodyResult = traverseTerm(refsDeclarations, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'arrow-expression': {
-      return traverseTerm(refsDeclarations, term.body)
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'return-statement': {
-      return traverseTerm(refsDeclarations, term.expression)
+      traverseTerm(state, term.expression)
+
+      break
     }
 
     case 'const-statement': {
-      return traverseTerm(refsDeclarations, term.value)
+      traverseTerm(state, term.value)
+
+      break
     }
 
     case 'block-statement': {
-      return term.statements.flatMap(statement => traverseTerm(refsDeclarations, statement))
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
+
+      break
     }
 
     case 'while-statement': {
-      const conditionResult = traverseTerm(refsDeclarations, term.condition)
-      const bodyResult = traverseTerm(refsDeclarations, term.body)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
-      return concat(conditionResult, bodyResult)
+      break
     }
 
     case 'ref-expression': {
-      return noBadAssignments
+      break
     }
 
     case 'let-statement': {
-      return O.fold(term.value, value => traverseTerm(refsDeclarations, value), noBadAssignments)
+      if (O.isSome(term.value)) {
+        traverseTerm(state, term.value)
+      }
+
+      break
     }
 
     case 'if-statement': {
-      const conditionResult = traverseTerm(refsDeclarations, term.condition)
-      const thenResult = traverseTerm(refsDeclarations, term.thenStatement)
-      const elseResult = O.fold(term.elseStatement, elseStatement => traverseTerm(refsDeclarations, elseStatement), noBadAssignments)
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.thenStatement)
 
-      return concat(conditionResult, thenResult, elseResult)
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
+      break
     }
 
     default: {
