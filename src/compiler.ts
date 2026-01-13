@@ -104,6 +104,8 @@ export const compileSourceCode = (sourceCode: string) => {
       throw partialArrows
     }
 
+    const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
+
     process.exit(0)
 
     const semanticData = analyzeTerm(term)
