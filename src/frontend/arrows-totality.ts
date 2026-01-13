@@ -1,4 +1,4 @@
-import type { ArrowExpression, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
+import { isBlockStatement, ArrowExpression, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -120,7 +120,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'arrow-expression': {
       traverseTerm(state, term.body)
 
-      if (term.body.type !== 'block-statement') {
+      if (!isBlockStatement(term.body)) {
         state.arrowsTotalities.set(term, 'total')
 
         break
