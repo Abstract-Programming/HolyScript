@@ -1,4 +1,4 @@
-import { AssignmentStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import type { AssignmentStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
