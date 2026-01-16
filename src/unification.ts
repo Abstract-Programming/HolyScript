@@ -764,10 +764,10 @@ const unifiers = [
   arrowToExprEqualityRule,
   arrowToArrowEqualityRule,
   arrowToArrowAssignabilityRule,
-  multipleExprLikeToExprAssignabilityRule,
-  arrowToExprAssignabilityRule,
-  exprLikeToExprAssignabilityRule,
   exprToHigherDepthOrParamHavingArrowAssignabilityRule,
+  arrowToExprAssignabilityRule,
+  multipleExprLikeToExprAssignabilityRule,
+  exprLikeToExprAssignabilityRule,
   multipleExprAssignabilityRule,
   // Union elimination
   unionEliminationRule,
