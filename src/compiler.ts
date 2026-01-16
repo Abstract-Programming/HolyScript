@@ -1,3 +1,4 @@
+import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
@@ -101,7 +102,7 @@ export const compileSourceCode = (sourceCode: string) => {
     }
 
     if (partialArrows.size !== 0) {
-      throw partialArrows
+      throw new Error('Arrow must be total or return nothing')
     }
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
