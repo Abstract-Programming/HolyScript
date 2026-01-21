@@ -1,3 +1,4 @@
+import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
@@ -108,6 +109,8 @@ export const compileSourceCode = (sourceCode: string) => {
     }
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
+
+    const letVariablesAssignedValues = getLetVariablesAssignedValues(refsDeclarations, term)
 
     process.exit(0)
 
