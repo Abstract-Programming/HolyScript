@@ -4,6 +4,7 @@ import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.t
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
+import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getStepByStepLog, unifyState } from './unification.ts'
@@ -84,6 +85,7 @@ export const compileSourceCode = (sourceCode: string) => {
     }
 
     const refsDeclarations = getRefsDeclarations(term)
+    const declarationUsages = getDeclarationUsages(refsDeclarations)
 
     const nonLetAssignments = findNonLetAssignments(refsDeclarations, term)
 
