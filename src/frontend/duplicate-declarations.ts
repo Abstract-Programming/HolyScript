@@ -22,7 +22,7 @@ export const findDuplicateDeclarations = (term: RootConstStatement) => {
   return duplicateDeclarations
 }
 
-export const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
+const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'root-const-statement': {
       traverseTerm(state, term.value)
