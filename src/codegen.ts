@@ -1,5 +1,5 @@
+import { Expression, isBlockStatement, isIfStatement, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { getAtomicRefs, isExprRef, isParamRef, Ref, serializeRefToCode, uniqueRefs } from './references.ts'
-import { Expression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { NamespaceEntry } from './frontend.ts'
@@ -153,7 +153,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'if-statement': {
-      return `if (${codegenNode(term.condition, state, offset)})${term.thenStatement.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${term.thenStatement.type === 'block-statement' ? ' else' : `\n${' '.repeat(offset)}else`}${term.elseStatement.type === 'block-statement' || term.elseStatement.type === 'if-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
+      return `if (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.thenStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${isBlockStatement(term.thenStatement) ? ' else' : `\n${' '.repeat(offset)}else`}${isBlockStatement(term.elseStatement) || isIfStatement(term.elseStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
     }
 
     case 'empty-return-statement': {
@@ -165,7 +165,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'while-statement': {
-      return `while (${codegenNode(term.condition, state, offset)})${term.body.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+      return `while (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
     }
 
     case 'do-while-statement': {
@@ -177,7 +177,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const condition = O.isSome(term.condition) ? codegenNode(term.condition, state, offset) : ''
       const update = O.isSome(term.update) ? codegenNode(term.update, state, offset).replace(/;$/, '') : ''
 
-      return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${term.body.type === 'block-statement' ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+      return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
     }
 
     default: F.absurd(term)

@@ -1,4 +1,4 @@
-import { isLetStatement, type Expression, type ParameterDeclaration, type RefExpression, type RootConstStatement, type TraversableTerm, type VarDeclaration } from '../terms.ts'
+import { isLetStatement, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as NL from '@awerlogus/data-types/lib/nilable.js'

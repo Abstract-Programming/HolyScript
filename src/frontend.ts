@@ -1,6 +1,6 @@
 import { arrowRef, booleanRef, exprRef, exprRefToParamRef, isExprRef, Ref, voidRef } from './references.ts'
+import { ArrowExpression, isArrowExpression, isBlockStatement, Term, TraversableTerm } from './terms.ts'
 import { assignabilityRule, equalityRule, Rule, subtypeRule } from './rules.ts'
-import { ArrowExpression, Term, TraversableTerm } from './terms.ts'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -253,7 +253,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       setTermRef(state, term, funcRef)
 
-      const currentBlock = state.stack.findLast(x => x.type === 'block-statement')
+      const currentBlock = state.stack.findLast(isBlockStatement)
 
       if (O.isSome(currentBlock)) {
         MS.add(state.blocksArrows, currentBlock, term)
@@ -432,7 +432,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'return-statement': {
       traverseTerm(state, term.expression)
 
-      const topFunction = state.stack.findLast(elem => elem.type === 'arrow-expression')
+      const topFunction = state.stack.findLast(isArrowExpression)
 
       assert(O.isSome(topFunction))
 

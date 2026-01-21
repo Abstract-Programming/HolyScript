@@ -1,4 +1,4 @@
-import type { AssignmentStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { isLetStatement, AssignmentStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
@@ -59,7 +59,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       assert(O.isSome(declaration))
 
-      if (N.isNull(declaration) || declaration.type !== 'let-statement') {
+      if (N.isNull(declaration) || !isLetStatement(declaration)) {
         state.nonLetAssignments.push(term)
       }
 
