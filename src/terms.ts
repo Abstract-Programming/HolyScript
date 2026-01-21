@@ -12,11 +12,11 @@ export type Root = Readonly<{ type: 'root', statements: ReadonlyArray<RootConstS
 
 export type ReturnStatement = Readonly<{ type: 'return-statement', expression: Expression }>
 
+export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Expression }>
+
 export type ConstStatement = Readonly<{ type: 'const-statement', name: string, value: Expression }>
 
 export type ExpressionStatement = Readonly<{ type: 'expression-statement', expression: Expression }>
-
-export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Option<Expression> }>
 
 export type BlockStatement = Readonly<{ type: 'block-statement', statements: ReadonlyArray<Statement> }>
 
@@ -97,11 +97,11 @@ export const root = (statements: ReadonlyArray<RootConstStatement>) => <const>{ 
 
 export const returnStatement = (expression: Expression) => <const>{ type: 'return-statement', expression }
 
+export const letStatement = (name: string, value: Expression) => <const>{ type: 'let-statement', name, value }
+
 export const constStatement = (name: string, value: Expression) => <const>{ type: 'const-statement', name, value }
 
 export const regularParameterDeclaration = (name: string) => <const>{ type: 'regular-parameter-declaration', name }
-
-export const letStatement = (name: string, value: Option<Expression>) => <const>{ type: 'let-statement', name, value }
 
 export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{ type: 'block-statement', statements }
 

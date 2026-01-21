@@ -129,7 +129,7 @@ export type LetStatementCstNode = CstNode & {
   name: 'let-statement'
   children: {
     'identifier': [IdentifierCstNode]
-    'expression-2'?: [Expression2CstNode]
+    'expression-2': [Expression2CstNode]
   }
 }
 
@@ -319,10 +319,8 @@ class HolyScriptCstParser extends CstParser {
     const letStatement = this.RULE('let-statement', () => {
       this.CONSUME(letToken)
       this.CONSUME(identifierToken)
-      this.OPTION(() => {
-        this.CONSUME(equalsToken)
-        this.SUBRULE(expression2)
-      })
+      this.CONSUME(equalsToken)
+      this.SUBRULE(expression2)
     })
 
     const assignmentStatement = this.RULE('assignment-statement', () => {

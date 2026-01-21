@@ -133,11 +133,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       const typeAnnotation = serializeRefToCode(varRef)
 
-      if (O.isSome(term.value)) {
-        return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
-      } else {
-        return `let ${term.name}: ${typeAnnotation};`
-      }
+      return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }
 
     case 'assignment-statement': {

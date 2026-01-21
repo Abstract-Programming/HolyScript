@@ -132,7 +132,7 @@ const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
 
 const parseConstStatementCstNode = (node: ConstStatementCstNode) => constStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
 
-const parseLetStatementCstNode = (node: LetStatementCstNode) => letStatement(node.children.identifier[0].image, O.map(node.children['expression-2']?.[0], parseExpression2CstNode))
+const parseLetStatementCstNode = (node: LetStatementCstNode) => letStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
 
 const parseAssignmentStatementCstNode = (node: AssignmentStatementCstNode) => assignmentStatement(refExpression(node.children.identifier[0].image), parseExpression2CstNode(node.children['expression-2'][0]))
 

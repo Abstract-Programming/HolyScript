@@ -329,20 +329,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       setTermRef(state, term, ref)
       addNamespaceEntry(state, term.name, ref, 'let')
 
-      if (O.isSome(term.value)) {
-        traverseTerm(state, term.value)
+      traverseTerm(state, term.value)
 
-        const valRef = getTermRef(state, term.value)
+      const valRef = getTermRef(state, term.value)
 
-        assert(O.isSome(valRef))
+      assert(O.isSome(valRef))
 
-        addRule(state, subtypeRule(valRef, ref))
-      }
+      addRule(state, subtypeRule(valRef, ref))
 
       break
     }
 
-case 'assignment-statement': {
+    case 'assignment-statement': {
       const existingEntry = getNameEntry(state, term.target.name)
 
       if (O.isNone(existingEntry)) {

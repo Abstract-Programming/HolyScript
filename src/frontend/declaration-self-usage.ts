@@ -168,9 +168,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'let-statement': {
       assert(O.isNone(state.declarationTerm))
 
-      if (O.isSome(term.value)) {
-        traverseTerm(withDeclarationTerm(state, term), term.value)
-      }
+      traverseTerm(withDeclarationTerm(state, term), term.value)
 
       break
     }

@@ -193,9 +193,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'let-statement': {
       addNamespaceEntry(state.namespaces, term.name, term)
 
-      if (O.isSome(term.value)) {
-        traverseTerm(state, term.value)
-      }
+      traverseTerm(state, term.value)
 
       break
     }
