@@ -66,7 +66,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'regular-parameter-declaration': {
-      break
+      F.never()
     }
 
     case 'empty-return-statement': {

@@ -31,7 +31,7 @@ export const getArrowsTotalities = (term: RootConstStatement) => {
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'regular-parameter-declaration': {
-      break
+      F.never()
     }
 
     case 'function-call-expression': {

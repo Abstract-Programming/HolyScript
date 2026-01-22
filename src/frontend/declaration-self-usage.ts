@@ -36,9 +36,7 @@ export const findDeclarationSelfUsages = (term: RootConstStatement) => {
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
     case 'regular-parameter-declaration': {
-      assert(O.isNone(state.declarationTerm))
-
-      break
+      F.never()
     }
 
     case 'function-call-expression': {
@@ -112,10 +110,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'arrow-expression': {
       const newState = withDeclarationTerm(state, O.none)
-
-      for (const param of term.params) {
-        traverseTerm(newState, param)
-      }
 
       traverseTerm(newState, term.body)
 
