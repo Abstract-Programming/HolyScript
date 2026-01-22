@@ -9,12 +9,12 @@ import assert from 'node:assert'
 
 type TraverseState = {
   readonly nonLetAssignments: Array<AssignmentStatement>
-  readonly refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods
 
-export const findNonLetAssignments = (refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+export const findNonLetAssignments = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
   const nonLetAssignments: Array<AssignmentStatement> = []
 
   traverseTerm({ nonLetAssignments, refsDeclarations }, term)

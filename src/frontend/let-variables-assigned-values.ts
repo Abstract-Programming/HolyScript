@@ -10,12 +10,12 @@ import assert from 'node:assert'
 
 type TraverseState = {
   readonly varDeclarationsValues: Map<VarDeclaration, Array<Expression>>
-  readonly refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods
 
-export const getLetVariablesAssignedValues = (refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+export const getLetVariablesAssignedValues = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
   const varDeclarationsValues = new Map<VarDeclaration, Array<Expression>>()
 
   traverseTerm({ varDeclarationsValues, refsDeclarations }, term)
