@@ -9,6 +9,7 @@ import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getStepByStepLog, unifyState } from './unification.ts'
+import { getArrowCalls } from './frontend/arrow-calls.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
@@ -106,6 +107,12 @@ export const compileSourceCode = (sourceCode: string) => {
 
     if (partialArrows.size !== 0) {
       throw new Error('Arrow must be total or return nothing')
+    }
+
+    const arrowCalls = getArrowCalls(refsDeclarations, term)
+
+    if (arrowCalls.length !== 0) {
+      throw arrowCalls
     }
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
