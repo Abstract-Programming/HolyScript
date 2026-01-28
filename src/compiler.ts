@@ -115,6 +115,12 @@ export const compileSourceCode = (sourceCode: string) => {
       throw arrowCalls
     }
 
+    const arrowToLetAssignments = getArrowToLetAssignments(refsDeclarations, term)
+
+    if (arrowToLetAssignments.length !== 0) {
+      throw arrowToLetAssignments
+    }
+
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
 
     const letVariablesAssignedValues = getLetVariablesAssignedValues(refsDeclarations, term)
