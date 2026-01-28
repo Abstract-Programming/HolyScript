@@ -55,6 +55,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'assignment-statement': {
+      traverseTerm(state, term.value)
+
       const declaration = state.refsDeclarations.get(term.target)
 
       assert(O.isSome(declaration))
