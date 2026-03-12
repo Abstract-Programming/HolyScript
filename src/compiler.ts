@@ -1,3 +1,4 @@
+import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
@@ -131,6 +132,12 @@ export const compileSourceCode = (sourceCode: string) => {
     const letVariablesAssignedValues = getLetVariablesAssignedValues(refsDeclarations, term)
 
     const termsDepths = getTermsDepths(refsDeclarations, term)
+
+    const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, term)
+
+    if (arrowsAsLowerDepthArguments.length !== 0) {
+      throw arrowsAsLowerDepthArguments
+    }
 
     process.exit(0)
 

@@ -97,6 +97,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         traverseTerm(state, term.update)
       }
 
+      traverseTerm(state, term.body)
+
       break
     }
 

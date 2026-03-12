@@ -1,4 +1,4 @@
-import { ArrowExpression, Expression, isConstStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms'
+import { ArrowExpression, Expression, isConstStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
@@ -80,9 +80,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'basic-for-statement': {
-      O.map(term.init, init => traverseTerm(state, init))
-      O.map(term.condition, condition => traverseTerm(state, condition))
-      O.map(term.update, update => traverseTerm(state, update))
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
+
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
       traverseTerm(state, term.body)
 
       break
@@ -164,6 +173,10 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       }
 
       break
+    }
+
+    default: {
+      F.absurd(term)
     }
   }
 }
