@@ -23,6 +23,7 @@
       "checkJs": true,
       "allowJs": true,
       "noEmit": true,
+      "types": ["node", "deno"]
     },
     "exclude":[
       "node_modules"

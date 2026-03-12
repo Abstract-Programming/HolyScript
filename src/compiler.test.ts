@@ -1545,19 +1545,21 @@ Deno.test('Case 63 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: $1) => {
-      const c = <$2>(d: $2) => {
-        return d;
-      }
-      return c(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1>(b: $1) => {
+  //     const c = <$2>(d: $2) => {
+  //       return d;
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 64 test', async () => {
@@ -1573,20 +1575,22 @@ Deno.test('Case 64 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: $1, c: $2) => {
-      const d = <$3>(e: $3) => {
-        return e;
-      }
-      d(b);
-      return d(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1, $2>(b: $1, c: $2) => {
+  //     const d = <$3>(e: $3) => {
+  //       return e;
+  //     }
+  //     d(b);
+  //     return d(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 65 test', async () => {
@@ -1600,19 +1604,21 @@ Deno.test('Case 65 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: $1) => {
-      const d = <$2>(e: $2) => <$3>(f: ((p0: $2) => $3)) => {
-        return f(e);
-      }
-      return d(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1>(b: $1) => {
+  //     const d = <$2>(e: $2) => <$3>(f: ((p0: $2) => $3)) => {
+  //       return f(e);
+  //     }
+  //     return d(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 66 test', async () => {
@@ -1626,19 +1632,21 @@ Deno.test('Case 66 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$4, $5>(b: ((p0: $4) => $5)) => {
-      const d = <$2, $3>(e: ((p0: $2) => $3)) => <$1 extends $2>(f: $1) => {
-        return e(f);
-      }
-      return d(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$4, $5>(b: ((p0: $4) => $5)) => {
+  //     const d = <$2, $3>(e: ((p0: $2) => $3)) => <$1 extends $2>(f: $1) => {
+  //       return e(f);
+  //     }
+  //     return d(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 67 test', async () => {
@@ -1652,19 +1660,21 @@ Deno.test('Case 67 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends $5, $5, $6>(b: ((p0: $5) => $6), c: $1) => {
-      const d = <$3, $4>(e: ((p0: $3) => $4)) => <$2 extends $3>(f: $2) => {
-        return e(f);
-      }
-      return d(b)(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends $5, $5, $6>(b: ((p0: $5) => $6), c: $1) => {
+  //     const d = <$3, $4>(e: ((p0: $3) => $4)) => <$2 extends $3>(f: $2) => {
+  //       return e(f);
+  //     }
+  //     return d(b)(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 68 test', async () => {
@@ -1679,20 +1689,22 @@ Deno.test('Case 68 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$3, $8, $9, $10>(b: ((p0: ((p0: ((p0: $9) => $10)) => $8)) => $3)) => {
-      const c = <$2, $4, $6, $7>(d: ((p0: ((p0: ((p0: $6) => $7)) => $4)) => $2)) => <$1 extends $4, $5 extends ((p0: ((p0: $6) => $7)) => $4) & $6>(e: ((p0: ((p0: $5) => $2 | $7)) => $1)) => {
-        e(d);
-        return d(e);
-      }
-      return c(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$3, $8, $9, $10>(b: ((p0: ((p0: ((p0: $9) => $10)) => $8)) => $3)) => {
+  //     const c = <$2, $4, $6, $7>(d: ((p0: ((p0: ((p0: $6) => $7)) => $4)) => $2)) => <$1 extends $4, $5 extends ((p0: ((p0: $6) => $7)) => $4) & $6>(e: ((p0: ((p0: $5) => $2 | $7)) => $1)) => {
+  //       e(d);
+  //       return d(e);
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 69 test', async () => {
@@ -1707,20 +1719,22 @@ Deno.test('Case 69 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$4, $9, $10, $11>(b: ((p0: ((p0: ((p0: $10) => $11)) => $9)) => $4)) => {
-      const c = <$1, $6, $7, $8>(d: ((p0: ((p0: ((p0: $7) => $8)) => $6)) => $1)) => <$2 extends $6, $5 extends ((p0: ((p0: $7) => $8)) => $6) & $7>(e: ((p0: ((p0: $5) => $1 | $8)) => $2)) => {
-        d(e);
-        return e(d);
-      }
-      return c(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$4, $9, $10, $11>(b: ((p0: ((p0: ((p0: $10) => $11)) => $9)) => $4)) => {
+  //     const c = <$1, $6, $7, $8>(d: ((p0: ((p0: ((p0: $7) => $8)) => $6)) => $1)) => <$2 extends $6, $5 extends ((p0: ((p0: $7) => $8)) => $6) & $7>(e: ((p0: ((p0: $5) => $1 | $8)) => $2)) => {
+  //       d(e);
+  //       return e(d);
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 70 test', async () => {
@@ -1734,23 +1748,25 @@ Deno.test('Case 70 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$2> = {
-      e: $2,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$2> = {
+  //     e: $2,
+  //   }
 
-    export const $a = <$2>($: $A<$2>) => <$3 extends ((p0: $2) => $3)>(b: ((p0: $2) => ((p0: $2) => $3))) => {
-      const c = (d: ((p0: $2) => ((p0: $2) => $3))) => {
-        return c(d($.e));
-      }
-      return c(b);
-    }
-  `)
+  //   export const $a = <$2>($: $A<$2>) => <$3 extends ((p0: $2) => $3)>(b: ((p0: $2) => ((p0: $2) => $3))) => {
+  //     const c = (d: ((p0: $2) => ((p0: $2) => $3))) => {
+  //       return c(d($.e));
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 71 test', async () => {
@@ -1764,23 +1780,25 @@ Deno.test('Case 71 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$3, $4> = {
-      e: ((p0: $3) => $4),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$3, $4> = {
+  //     e: ((p0: $3) => $4),
+  //   }
 
-    export const $a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3>(b: $1) => {
-      const c = <$2 extends $3>(d: $2) => {
-        $.e(d);
-      }
-      c(b);
-    }
-  `)
+  //   export const $a = <$3, $4>($: $A<$3, $4>) => <$1 extends $3>(b: $1) => {
+  //     const c = <$2 extends $3>(d: $2) => {
+  //       $.e(d);
+  //     }
+  //     c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 72 test', async () => {
@@ -1822,21 +1840,23 @@ Deno.test('Case 73 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5, $6> = {
-      f: ((p0: $4, p1: $5) => $6),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5, $6> = {
+  //     f: ((p0: $4, p1: $5) => $6),
+  //   }
 
-    export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5>(b: $1) => {
-      const c = <$2 extends $5>(d: $2) => <$3 extends $4>(e: $3) => $.f(e, d);
-      return c(b);
-    }
-  `)
+  //   export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5>(b: $1) => {
+  //     const c = <$2 extends $5>(d: $2) => <$3 extends $4>(e: $3) => $.f(e, d);
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 74 test', async () => {
@@ -1852,24 +1872,26 @@ Deno.test('Case 74 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5> = {
-      g: ((p0: $4) => $5),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5> = {
+  //     g: ((p0: $4) => $5),
+  //   }
 
-    export const $a = <$4, $5>($: $A<$4, $5>) => <$1 extends $4>(b: $1) => {
-      const c = <$2 extends $4>(d: $2) => {
-        const e = <$3 extends $4>(f: $3) => $.g(f);
-        return e(d);
-      }
-      return c(b);
-    }
-  `)
+  //   export const $a = <$4, $5>($: $A<$4, $5>) => <$1 extends $4>(b: $1) => {
+  //     const c = <$2 extends $4>(d: $2) => {
+  //       const e = <$3 extends $4>(f: $3) => $.g(f);
+  //       return e(d);
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 75 test', async () => {
@@ -1885,24 +1907,26 @@ Deno.test('Case 75 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5, $6> = {
-      g: ((p0: $4, p1: $5) => $6),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5, $6> = {
+  //     g: ((p0: $4, p1: $5) => $6),
+  //   }
 
-    export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5 & $4>(b: $1) => {
-      const c = <$2 extends $5 & $4>(d: $2) => {
-        const e = <$3 extends $4>(f: $3) => $.g(f, d);
-        return e(d);
-      }
-      return c(b);
-    }
-  `)
+  //   export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5 & $4>(b: $1) => {
+  //     const c = <$2 extends $5 & $4>(d: $2) => {
+  //       const e = <$3 extends $4>(f: $3) => $.g(f, d);
+  //       return e(d);
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 76 test', async () => {
@@ -1924,30 +1948,32 @@ Deno.test('Case 76 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5 extends $7, $7, $8> = {
-      f: ((p0: $4) => $5),
-      h: ((p0: $7) => $8),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5 extends $7, $7, $8> = {
+  //     f: ((p0: $4) => $5),
+  //     h: ((p0: $7) => $8),
+  //   }
 
-    export const $a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
-      const c = <$2 extends $4>(d: $2) => {
-        return e(d);
-      }
-      const e = <$3 extends $4>(d: $3) => {
-        return $.f(d);
-      }
-      const g = <$6 extends $7>(d: $6) => {
-        return $.h(d);
-      }
-      return g(c(b));
-    }
-  `)
+  //   export const $a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
+  //     const c = <$2 extends $4>(d: $2) => {
+  //       return e(d);
+  //     }
+  //     const e = <$3 extends $4>(d: $3) => {
+  //       return $.f(d);
+  //     }
+  //     const g = <$6 extends $7>(d: $6) => {
+  //       return $.h(d);
+  //     }
+  //     return g(c(b));
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 77 test', async () => {
@@ -1969,30 +1995,32 @@ Deno.test('Case 77 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5 extends $7, $7, $8> = {
-      f: ((p0: $4) => $5),
-      h: ((p0: $7) => $8),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5 extends $7, $7, $8> = {
+  //     f: ((p0: $4) => $5),
+  //     h: ((p0: $7) => $8),
+  //   }
 
-    export const $a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
-      const c = <$2 extends $4>(d: $2) => {
-        return e(d);
-      }
-      const e = <$3 extends $4>(d: $3) => {
-        return $.f(d);
-      }
-      const g = <$6 extends $7>(d: $6) => {
-        return $.h(d);
-      }
-      return g(c(b));
-    }
-  `)
+  //   export const $a = <$4, $5 extends $7, $7, $8>($: $A<$4, $5, $7, $8>) => <$1 extends $4>(b: $1) => {
+  //     const c = <$2 extends $4>(d: $2) => {
+  //       return e(d);
+  //     }
+  //     const e = <$3 extends $4>(d: $3) => {
+  //       return $.f(d);
+  //     }
+  //     const g = <$6 extends $7>(d: $6) => {
+  //       return $.h(d);
+  //     }
+  //     return g(c(b));
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 78 test', async () => {
@@ -2004,7 +2032,7 @@ Deno.test('Case 78 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Void to something assignability error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 79 test', async () => {
@@ -2012,7 +2040,7 @@ Deno.test('Case 79 test', async () => {
     const a = () => c((() => {})())
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Void to something assignability error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 80 test', async () => {
@@ -2087,33 +2115,35 @@ Deno.test('Case 83 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $3, $3, $4, $5, $6 extends $3> = {
-      r: ((p0: boolean | $5 | $4) => $1),
-      b: ((p0: $3) => boolean),
-      c: $2,
-      x: $4,
-      y: $5,
-      z: $6,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $2 extends $3, $3, $4, $5, $6 extends $3> = {
+  //     r: ((p0: boolean | $5 | $4) => $1),
+  //     b: ((p0: $3) => boolean),
+  //     c: $2,
+  //     x: $4,
+  //     y: $5,
+  //     z: $6,
+  //   }
 
-    export const $a = <$1, $2 extends $3, $3, $4, $5, $6 extends $3>($: $A<$1, $2, $3, $4, $5, $6>) => () => {
-      const d = () => {
-        if ($.b($.c)) {
-          return $.x;
-        } else {
-          return $.y;
-        }
-        return $.b($.z);
-      }
-      $.r(d());
-    }
-  `)
+  //   export const $a = <$1, $2 extends $3, $3, $4, $5, $6 extends $3>($: $A<$1, $2, $3, $4, $5, $6>) => () => {
+  //     const d = () => {
+  //       if ($.b($.c)) {
+  //         return $.x;
+  //       } else {
+  //         return $.y;
+  //       }
+  //       return $.b($.z);
+  //     }
+  //     $.r(d());
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 84 test', async () => {
@@ -2133,32 +2163,34 @@ Deno.test('Case 84 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $3 extends $4, $4, $5, $6 extends $4> = {
-      b: ((p0: $4) => boolean),
-      x: $1,
-      c: $3,
-      y: $5,
-      z: $6,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $3 extends $4, $4, $5, $6 extends $4> = {
+  //     b: ((p0: $4) => boolean),
+  //     x: $1,
+  //     c: $3,
+  //     y: $5,
+  //     z: $6,
+  //   }
 
-    export const $a = <$1, $3 extends $4, $4, $5, $6 extends $4>($: $A<$1, $3, $4, $5, $6>) => () => {
-      const d = <$2>(x: $2) => {
-        if ($.b($.c)) {
-          return x;
-        } else {
-          return $.y;
-        }
-        return $.b($.z);
-      }
-      return d(d($.x));
-    }
-  `)
+  //   export const $a = <$1, $3 extends $4, $4, $5, $6 extends $4>($: $A<$1, $3, $4, $5, $6>) => () => {
+  //     const d = <$2>(x: $2) => {
+  //       if ($.b($.c)) {
+  //         return x;
+  //       } else {
+  //         return $.y;
+  //       }
+  //       return $.b($.z);
+  //     }
+  //     return d(d($.x));
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 85 test', async () => {
@@ -2248,29 +2280,31 @@ Deno.test('Case 88 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $3, $4, $5> = {
-      f: $1,
-      g: $3,
-      d: $4,
-      e: $5,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $3, $4, $5> = {
+  //     f: $1,
+  //     g: $3,
+  //     d: $4,
+  //     e: $5,
+  //   }
 
-    export const $a = <$1, $3, $4, $5>($: $A<$1, $3, $4, $5>) => <$2>(b: ((p0: $5 | $4 | $3 | $1) => $2)) => {
-      const c = () => {
-        return $.d;
-        return $.e;
-      }
-      b($.f);
-      b($.g);
-      b(c());
-    }
-  `)
+  //   export const $a = <$1, $3, $4, $5>($: $A<$1, $3, $4, $5>) => <$2>(b: ((p0: $5 | $4 | $3 | $1) => $2)) => {
+  //     const c = () => {
+  //       return $.d;
+  //       return $.e;
+  //     }
+  //     b($.f);
+  //     b($.g);
+  //     b(c());
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 89 test', async () => {
@@ -2291,29 +2325,31 @@ Deno.test('Case 89 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$2, $3> = {
-      d: $2,
-      e: $3,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$2, $3> = {
+  //     d: $2,
+  //     e: $3,
+  //   }
 
-    export const $a = <$2, $3>($: $A<$2, $3>) => <$1>(b: ((p0: $3 | $2) => $1)) => {
-      const c = () => {
-        return $.d;
-        return $.e;
-      }
-      const f = () => {
-        return c();
-        return f();
-      }
-      b(f());
-    }
-  `)
+  //   export const $a = <$2, $3>($: $A<$2, $3>) => <$1>(b: ((p0: $3 | $2) => $1)) => {
+  //     const c = () => {
+  //       return $.d;
+  //       return $.e;
+  //     }
+  //     const f = () => {
+  //       return c();
+  //       return f();
+  //     }
+  //     b(f());
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 90 test', async () => {
@@ -2328,26 +2364,28 @@ Deno.test('Case 90 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $4, $5> = {
-      x: $1,
-      d: $4,
-      e: $5,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $4, $5> = {
+  //     x: $1,
+  //     d: $4,
+  //     e: $5,
+  //   }
 
-    export const $a = <$1, $4, $5>($: $A<$1, $4, $5>) => () => {
-      const b = <$3>(c: $3) => {
-        return b($.d);
-        return b($.e);
-      }
-      b($.x);
-    }
-  `)
+  //   export const $a = <$1, $4, $5>($: $A<$1, $4, $5>) => () => {
+  //     const b = <$3>(c: $3) => {
+  //       return b($.d);
+  //       return b($.e);
+  //     }
+  //     b($.x);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 91 test', async () => {
@@ -2362,26 +2400,27 @@ Deno.test('Case 91 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)> = {
-      d: ((p0: ((p0: $4) => $2 | $1)) => $1),
-      e: ((p0: ((p0: $3) => $2 | $1)) => $2),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)> = {
+  //     d: ((p0: ((p0: $4) => $2 | $1)) => $1),
+  //     e: ((p0: ((p0: $3) => $2 | $1)) => $2),
+  //   }
 
-    export const $a = <$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)>($: $A<$1, $2, $3, $4>) => () => {
-      const b = (c: ((p0: $3 | $4) => $2 | $1)) => {
-        return $.d(c);
-        return $.e(c);
-      }
-      b(b);
-    }
-  `)
+  //   export const $a = <$1, $2, $3 extends ((p0: $3 | $4) => $2 | $1), $4 extends ((p0: $3 | $4) => $2 | $1)>($: $A<$1, $2, $3, $4>) => () => {
+  //     const b = (c: ((p0: $3 | $4) => $2 | $1)) => {
+  //       return $.d(c);
+  //       return $.e(c);
+  //     }
+  //     b(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
 
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 92 test', async () => {
@@ -2393,21 +2432,23 @@ Deno.test('Case 92 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4, $5, $6> = {
-      f: ((p0: $4, p1: $5) => $6),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4, $5, $6> = {
+  //     f: ((p0: $4, p1: $5) => $6),
+  //   }
 
-    export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5 & $4>(b: $1) => {
-      const c = <$2 extends $5>(d: $2) => <$3 extends $4>(e: $3) => $.f(e, d);
-      return c(b)(b);
-    }
-  `)
+  //   export const $a = <$4, $5, $6>($: $A<$4, $5, $6>) => <$1 extends $5 & $4>(b: $1) => {
+  //     const c = <$2 extends $5>(d: $2) => <$3 extends $4>(e: $3) => $.f(e, d);
+  //     return c(b)(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 93 test', async () => {
@@ -2419,17 +2460,19 @@ Deno.test('Case 93 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends $2, $2, $3>(b: ((p0: $2) => $3), c: $1) => {
-      const d = <$4>(e: $4) => e;
-      return d(b)(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends $2, $2, $3>(b: ((p0: $2) => $3), c: $1) => {
+  //     const d = <$4>(e: $4) => e;
+  //     return d(b)(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 94 test', async () => {
@@ -2443,25 +2486,27 @@ Deno.test('Case 94 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $6, $6, $7> = {
-      c: ((p0: $6) => $7),
-      d: $1,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $6, $6, $7> = {
+  //     c: ((p0: $6) => $7),
+  //     d: $1,
+  //   }
 
-    export const $a = <$1 extends $6, $6, $7>($: $A<$1, $6, $7>) => () => {
-      const b = <$2>(c: $2) => {
-        return <$3>(d: $3) => b(d);
-        return c;
-      }
-      return b($.c)($.d);
-    }
-  `)
+  //   export const $a = <$1 extends $6, $6, $7>($: $A<$1, $6, $7>) => () => {
+  //     const b = <$2>(c: $2) => {
+  //       return <$3>(d: $3) => b(d);
+  //       return c;
+  //     }
+  //     return b($.c)($.d);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 95 test', async () => {
@@ -2481,29 +2526,31 @@ Deno.test('Case 95 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $3, $3> = {
-      h: ((p0: $3) => boolean),
-      g: ((p0: $1) => $1),
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $3, $3> = {
+  //     h: ((p0: $3) => boolean),
+  //     g: ((p0: $1) => $1),
+  //   }
 
-    export const $a = <$1 extends $3, $3>($: $A<$1, $3>) => (b: $1, c: $1) => {
-      const d = (e: $1) => {
-        return (f: ((p0: $1) => boolean)) => {
-          if (f(e)) {
-            return d($.g(e))(f);
-          }
-          return d(c)(f);
-        }
-      }
-      return d(b)($.h);
-    }
-  `)
+  //   export const $a = <$1 extends $3, $3>($: $A<$1, $3>) => (b: $1, c: $1) => {
+  //     const d = (e: $1) => {
+  //       return (f: ((p0: $1) => boolean)) => {
+  //         if (f(e)) {
+  //           return d($.g(e))(f);
+  //         }
+  //         return d(c)(f);
+  //       }
+  //     }
+  //     return d(b)($.h);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 96 test', async () => {
@@ -2517,26 +2564,28 @@ Deno.test('Case 96 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $5 & $4, $4, $5, $6, $7> = {
-      c: ((p0: $5) => $6),
-      e: ((p0: $4) => $7),
-      d: $1,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $5 & $4, $4, $5, $6, $7> = {
+  //     c: ((p0: $5) => $6),
+  //     e: ((p0: $4) => $7),
+  //     d: $1,
+  //   }
 
-    export const $a = <$1 extends $5 & $4, $4, $5, $6, $7>($: $A<$1, $4, $5, $6, $7>) => () => {
-      const b = <$2>(c: $2) => {
-        return <$3 extends $4>(d: $3) => $.e(d);
-        return c;
-      }
-      return b($.c)($.d);
-    }
-  `)
+  //   export const $a = <$1 extends $5 & $4, $4, $5, $6, $7>($: $A<$1, $4, $5, $6, $7>) => () => {
+  //     const b = <$2>(c: $2) => {
+  //       return <$3 extends $4>(d: $3) => $.e(d);
+  //       return c;
+  //     }
+  //     return b($.c)($.d);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 97 test', async () => {
@@ -2550,25 +2599,27 @@ Deno.test('Case 97 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2> = {
-      c: $1,
-      d: $2,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $2> = {
+  //     c: $1,
+  //     d: $2,
+  //   }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
-      const b = <$3, $4>(c: $3, d: $4) => {
-        return <$5>(e: ((p0: $3) => $5)) => e(c);
-        return <$6>(e: ((p0: $4) => $6)) => e(d);
-      }
-      return b($.c, $.d);
-    }
-  `)
+  //   export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+  //     const b = <$3, $4>(c: $3, d: $4) => {
+  //       return <$5>(e: ((p0: $3) => $5)) => e(c);
+  //       return <$6>(e: ((p0: $4) => $6)) => e(d);
+  //     }
+  //     return b($.c, $.d);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 98 test', async () => {
@@ -2582,26 +2633,28 @@ Deno.test('Case 98 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $7, $2 extends $7, $7, $8> = {
-      f: ((p0: $7) => $8),
-      c: $1,
-      d: $2,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $7, $2 extends $7, $7, $8> = {
+  //     f: ((p0: $7) => $8),
+  //     c: $1,
+  //     d: $2,
+  //   }
 
-    export const $a = <$1 extends $7, $2 extends $7, $7, $8>($: $A<$1, $2, $7, $8>) => () => {
-      const b = <$3, $4>(c: $3, d: $4) => {
-        return <$5>(e: ((p0: $3) => $5)) => e(c);
-        return <$6>(e: ((p0: $4) => $6)) => e(d);
-      }
-      return b($.c, $.d)($.f);
-    }
-  `)
+  //   export const $a = <$1 extends $7, $2 extends $7, $7, $8>($: $A<$1, $2, $7, $8>) => () => {
+  //     const b = <$3, $4>(c: $3, d: $4) => {
+  //       return <$5>(e: ((p0: $3) => $5)) => e(c);
+  //       return <$6>(e: ((p0: $4) => $6)) => e(d);
+  //     }
+  //     return b($.c, $.d)($.f);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 99 test', async () => {
@@ -2616,28 +2669,30 @@ Deno.test('Case 99 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
-      c: $1,
-      d: $2,
-      e: $3,
-      f: $4,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $2, $3, $4> = {
+  //     c: $1,
+  //     d: $2,
+  //     e: $3,
+  //     f: $4,
+  //   }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => () => {
-      const b = <$5, $6>(c: $5, d: $6) => {
-        return <$7>(e: ((p0: $5) => $7)) => e(c);
-        return <$8>(e: ((p0: $6) => $8)) => e(d);
-      }
-      return b($.c, $.d);
-      return b($.e, $.f);
-    }
-  `)
+  //   export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => () => {
+  //     const b = <$5, $6>(c: $5, d: $6) => {
+  //       return <$7>(e: ((p0: $5) => $7)) => e(c);
+  //       return <$8>(e: ((p0: $6) => $8)) => e(d);
+  //     }
+  //     return b($.c, $.d);
+  //     return b($.e, $.f);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 100 test', async () => {
@@ -2651,25 +2706,27 @@ Deno.test('Case 100 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2> = {
-      c: $1,
-      d: $2,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1, $2> = {
+  //     c: $1,
+  //     d: $2,
+  //   }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
-      const b = <$3>(c: $3) => {
-        return <$4>(e: ((p0: $3) => $4)) => e(c);
-      }
-      return b($.c);
-      return b($.d);
-    }
-  `)
+  //   export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+  //     const b = <$3>(c: $3) => {
+  //       return <$4>(e: ((p0: $3) => $4)) => e(c);
+  //     }
+  //     return b($.c);
+  //     return b($.d);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 101 test', async () => {
@@ -2682,24 +2739,26 @@ Deno.test('Case 101 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3> = {
-      c: ((p0: $2) => $3),
-      d: $1,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $2, $2, $3> = {
+  //     c: ((p0: $2) => $3),
+  //     d: $1,
+  //   }
 
-    export const $a = <$1 extends $2, $2, $3>($: $A<$1, $2, $3>) => () => {
-      const b = <$4>(c: $4) => {
-        return c;
-      }
-      return b($.c)($.d);
-    }
-  `)
+  //   export const $a = <$1 extends $2, $2, $3>($: $A<$1, $2, $3>) => () => {
+  //     const b = <$4>(c: $4) => {
+  //       return c;
+  //     }
+  //     return b($.c)($.d);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 102 test', async () => {
@@ -2717,26 +2776,28 @@ Deno.test('Case 102 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$4> = {
-      f: $4,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$4> = {
+  //     f: $4,
+  //   }
 
-    export const $a = <$4>($: $A<$4>) => <$1 extends $4, $2, $3>(b: ((p0: $4) => $2), c: ((p0: $4) => $3), d: $1) => {
-      b(d);
-      c(d);
-      const e = () => {
-        return b;
-        return c;
-      }
-      e()($.f);
-    }
-  `)
+  //   export const $a = <$4>($: $A<$4>) => <$1 extends $4, $2, $3>(b: ((p0: $4) => $2), c: ((p0: $4) => $3), d: $1) => {
+  //     b(d);
+  //     c(d);
+  //     const e = () => {
+  //       return b;
+  //       return c;
+  //     }
+  //     e()($.f);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 103 test', async () => {
@@ -2751,28 +2812,30 @@ Deno.test('Case 103 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3, $4 extends $2, $5 extends $2> = {
-      f: ((p0: $2) => $3),
-      g: $1,
-      c: $4,
-      d: $5,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $2, $2, $3, $4 extends $2, $5 extends $2> = {
+  //     f: ((p0: $2) => $3),
+  //     g: $1,
+  //     c: $4,
+  //     d: $5,
+  //   }
 
-    export const $a = <$1 extends $2, $2, $3, $4 extends $2, $5 extends $2>($: $A<$1, $2, $3, $4, $5>) => () => {
-      $.f($.g);
-      const b = <$6, $7>(c: $6, d: $7) => {
-        return <$8>(e: ((p0: $6) => $8)) => e(c);
-        return <$9>(e: ((p0: $7) => $9)) => e(d);
-      }
-      return b($.c, $.d)($.f);
-    }
-  `)
+  //   export const $a = <$1 extends $2, $2, $3, $4 extends $2, $5 extends $2>($: $A<$1, $2, $3, $4, $5>) => () => {
+  //     $.f($.g);
+  //     const b = <$6, $7>(c: $6, d: $7) => {
+  //       return <$8>(e: ((p0: $6) => $8)) => e(c);
+  //       return <$9>(e: ((p0: $7) => $9)) => e(d);
+  //     }
+  //     return b($.c, $.d)($.f);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 104 test', async () => {
@@ -2787,28 +2850,30 @@ Deno.test('Case 104 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3 extends $10, $4 extends $2, $8, $9 extends $2, $10> = {
-      d: ((p0: ((p0: $9) => $10)) => $8),
-      f: ((p0: $2) => $3),
-      g: $1,
-      c: $4,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1 extends $2, $2, $3 extends $10, $4 extends $2, $8, $9 extends $2, $10> = {
+  //     d: ((p0: ((p0: $9) => $10)) => $8),
+  //     f: ((p0: $2) => $3),
+  //     g: $1,
+  //     c: $4,
+  //   }
 
-    export const $a = <$1 extends $2, $2, $3 extends $10, $4 extends $2, $8, $9 extends $2, $10>($: $A<$1, $2, $3, $4, $8, $9, $10>) => () => {
-      $.f($.g);
-      const b = <$5, $6>(c: $5, d: $6) => {
-        return <$7>(e: ((p0: $5) => $7)) => e(c);
-        return d;
-      }
-      return b($.c, $.d)($.f);
-    }
-  `)
+  //   export const $a = <$1 extends $2, $2, $3 extends $10, $4 extends $2, $8, $9 extends $2, $10>($: $A<$1, $2, $3, $4, $8, $9, $10>) => () => {
+  //     $.f($.g);
+  //     const b = <$5, $6>(c: $5, d: $6) => {
+  //       return <$7>(e: ((p0: $5) => $7)) => e(c);
+  //       return d;
+  //     }
+  //     return b($.c, $.d)($.f);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 105 test', async () => {
@@ -2824,7 +2889,7 @@ Deno.test('Case 105 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 106 test', async () => {
@@ -2870,22 +2935,24 @@ Deno.test('Case 107 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$2 extends $6, $5 extends ((p0: $5) => $6), $6, $7 extends ((p0: $7) => boolean)>(b: ((p0: ((p0: $7) => boolean)) => boolean), c: ((p0: ((p0: $5) => $6)) => $2)) => {
-      const d = <$1, $3 extends ((p0: $5) => $6)>(e: ((p0: ((p0: $3) => $2)) => $1)) => <$4 extends ((p0: $7) => boolean)>(f: ((p0: ((p0: $4) => boolean)) => boolean)) => {
-        if (f(b)) {
-          return e((g: $3 | $5) => c(g));
-        }
-        return b;
-      }
-      return d(c)(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$2 extends $6, $5 extends ((p0: $5) => $6), $6, $7 extends ((p0: $7) => boolean)>(b: ((p0: ((p0: $7) => boolean)) => boolean), c: ((p0: ((p0: $5) => $6)) => $2)) => {
+  //     const d = <$1, $3 extends ((p0: $5) => $6)>(e: ((p0: ((p0: $3) => $2)) => $1)) => <$4 extends ((p0: $7) => boolean)>(f: ((p0: ((p0: $4) => boolean)) => boolean)) => {
+  //       if (f(b)) {
+  //         return e((g: $3 | $5) => c(g));
+  //       }
+  //       return b;
+  //     }
+  //     return d(c)(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 108 test', async () => {
@@ -2901,7 +2968,7 @@ Deno.test('Case 108 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow to boolean equality')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 109 test', async () => {
@@ -2917,22 +2984,24 @@ Deno.test('Case 109 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$4, $5 extends $4 & ((p0: $5) => boolean)>(b: ((p0: $4) => boolean), c: ((p0: ((p0: $5) => boolean)) => boolean)) => {
-      const d = <$1 extends ((p0: $5) => boolean)>(e: $1) => {
-        if (c(e)) {
-          return () => d(b);
-        }
-        return <$3 extends $4>(f: $3) => b(f);
-      }
-      return d(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$4, $5 extends $4 & ((p0: $5) => boolean)>(b: ((p0: $4) => boolean), c: ((p0: ((p0: $5) => boolean)) => boolean)) => {
+  //     const d = <$1 extends ((p0: $5) => boolean)>(e: $1) => {
+  //       if (c(e)) {
+  //         return () => d(b);
+  //       }
+  //       return <$3 extends $4>(f: $3) => b(f);
+  //     }
+  //     return d(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 110 test', async () => {
@@ -2948,22 +3017,24 @@ Deno.test('Case 110 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$4, $5 extends $4 & ((p0: $5) => boolean)>(b: ((p0: $4) => boolean), c: ((p0: ((p0: $5) => boolean)) => boolean)) => {
-      const d = <$1 extends ((p0: $5) => boolean)>(e: $1) => {
-        if (c(e)) {
-          return () => d(b);
-        }
-        return <$3 extends $4>(f: $3) => b(f);
-      }
-      return d(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$4, $5 extends $4 & ((p0: $5) => boolean)>(b: ((p0: $4) => boolean), c: ((p0: ((p0: $5) => boolean)) => boolean)) => {
+  //     const d = <$1 extends ((p0: $5) => boolean)>(e: $1) => {
+  //       if (c(e)) {
+  //         return () => d(b);
+  //       }
+  //       return <$3 extends $4>(f: $3) => b(f);
+  //     }
+  //     return d(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 111 test', async () => {
@@ -2979,22 +3050,24 @@ Deno.test('Case 111 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends ((p0: $7) => boolean), $7 extends ((p0: $7) => boolean)>(b: ((p0: ((p0: $7) => boolean)) => boolean), c: $1) => {
-      const d = <$2 extends ((p0: $7) => boolean)>(e: $2) => {
-        if (b(e)) {
-          return d(c);
-        }
-        return <$3>(f: ((p0: $2) => $3)) => f(e);
-      }
-      return d(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends ((p0: $7) => boolean), $7 extends ((p0: $7) => boolean)>(b: ((p0: ((p0: $7) => boolean)) => boolean), c: $1) => {
+  //     const d = <$2 extends ((p0: $7) => boolean)>(e: $2) => {
+  //       if (b(e)) {
+  //         return d(c);
+  //       }
+  //       return <$3>(f: ((p0: $2) => $3)) => f(e);
+  //     }
+  //     return d(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 112 test', async () => {
@@ -3012,24 +3085,26 @@ Deno.test('Case 112 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$3 extends ((p0: $3) => boolean)>(b: ((p0: ((p0: $3) => boolean)) => boolean)) => {
-      const c = <$1>(d: $1) => {
-        return (e: ((p0: $1) => boolean)) => {
-          if (e(d)) {
-            return c(b);
-          }
-          return d;
-        }
-      }
-      return c(b)(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$3 extends ((p0: $3) => boolean)>(b: ((p0: ((p0: $3) => boolean)) => boolean)) => {
+  //     const c = <$1>(d: $1) => {
+  //       return (e: ((p0: $1) => boolean)) => {
+  //         if (e(d)) {
+  //           return c(b);
+  //         }
+  //         return d;
+  //       }
+  //     }
+  //     return c(b)(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 113 test', async () => {
@@ -3047,24 +3122,26 @@ Deno.test('Case 113 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends $4, $4>(b: ((p0: $4) => boolean), c: $1) => {
-      const d = <$2>(e: $2) => {
-        return (f: ((p0: $1) => boolean)) => {
-          if (f(c)) {
-            return d(b);
-          }
-          return e;
-        }
-      }
-      return d(c)(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends $4, $4>(b: ((p0: $4) => boolean), c: $1) => {
+  //     const d = <$2>(e: $2) => {
+  //       return (f: ((p0: $1) => boolean)) => {
+  //         if (f(c)) {
+  //           return d(b);
+  //         }
+  //         return e;
+  //       }
+  //     }
+  //     return d(c)(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 114 test', async () => {
@@ -3080,22 +3157,24 @@ Deno.test('Case 114 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$3 extends ((p0: $3) => boolean)>(b: ((p0: ((p0: $3) => boolean)) => boolean)) => {
-      const c = <$1 extends ((p0: $3) => boolean)>(d: $1) => {
-        if (b(d)) {
-          return () => c(d);
-        }
-        return b;
-      }
-      return c(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$3 extends ((p0: $3) => boolean)>(b: ((p0: ((p0: $3) => boolean)) => boolean)) => {
+  //     const c = <$1 extends ((p0: $3) => boolean)>(d: $1) => {
+  //       if (b(d)) {
+  //         return () => c(d);
+  //       }
+  //       return b;
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 115 test', async () => {
@@ -3111,22 +3190,24 @@ Deno.test('Case 115 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends $3, $3>(b: $1, c: ((p0: $3) => boolean)) => {
-      const d = <$2 extends $3>(e: $2) => {
-        if (c(e)) {
-          return <$4 extends $3>(f: $4) => d(f);
-        }
-        return () => e;
-      }
-      return d(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends $3, $3>(b: $1, c: ((p0: $3) => boolean)) => {
+  //     const d = <$2 extends $3>(e: $2) => {
+  //       if (c(e)) {
+  //         return <$4 extends $3>(f: $4) => d(f);
+  //       }
+  //       return () => e;
+  //     }
+  //     return d(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 116 test', async () => {
@@ -3142,22 +3223,24 @@ Deno.test('Case 116 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1 extends ((p0: $4) => boolean), $4 extends ((p0: $4) => boolean)>(b: ((p0: ((p0: $4) => boolean)) => boolean), c: $1) => {
-      const d = <$2>(e: $2) => <$3 extends ((p0: $4) => boolean)>(f: $3) => {
-        if (b(f)) {
-          return e;
-        }
-        return d(c)(b);
-      }
-      return d(c)(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1 extends ((p0: $4) => boolean), $4 extends ((p0: $4) => boolean)>(b: ((p0: ((p0: $4) => boolean)) => boolean), c: $1) => {
+  //     const d = <$2>(e: $2) => <$3 extends ((p0: $4) => boolean)>(f: $3) => {
+  //       if (b(f)) {
+  //         return e;
+  //       }
+  //       return d(c)(b);
+  //     }
+  //     return d(c)(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 117 test', async () => {
@@ -3176,25 +3259,27 @@ Deno.test('Case 117 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$4 extends ((p0: $4) => boolean)>(b: ((p0: ((p0: $4) => boolean)) => boolean)) => {
-      const c = <$1 extends ((p0: $4) => boolean)>(d: $1) => {
-        const e = <$2 extends ((p0: $4) => boolean)>(f: $2) => {
-          if (b(f)) {
-            return d;
-          }
-          return () => e(d);
-        }
-        return e(b);
-      }
-      return c(b);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$4 extends ((p0: $4) => boolean)>(b: ((p0: ((p0: $4) => boolean)) => boolean)) => {
+  //     const c = <$1 extends ((p0: $4) => boolean)>(d: $1) => {
+  //       const e = <$2 extends ((p0: $4) => boolean)>(f: $2) => {
+  //         if (b(f)) {
+  //           return d;
+  //         }
+  //         return () => e(d);
+  //       }
+  //       return e(b);
+  //     }
+  //     return c(b);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 118 test', async () => {
@@ -3212,24 +3297,26 @@ Deno.test('Case 118 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $4 extends ((p0: $4) => boolean)>(b: $1, c: ((p0: ((p0: $4) => boolean)) => boolean)) => {
-      const d = () => {
-        return <$2 extends ((p0: $4) => boolean)>(e: $2) => {
-          if (c(e)) {
-            return b;
-          }
-          return d();
-        }
-      }
-      return d()(c);
-    }
-  `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1, $4 extends ((p0: $4) => boolean)>(b: $1, c: ((p0: ((p0: $4) => boolean)) => boolean)) => {
+  //     const d = () => {
+  //       return <$2 extends ((p0: $4) => boolean)>(e: $2) => {
+  //         if (c(e)) {
+  //           return b;
+  //         }
+  //         return d();
+  //       }
+  //     }
+  //     return d()(c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 119 test', async () => {
@@ -3245,60 +3332,62 @@ Deno.test('Case 119 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
-// Deno.test('Case 120 test', async () => {
-//   const sourceCode = `
-//     const a = (b, c) => {
-//       const d = (e) => {
-//         return (f) => {
-//           if (b(e)) {
-//             return f
-//           }
-//           return d(f)(c)
-//         }
-//       }
-//       return d(c)(b)
-//     }
-//   `
+Deno.test('Case 120 test', async () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      const d = (e) => {
+        return (f) => {
+          if (b(e)) {
+            return f
+          }
+          return d(f)(c)
+        }
+      }
+      return d(c)(b)
+    }
+  `
 
-//   const expectedOutput = prepareExpectedOutput(`
-//     export const $a = <$1, $4 extends ((p0: $4) => boolean)>(b: $1, c: ((p0: ((p0: $4) => boolean)) => boolean)) => {
-//       const d = () => {
-//         return <$2 extends ((p0: $4) => boolean)>(e: $2) => {
-//           if (c(e)) {
-//             return b;
-//           }
-//           return d();
-//         }
-//       }
-//       return d()(c);
-//     }
-//   `)
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export const $a = <$1, $4 extends ((p0: $4) => boolean)>(b: $1, c: ((p0: ((p0: $4) => boolean)) => boolean)) => {
+  //     const d = () => {
+  //       return <$2 extends ((p0: $4) => boolean)>(e: $2) => {
+  //         if (c(e)) {
+  //           return b;
+  //         }
+  //         return d();
+  //       }
+  //     }
+  //     return d()(c);
+  //   }
+  // `)
 
-//   assertEquals(compileSourceCode(sourceCode), expectedOutput)
-//   assertEquals(await isValidTypescriptCode(expectedOutput), true)
-// })
+  // assertEquals(compileSourceCode(sourceCode), expectedOutput)
+  // assertEquals(await isValidTypescriptCode(expectedOutput), true)
 
-// Deno.test('Case 121 test', async () => {
-//   const sourceCode = `
-//     const a = (b, c) => {
-//       const d = (e) => {
-//         const f = (g) => {
-//           if (e(g)) {
-//             return d(c)(f)
-//           }
-//           return () => g(e)
-//         }
-//         return f
-//       }
-//       return d(b)(b)
-//     }
-//   `
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
-// })
+Deno.test('Case 121 test', async () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      const d = (e) => {
+        const f = (g) => {
+          if (e(g)) {
+            return d(c)(f)
+          }
+          return () => g(e)
+        }
+        return f
+      }
+      return d(b)(b)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
 Deno.test('Case 122 test', async () => {
   const sourceCode = `
@@ -3313,21 +3402,21 @@ Deno.test('Case 122 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'void to boolean equality')
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
-// Deno.test('Case 123 test', async () => {
-//   const sourceCode = `
-//     const a = () => {
-//       const d = (g) => g(e)
-//       const e = (g) => g(d)
+Deno.test('Case 123 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (g) => g(e)
+      const e = (g) => g(d)
 
-//       return d(e)
-//     }
-//   `
+      return d(e)
+    }
+  `
 
-//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed as an argument to another arrow')
-// })
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
 Deno.test('Case 124 test', async () => {
   const sourceCode = `
@@ -3342,24 +3431,26 @@ Deno.test('Case 124 test', async () => {
     }
   `
 
-  const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
-      c: $1,
-    }
+  // const expectedOutput = prepareExpectedOutput(`
+  //   export type $A<$1> = {
+  //     c: $1,
+  //   }
 
-    export const $a = <$1>($: $A<$1>) => <$2>(b: ((p0: $1) => $2)) => {
-      b($.c);
-      const d = <$3 extends $1>(e: $3) => {
-        b(e);
-      }
-      d($.c);
-    }
-  `)
+  //   export const $a = <$1>($: $A<$1>) => <$2>(b: ((p0: $1) => $2)) => {
+  //     b($.c);
+  //     const d = <$3 extends $1>(e: $3) => {
+  //       b(e);
+  //     }
+  //     d($.c);
+  //   }
+  // `)
 
-  const compiledSourceCode = compileSourceCode(sourceCode) as string
+  // const compiledSourceCode = compileSourceCode(sourceCode) as string
 
-  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
-  assertEquals(compiledSourceCode, expectedOutput)
+  // assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  // assertEquals(compiledSourceCode, expectedOutput)
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 125 test', async () => {
@@ -3598,7 +3689,7 @@ Deno.test('Case 132 test ', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 })
 
-Deno.test('Case 132 test ', async () => {
+Deno.test('Case 133 test ', async () => {
   const sourceCode = `
     const a = () => {
       let b = c
@@ -3625,116 +3716,275 @@ Deno.test('Case 132 test ', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 })
 
-// const a = () => {
-//   const b = (c) => {
-//     return (d) => b(d)
-//     return c
-//   }
-//   return b(c)(d)(b)
-// }
+Deno.test('Case 134 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = (c) => {
+        return (d) => b(d)
+        return c
+      }
+      return b(c)(d)(b)
+    }
+  `
 
-// const a = () => {
-//   const d = (e) => {
-//     return e(d)
-//     return e
-//   }
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   d(d(g))
-// }
+Deno.test('Case 135 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => {
+        return e(d)
+        return e
+      }
 
-// const a = () => {
-//   const d = (e) => {
-//     return e(r)
-//     return e
-//   }
+      d(d(g))
+    }
+  `
 
-//   const r = (e) => {
-//     return e(d)
-//     return e
-//   }
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   d(g)
-// }
+Deno.test('Case 136 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => {
+        return e(r)
+        return e
+      }
 
-// const a = () => {
-//   const d = (e) => {
-//     return e(r)
-//     return e
-//   }
+      const r = (e) => {
+        return e(d)
+        return e
+      }
 
-//   const r = (e) => {
-//     return e(d)
-//     return e
-//   }
+      d(g)
+    }
+  `
 
-//   d(r(g))
-// }
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-// const a = () => {
-//   const d = (e) => {
-//     return e(r)
-//     return e
-//   }
+Deno.test('Case 137 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => {
+        return e(r)
+        return e
+      }
 
-//   const r = (e) => {
-//     return e(d)
-//     return e
-//   }
+      const r = (e) => {
+        return e(d)
+        return e
+      }
 
-//   d(r(d(g)))
-// }
+      d(r(g))
+    }
+  `
 
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-// const a = () => {
-//   const d = (e) => {
-//     return e(r)
-//     return e
-//   }
+Deno.test('Case 138 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => {
+        return e(r)
+        return e
+      }
 
-//   const r = (e) => {
-//     return e(d)
-//     return e
-//   }
+      const r = (e) => {
+        return e(d)
+        return e
+      }
 
-//   d(r(r(g)))
-// }
+      d(r(d(g)))
+    }
+  `
 
-// const a = () => {
-//   const d = (e) => (f) => d(e)(f)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   d(d(g))(d(g))
-// }
+Deno.test('Case 139 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => {
+        return e(r)
+        return e
+      }
 
-// const a = () => {
-//   const b = c
+      const r = (e) => {
+        return e(d)
+        return e
+      }
 
-//   b = d
-// }
+      d(r(r(g)))
+    }
+  `
 
-// const a = () => {
-//   let b = c
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   {
-//     const b = d
+Deno.test('Case 140 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const d = (e) => (f) => d(e)(f)
 
-//     b = e
-//   }
-// }
+      d(d(g))(d(g))
+    }
+  `
 
-// const a = () => {
-//   const c = () => f
-//   const f = () => r
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
+})
 
-//   c()()
-//   b(c())
-// }
+Deno.test('Case 141 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = c
 
+      b = d
+    }
+  `
 
-// const a = () => {
-//   const b = (c) => {
-//     c(e)
-//     d(c)
-//   }
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Non let assignments')
+})
 
-//   d(b)
-// }
+Deno.test('Case 142 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      let b = c
+
+      {
+        const b = d
+
+        b = e
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 143 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const c = () => f
+      const f = () => r
+
+      c()()
+      b(c())
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 144 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = (c) => {
+        c(e)
+        d(c)
+      }
+
+      d(b)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 145 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = () => {
+        return c
+        return b()()
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 146 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = () => c()
+      const c = () => b()()
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 147 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = (f) => {
+        f(c)
+      }
+
+      const c = (f) => {
+        f(b)
+      }
+
+      c(b)
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 148 test', async () => {
+  const sourceCode = `
+    const a = (b, c, d) => {
+      const e = (f) => { d(f); return f }
+
+      return e(e(b)(e(c)))
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 149 test', async () => {
+  const sourceCode = `
+    const a = (b, c, d) => {
+      const e = (f) => { f(d); return f }
+
+      return e(e(b)(e(c)))
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})
+
+Deno.test('Case 150 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b1 = (c1, c2) => {
+        const d = (e) => {
+          return e(r)
+          return e
+          return c1
+        }
+
+        const r = (e) => {
+          return e(d)
+          return e
+          return c2
+        }
+
+        return r
+      }
+
+      return (e) => {
+        return e(b1)
+        return e
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error)
+})

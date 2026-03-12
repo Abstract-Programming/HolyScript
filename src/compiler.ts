@@ -74,6 +74,7 @@ export const compileSourceCode = (sourceCode: string) => {
   const duplicateRootConstants = findDuplicateRootConstants(root)
 
   if (duplicateRootConstants.length !== 0) {
+    throw new Error('Duplicate root constants')
     throw duplicateRootConstants
   }
 
@@ -81,12 +82,14 @@ export const compileSourceCode = (sourceCode: string) => {
     const duplicateDeclarations = findDuplicateDeclarations(term)
 
     if (duplicateDeclarations.length !== 0) {
+      throw new Error('Duplicate declarations')
       throw duplicateDeclarations
     }
 
     const selfUsages = findDeclarationSelfUsages(term)
 
     if(selfUsages.length !== 0) {
+      throw new Error('Declaration self usages')
       throw selfUsages
     }
 
@@ -96,6 +99,7 @@ export const compileSourceCode = (sourceCode: string) => {
     const nonLetAssignments = findNonLetAssignments(refsDeclarations, term)
 
     if (nonLetAssignments.length !== 0) {
+      throw new Error('Non let assignments')
       throw nonLetAssignments
     }
 
@@ -118,12 +122,14 @@ export const compileSourceCode = (sourceCode: string) => {
     const arrowCalls = getArrowCalls(deeplyArrowExpressions, term)
 
     if (arrowCalls.length !== 0) {
+      throw new Error('Arrow calls')
       throw arrowCalls
     }
 
     const arrowToLetAssignments = getArrowToLetAssignments(deeplyArrowExpressions, term)
 
     if (arrowToLetAssignments.length !== 0) {
+      throw new Error('Arrow to let assignments')
       throw arrowToLetAssignments
     }
 
@@ -136,18 +142,19 @@ export const compileSourceCode = (sourceCode: string) => {
     const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, term)
 
     if (arrowsAsLowerDepthArguments.length !== 0) {
+      throw new Error('arrow is passed to higher depth function')
       throw arrowsAsLowerDepthArguments
     }
-
-    process.exit(0)
 
     const semanticData = analyzeTerm(term)
 
     if (semanticData.errors.length !== 0) {
+      console.log(semanticData.errors)
+
       return E.left(semanticData.errors)
     }
 
-    console.log(getStepByStepLog(semanticData))
+    // console.log(getStepByStepLog(semanticData))
 
     unifyState(semanticData)
 

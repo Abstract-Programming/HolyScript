@@ -62,22 +62,12 @@ const stepStateRulesUnification = (unifiers: ReadonlyArray<RuleUnifier>, state: 
 }
 
 function* unifyRulesStepByStep(unifiers: ReadonlyArray<RuleUnifier>, state: TermSemanticData) {
-  let i = 0
-  const start = 0
-
   while (true) {
     const unifier = stepStateRulesUnification(unifiers, state)
 
     if (O.isNone(unifier)) {
       return
     }
-
-    if (++i >= start) {
-      console.log(`[${i}]: ${unifier.name}`)
-      console.log(state.rules.map(serializeRule))
-    }
-
-    if (i === start + 15) { process.exit(0) }
 
     yield unifier
   }
