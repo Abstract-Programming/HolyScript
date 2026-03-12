@@ -1,5 +1,6 @@
 import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
+import { getDeeplyArrowExpressions } from './frontend/terms-deeply-arrow-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
@@ -111,13 +112,15 @@ export const compileSourceCode = (sourceCode: string) => {
       throw new Error('Arrow must be total or return nothing')
     }
 
-    const arrowCalls = getArrowCalls(refsDeclarations, term)
+    const deeplyArrowExpressions = getDeeplyArrowExpressions(refsDeclarations, term)
+
+    const arrowCalls = getArrowCalls(deeplyArrowExpressions, term)
 
     if (arrowCalls.length !== 0) {
       throw arrowCalls
     }
 
-    const arrowToLetAssignments = getArrowToLetAssignments(refsDeclarations, term)
+    const arrowToLetAssignments = getArrowToLetAssignments(deeplyArrowExpressions, term)
 
     if (arrowToLetAssignments.length !== 0) {
       throw arrowToLetAssignments

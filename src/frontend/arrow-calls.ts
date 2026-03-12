@@ -1,72 +1,25 @@
-import type { Expression, FunctionCallExpression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
-import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
-import * as N from '@awerlogus/data-types/lib/nullable.js'
+import type { Expression, FunctionCallExpression, RootConstStatement, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import assert from 'node:assert'
 
 // SECTION Types
 
 type TraverseState = {
   arrowCalls: Array<FunctionCallExpression>
-  refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  deeplyArrowExpressions: ReadonlySet<Expression>
 }
 
 // SECTION Methods
 
-export const getArrowCalls = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+export const getArrowCalls = (deeplyArrowExpressions: ReadonlySet<Expression>, term: RootConstStatement) => {
   const arrowCalls: Array<FunctionCallExpression> = []
 
   traverseTerm({
-    refsDeclarations,
+    deeplyArrowExpressions,
     arrowCalls,
   }, term)
 
   return arrowCalls
-}
-
-const isDeeplyArrowExpression = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, expression: Expression) => {
-  switch (expression.type) {
-    case 'ref-expression': {
-      const declaration = refsDeclarations.get(expression)
-
-      assert(O.isSome(declaration))
-
-      if (N.isNull(declaration)) {
-        return false
-      }
-
-      switch (declaration.type) {
-        case 'const-statement': {
-          return isDeeplyArrowExpression(refsDeclarations, declaration.value)
-        }
-
-        case 'let-statement': {
-          return false
-        }
-
-        case 'regular-parameter-declaration': {
-          return false
-        }
-
-        default: {
-          F.absurd(declaration)
-        }
-      }
-    }
-
-    case 'function-call-expression': {
-      return false
-    }
-
-    case 'arrow-expression': {
-      return true
-    }
-
-    default: {
-      F.absurd(expression)
-    }
-  }
 }
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
@@ -78,7 +31,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         traverseTerm(state, arg)
       }
 
-      if (isDeeplyArrowExpression(state.refsDeclarations, term.func)) {
+      if (state.deeplyArrowExpressions.has(term.func)) {
         state.arrowCalls.push(term)
       }
 
