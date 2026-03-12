@@ -4,11 +4,13 @@ import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.
 import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
+import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getStepByStepLog, unifyState } from './unification.ts'
+import { getTermsDepths } from './frontend/terms-depths.ts'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -124,6 +126,8 @@ export const compileSourceCode = (sourceCode: string) => {
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
 
     const letVariablesAssignedValues = getLetVariablesAssignedValues(refsDeclarations, term)
+
+    const termsDepths = getTermsDepths(refsDeclarations, term)
 
     process.exit(0)
 
