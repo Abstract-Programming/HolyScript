@@ -6,9 +6,9 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  arrowsAsLowerDepthArguments: Array<Expression>
-  deeplyArrowExpressions: ReadonlySet<Expression>
-  termsDepths: ReadonlyMap<TraversableTerm, number>
+  readonly arrowsAsLowerDepthArguments: Array<Expression>
+  readonly deeplyArrowExpressions: ReadonlySet<Expression>
+  readonly termsDepths: ReadonlyMap<TraversableTerm, number>
 }
 
 // SECTION Methods

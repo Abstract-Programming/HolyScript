@@ -8,10 +8,10 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  currentDepth: number
-  termsDepths: Map<TraversableTerm, number>
-  arrowsDepths: Map<ArrowExpression, number>
-  refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly currentDepth: number
+  readonly termsDepths: Map<TraversableTerm, number>
+  readonly arrowsDepths: Map<ArrowExpression, number>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods

@@ -5,8 +5,8 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 // SECTION Types
 
 type TraverseState = {
-  arrowCalls: Array<FunctionCallExpression>
-  deeplyArrowExpressions: ReadonlySet<Expression>
+  readonly arrowCalls: Array<FunctionCallExpression>
+  readonly deeplyArrowExpressions: ReadonlySet<Expression>
 }
 
 // SECTION Methods

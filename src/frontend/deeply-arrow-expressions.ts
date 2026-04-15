@@ -8,9 +8,9 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  arrowsToHandle: Set<ArrowExpression>
-  deeplyArrowExpressions: Set<Expression>
-  refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly arrowsToHandle: Set<ArrowExpression>
+  readonly deeplyArrowExpressions: Set<Expression>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods
