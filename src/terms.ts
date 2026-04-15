@@ -178,20 +178,4 @@ export const isStatement = (term: Term): term is Statement =>
 
 export const isVarDeclaration = (term: Term): term is VarDeclaration => isConstStatement(term) || isLetStatement(term)
 
-export const isTraversableTerm = (term: Term): term is TraversableTerm =>
-  isRegularParameterDeclaration(term) ||
-  isFunctionCallExpression(term) ||
-  isEmptyReturnStatement(term) ||
-  isExpressionStatement(term) ||
-  isAssignmentStatement(term) ||
-  isRootConstStatement(term) ||
-  isBasicForStatement(term) ||
-  isDoWhileStatement(term) ||
-  isArrowExpression(term) ||
-  isReturnStatement(term) ||
-  isConstStatement(term) ||
-  isBlockStatement(term) ||
-  isWhileStatement(term) ||
-  isRefExpression(term) ||
-  isLetStatement(term) ||
-  isIfStatement(term)
+export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoot(term)

@@ -1,18 +1,21 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
+import { getAtomicRefs, isExprRef, Ref, replaceRef, uniqueRefs } from './references.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
-import { getAtomicRefs, isExprRef, replaceRef, uniqueRefs } from './references.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
+import { ArrowTotality, getArrowsTotalities } from './frontend/arrows-totality.ts'
+import { getStepByStepLog, UnificationState, unifyState } from './unification.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
-import { getArrowsTotalities } from './frontend/arrows-totality.ts'
-import { getStepByStepLog, unifyState } from './unification.ts'
+import { buildTermsRules } from './frontend/terms-rule-builder.ts'
+import { ArrowExpression, TraversableTerm } from './terms.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
+import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -20,14 +23,12 @@ import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
-import { ArrowExpression } from './terms.ts'
-import { analyzeTerm } from './frontend.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
 
 const normalizeRefIds = (data: CodegenData) => {
   const refIds = uniqueRefs([
-    ...data.globalEntries.values().map(x => x.ref),
+    ...data.globalsRefs.values(),
     ...data.termsRefs.values(),
     ...data.refAssignability.values(),
   ].flatMap(getAtomicRefs))
@@ -36,8 +37,8 @@ const normalizeRefIds = (data: CodegenData) => {
     .map((x, i) => <const>[x, i + 1])
 
   for (const [oldRef, newRefId] of refIds) {
-    for (const [name, entry] of data.globalEntries) {
-      data.globalEntries.set(name, { ...entry, ref: replaceRef(entry.ref, oldRef, { ...oldRef, id: newRefId }) })
+    for (const [name, ref] of data.globalsRefs) {
+      data.globalsRefs.set(name, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
     }
 
     for (const [refId, ref] of data.refAssignability) {
@@ -103,11 +104,11 @@ export const compileSourceCode = (sourceCode: string) => {
       throw nonLetAssignments
     }
 
-    const arrowTotality = getArrowsTotalities(term)
+    const arrowsTotalities = getArrowsTotalities(term)
 
     const partialArrows = new Set<ArrowExpression>()
 
-    for (const [arrow, totality] of arrowTotality) {
+    for (const [arrow, totality] of arrowsTotalities) {
       if (totality === 'partial') {
         partialArrows.add(arrow)
       }
@@ -146,30 +147,36 @@ export const compileSourceCode = (sourceCode: string) => {
       throw arrowsAsLowerDepthArguments
     }
 
-    const semanticData = analyzeTerm(term)
+    const arrowsIsTotal = new Map<ArrowExpression, boolean>()
 
-    if (semanticData.errors.length !== 0) {
-      console.log(semanticData.errors)
-
-      return E.left(semanticData.errors)
+    for (const [arrow, totality] of arrowsTotalities) {
+      arrowsIsTotal.set(arrow, totality === 'total')
     }
 
-    // console.log(getStepByStepLog(semanticData))
+    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, term)
 
-    unifyState(semanticData)
+    unifyState(unificationState)
 
-    assert(semanticData.rules.every(isAssignabilityRule))
+    assert(unificationState.rules.every(isAssignabilityRule))
 
-    const refAssignability = semanticData.rules.map(rule => isExprRef(rule.left) ? <const>[rule.left.id, rule.right] : O.none)
+    const refAssignability = unificationState.rules.map(rule => isExprRef(rule.left) ? <const>[rule.left.id, rule.right] : O.none)
 
     assert(refAssignability.every(O.isSome))
 
+    const refsToGlobal = new Set<TraversableTerm>()
+
+    for (const [ref, term] of refsDeclarations) {
+      if (N.isNull(term)) {
+        refsToGlobal.add(ref)
+      }
+    }
+
     const codegenData: CodegenData = {
       refAssignability: new Map(refAssignability),
-      globalEntries: semanticData.globalEntries,
-      globalTerms: semanticData.globalTerms,
-      termsRefs: semanticData.termsRefs,
+      globalsRefs: unificationState.globalsRefs,
+      termsRefs: unificationState.termsRefs,
       instantiatedRefIds: new Set(),
+      refsToGlobal,
     }
 
     normalizeRefIds(codegenData)

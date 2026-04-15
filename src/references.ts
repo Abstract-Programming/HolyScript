@@ -7,33 +7,19 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 
 export type ExprRef = Readonly<{ type: 'expr', id: number, depth: number }>
 
-export type ParamRef = Readonly<{ type: 'param', id: number, depth: number }>
-
 export type ArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<Ref>, result: Ref }>
 
 export type UnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<Ref> }>
 
 export type IntersectionRef = Readonly<{ type: 'intersection', refs: ReadonlyArray<Ref> }>
 
-export type Ref = ExprRef | ParamRef | ArrowRef | UnionRef | IntersectionRef | VoidRef | BooleanRef
+export type Ref = ExprRef | ArrowRef | UnionRef | IntersectionRef | VoidRef | BooleanRef
 
 export type ExprLikeArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprLikeRef>, result: ExprLikeRef }>
 
 export type ExprLikeUnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<ExprLikeRef> }>
 
-export type ParamLikeArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ParamLikeRef>, result: ParamLikeRef }>
-
-export type ParamLikeUnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<ParamLikeRef> }>
-
-export type ExprParamLikeArrowRef = Readonly<{ type: 'arrow', params: ReadonlyArray<ExprParamLikeRef>, result: ExprParamLikeRef }>
-
-export type ExprParamLikeUnionRef = Readonly<{ type: 'union', refs: ReadonlyArray<ExprParamLikeRef> }>
-
 export type ExprLikeRef = ExprRef | ExprLikeArrowRef | ExprLikeUnionRef
-
-export type ParamLikeRef = ParamRef | ParamLikeArrowRef | ParamLikeUnionRef
-
-export type ExprParamLikeRef = ExprRef | ParamRef | ExprParamLikeArrowRef | ExprParamLikeUnionRef
 
 export type VoidRef = Readonly<{ type: 'void' }>
 
@@ -46,8 +32,6 @@ export type PredefinedRef = VoidRef | BooleanRef
 // Constructors
 
 export const exprRef = (id: number, depth: number): Ref => ({ type: 'expr', id, depth })
-
-export const paramRef = (id: number, depth: number): Ref => ({ type: 'param', id, depth })
 
 export const arrowRef = (params: ReadonlyArray<Ref>, result: Ref): Ref => ({ type: 'arrow', params, result })
 
@@ -67,47 +51,24 @@ const __intersectionRef = (refs: ReadonlyArray<Ref>): Ref => refs.length === 1 ?
 
 const ___intersectionRef = (refs: ReadonlyArray<Ref>): Ref => ({ type: 'intersection', refs })
 
-export const exprRefToParamRef = (ref: ExprRef): Ref => paramRef(ref.id, ref.depth)
-
-export const paramRefToExprRef = (ref: ParamRef): Ref => exprRef(ref.id, ref.depth)
-
-export const exprLikeRefToParamLikeRef = (ref: ExprLikeRef): Ref => {
-  if (isExprRef(ref)) {
-    return exprRefToParamRef(ref)
-  }
-
-  if (isUnionRef(ref)) {
-    return unionRef(ref.refs.map(exprLikeRefToParamLikeRef))
-  }
-
-  if (isArrowRef(ref)) {
-    const params = ref.params.map(exprLikeRefToParamLikeRef)
-    const result = exprLikeRefToParamLikeRef(ref.result)
-
-    return arrowRef(params, result)
-  }
-
-  F.absurd(ref)
-}
-
 export const voidRef: VoidRef = { type: 'void' }
 
 export const booleanRef: BooleanRef = { type: 'boolean' }
 
 // Getters
 
-export const minExprParamLikeRefDepth = (ref: ExprParamLikeRef): number => {
-  if (isExprRef(ref) || isParamRef(ref)) {
+export const minExprLikeRefDepth = (ref: ExprLikeRef): number => {
+  if (isExprRef(ref)) {
     return ref.depth
   }
 
   if (isUnionRef(ref)) {
-    return Math.min(...ref.refs.map(minExprParamLikeRefDepth))
+    return Math.min(...ref.refs.map(minExprLikeRefDepth))
   }
 
   if (isArrowRef(ref)) {
-    const paramDepths = ref.params.map(minExprParamLikeRefDepth)
-    const resultDepth = minExprParamLikeRefDepth(ref.result)
+    const paramDepths = ref.params.map(minExprLikeRefDepth)
+    const resultDepth = minExprLikeRefDepth(ref.result)
 
     return Math.min(...paramDepths, resultDepth)
   }
@@ -115,18 +76,18 @@ export const minExprParamLikeRefDepth = (ref: ExprParamLikeRef): number => {
   F.absurd(ref)
 }
 
-export const maxExprParamLikeRefDepth = (ref: ExprParamLikeRef): number => {
-  if (isExprRef(ref) || isParamRef(ref)) {
+export const maxExprLikeRefDepth = (ref: ExprLikeRef): number => {
+  if (isExprRef(ref)) {
     return ref.depth
   }
 
   if (isUnionRef(ref)) {
-    return Math.max(...ref.refs.map(minExprParamLikeRefDepth))
+    return Math.max(...ref.refs.map(minExprLikeRefDepth))
   }
 
   if (isArrowRef(ref)) {
-    const paramDepths = ref.params.map(minExprParamLikeRefDepth)
-    const resultDepth = minExprParamLikeRefDepth(ref.result)
+    const paramDepths = ref.params.map(minExprLikeRefDepth)
+    const resultDepth = minExprLikeRefDepth(ref.result)
 
     return Math.max(...paramDepths, resultDepth)
   }
@@ -135,8 +96,6 @@ export const maxExprParamLikeRefDepth = (ref: ExprParamLikeRef): number => {
 }
 
 const atomicRefsOfExprRef = (ref: ExprRef) => [ref]
-
-const atomicRefsOfParamRef = (ref: ParamRef) => [ref]
 
 const atomicRefsOfArrowRef = (ref: ArrowRef) => uniqueRefs([...ref.params, ref.result].flatMap(getAtomicRefs))
 
@@ -151,7 +110,6 @@ const atomicRefsOfBooleanRef = (ref: BooleanRef) => [ref]
 export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
   switch (ref.type) {
     case 'expr': return atomicRefsOfExprRef(ref)
-    case 'param': return atomicRefsOfParamRef(ref)
     case 'arrow': return atomicRefsOfArrowRef(ref)
     case 'union': return atomicRefsOfUnionRef(ref)
     case 'intersection': return atomicRefsOfIntersectionRef(ref)
@@ -165,8 +123,6 @@ export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
 
 export const isExprRef = (ref: Ref): ref is ExprRef => ref.type === 'expr'
 
-export const isParamRef = (ref: Ref): ref is ParamRef => ref.type === 'param'
-
 export const isArrowRef = (ref: Ref): ref is ArrowRef => ref.type === 'arrow'
 
 export const isUnionRef = (ref: Ref): ref is UnionRef => ref.type === 'union'
@@ -175,27 +131,9 @@ export const isIntersectionRef = (ref: Ref): ref is IntersectionRef => ref.type 
 
 export const isExprLikeArrowRef = (ref: Ref): ref is ExprLikeArrowRef => isArrowRef(ref) && ref.params.every(isExprLikeRef) && isExprLikeRef(ref.result)
 
-export const isParamLikeArrowRef = (ref: Ref): ref is ParamLikeArrowRef => isArrowRef(ref) && ref.params.every(isParamLikeRef) && isParamLikeRef(ref.result)
-
-export const isExprParamLikeArrowRef = (ref: Ref): ref is ExprParamLikeArrowRef => isArrowRef(ref) && ref.params.every(isExprParamLikeRef) && isExprParamLikeRef(ref.result)
-
-export const isParamHavingArrowRef = (ref: Ref): ref is ExprParamLikeArrowRef => isArrowRef(ref) && (ref.params.some(isParamHavingRef) || isParamHavingRef(ref.result))
-
 export const isExprLikeUnionRef = (ref: Ref): ref is ExprLikeUnionRef => isUnionRef(ref) && ref.refs.every(isExprLikeRef)
 
-export const isParamLikeUnionRef = (ref: Ref): ref is ParamLikeUnionRef => isUnionRef(ref) && ref.refs.every(isParamLikeRef)
-
-export const isExprParamLikeUnionRef = (ref: Ref): ref is ExprParamLikeUnionRef => isUnionRef(ref) && ref.refs.every(isExprParamLikeRef)
-
-export const isParamHavingUnionRef = (ref: Ref): ref is ExprParamLikeUnionRef => isUnionRef(ref) && ref.refs.some(isParamHavingRef)
-
 export const isExprLikeRef = (ref: Ref): ref is ExprLikeRef => isExprRef(ref) || isExprLikeArrowRef(ref) || isExprLikeUnionRef(ref)
-
-export const isParamLikeRef = (ref: Ref): ref is ParamLikeRef => isParamRef(ref) || isParamLikeArrowRef(ref) || isParamLikeUnionRef(ref)
-
-export const isParamHavingRef = (ref: Ref): ref is ExprParamLikeRef => isParamRef(ref) || isParamHavingArrowRef(ref) || isParamHavingUnionRef(ref)
-
-export const isExprParamLikeRef = (ref: Ref): ref is ExprParamLikeRef => isExprRef(ref) || isParamRef(ref) || isExprParamLikeArrowRef(ref) || isExprParamLikeUnionRef(ref)
 
 export const isVoidRef = (ref: Ref): ref is VoidRef => ref.type === 'void'
 
@@ -206,8 +144,6 @@ export const isPredefinedRef = (ref: Ref): ref is PredefinedRef => isVoidRef(ref
 // Serialization
 
 const serializeExprRef = (ref: ExprRef): string => `$${ref.id}:${ref.depth}`
-
-const serializeParamRef = (ref: ParamRef): string => `'${ref.id}:${ref.depth}`
 
 const serializeArrowRef = (ref: ArrowRef): string => `[(${ref.params.map(serializeRef).join(', ')}) => ${serializeRef(ref.result)}]`
 
@@ -222,7 +158,6 @@ const serializeBooleanRef = (_ref: BooleanRef): string => 'boolean'
 export const serializeRef = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRef(ref)
-    case 'param': return serializeParamRef(ref)
     case 'arrow': return serializeArrowRef(ref)
     case 'union': return serializeUnionRef(ref)
     case 'intersection': return serializeIntersectionRef(ref)
@@ -233,8 +168,6 @@ export const serializeRef = (ref: Ref): string => {
 }
 
 const serializeExprRefAsConstructor = (ref: ExprRef): string => `exprRef(${ref.id}, ${ref.depth})`
-
-const serializeParamRefAsConstructor = (ref: ParamRef): string => `paramRef(${ref.id}, ${ref.depth})`
 
 const serializeArrowRefAsConstructor = (ref: ArrowRef): string => `arrowRef([${ref.params.map(serializeRefAsConstructor).join(', ')}], ${serializeRefAsConstructor(ref.result)})`
 
@@ -249,7 +182,6 @@ const serializeBooleanRefAsConstructor = (_ref: BooleanRef): string => 'booleanR
 export const serializeRefAsConstructor = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefAsConstructor(ref)
-    case 'param': return serializeParamRefAsConstructor(ref)
     case 'arrow': return serializeArrowRefAsConstructor(ref)
     case 'union': return serializeUnionRefAsConstructor(ref)
     case 'intersection': return serializeIntersectionRefAsConstructor(ref)
@@ -260,8 +192,6 @@ export const serializeRefAsConstructor = (ref: Ref): string => {
 }
 
 const serializeExprRefToCode = (ref: ExprRef): string => `$${ref.id}`
-
-const serializeParamRefToCode = (ref: ParamRef): string => `$${ref.id}`
 
 const serializeArrowRefToCode = (ref: ArrowRef): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param)}`).join(', ')}) => ${serializeRefToCode(ref.result)})`
 
@@ -276,7 +206,6 @@ const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
 export const serializeRefToCode = (ref: Ref): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref)
-    case 'param': return serializeParamRefToCode(ref)
     case 'arrow': return serializeArrowRefToCode(ref)
     case 'union': return serializeUnionRefToCode(ref)
     case 'intersection': return serializeIntersectionRefToCode(ref)
@@ -290,8 +219,6 @@ export const serializeRefToCode = (ref: Ref): string => {
 
 const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref2.id
 
-const paramRefsEqual = (ref1: ParamRef, ref2: ParamRef): boolean => ref1.id === ref2.id
-
 const arrowRefsEqual = (ref1: ArrowRef, ref2: ArrowRef): boolean => refArraysEqual(ref1.params, ref2.params) && refsEqual(ref1.result, ref2.result)
 
 const unionRefsEqual = (ref1: UnionRef, ref2: UnionRef): boolean => uniqueRefs([...ref1.refs, ...ref2.refs]).length === ref1.refs.length
@@ -301,7 +228,6 @@ const intersectionRefsEqual = (ref1: IntersectionRef, ref2: IntersectionRef): bo
 export const refsEqual = (ref1: Ref, ref2: Ref): boolean => {
   switch (ref1.type) {
     case 'expr': return isExprRef(ref2) && exprRefsEqual(ref1, ref2)
-    case 'param': return isParamRef(ref2) && paramRefsEqual(ref1, ref2)
     case 'arrow': return isArrowRef(ref2) && arrowRefsEqual(ref1, ref2)
     case 'union': return isUnionRef(ref2) && unionRefsEqual(ref1, ref2)
     case 'intersection': return isIntersectionRef(ref2) && intersectionRefsEqual(ref1, ref2)
@@ -330,8 +256,6 @@ export const uniqueRefs = (refs: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
 // Ref replacement
 
 const replaceRefInExprRef = (ref: ExprRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
-
-const replaceRefInParamRef = (ref: ParamRef, from: Ref, to: Ref): Ref => refsEqual(ref, from) ? to : ref
 
 const replaceRefInsideArrowRef = (ref: ArrowRef, from: Ref, to: Ref): Ref => arrowRef(ref.params.map(boundParam => replaceRef(boundParam, from, to)), replaceRef(ref.result, from, to))
 
@@ -380,7 +304,6 @@ const replaceRefInBooleanRef = (ref: BooleanRef, from: Ref, to: Ref): Ref => ref
 export const replaceRef = (inRef: Ref, from: Ref, to: Ref): Ref => {
   switch (inRef.type) {
     case 'expr': return replaceRefInExprRef(inRef, from, to)
-    case 'param': return replaceRefInParamRef(inRef, from, to)
     case 'arrow': return replaceRefInArrowRef(inRef, from, to)
     case 'union': return replaceRefInUnionRef(inRef, from, to)
     case 'intersection': return replaceRefInIntersectionRef(inRef, from, to)
