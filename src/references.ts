@@ -191,30 +191,6 @@ export const serializeRefAsConstructor = (ref: Ref): string => {
   }
 }
 
-const serializeExprRefToCode = (ref: ExprRef): string => `$${ref.id}`
-
-const serializeArrowRefToCode = (ref: ArrowRef): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param)}`).join(', ')}) => ${serializeRefToCode(ref.result)})`
-
-const serializeUnionRefToCode = (ref: UnionRef): string => ref.refs.map(serializeRefToCode).join(' | ')
-
-const serializeIntersectionRefToCode = (ref: IntersectionRef): string => ref.refs.map(serializeRefToCode).join(' & ')
-
-const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
-
-const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
-
-export const serializeRefToCode = (ref: Ref): string => {
-  switch (ref.type) {
-    case 'expr': return serializeExprRefToCode(ref)
-    case 'arrow': return serializeArrowRefToCode(ref)
-    case 'union': return serializeUnionRefToCode(ref)
-    case 'intersection': return serializeIntersectionRefToCode(ref)
-    case 'void': return serializeVoidRefToCode(ref)
-    case 'boolean': return serializeBooleanRefToCode(ref)
-    default: F.absurd(ref)
-  }
-}
-
 // Equality
 
 const exprRefsEqual = (ref1: ExprRef, ref2: ExprRef): boolean => ref1.id === ref2.id

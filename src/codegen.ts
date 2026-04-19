@@ -1,5 +1,5 @@
+import { ArrowRef, BooleanRef, ExprRef, getAtomicRefs, IntersectionRef, isExprRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
 import { Expression, isBlockStatement, isIfStatement, RootConstStatement, Term, TraversableTerm } from './terms.ts'
-import { getAtomicRefs, isExprRef, Ref, serializeRefToCode, uniqueRefs } from './references.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import assert from 'node:assert'
@@ -9,23 +9,55 @@ import assert from 'node:assert'
 // SECTION Types
 
 export type CodegenData = {
-  refAssignability: Map<number, Ref>
-  instantiatedRefIds: Set<number>
-  globalsRefs: Map<string, Ref>
-  termsRefs: Map<Term, Ref>
-  refsToGlobal: Set<Term>
+  refAssignability: ReadonlyMap<number, Ref>
+  instantiatedRefIds: Map<number, number>
+  globalsRefs: ReadonlyMap<string, Ref>
+  termsRefs: ReadonlyMap<Term, Ref>
+  refsToGlobal: ReadonlySet<Term>
+  nextId: number
 }
 
 // SECTION Library
 
 const capitalize = (string: string) => string.charAt(0).toUpperCase() + string.slice(1)
 
-const sortByLengthDesc = (array: Array<string>) => array.toSorted((string1, string2) => {
-  const length1 = string1.length
-  const length2 = string2.length
+const serializeExprRefToCode = (ref: ExprRef, state: CodegenData): string => `$${getInstantiatedRefId(ref, state)}`
 
-  return Number(length1 < length2) - Number(length2 < length1)
-})
+const serializeArrowRefToCode = (ref: ArrowRef, state: CodegenData): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param, state)}`).join(', ')}) => ${serializeRefToCode(ref.result, state)})`
+
+const serializeUnionRefToCode = (ref: UnionRef, state: CodegenData): string => ref.refs.map(ref => serializeRefToCode(ref, state)).join(' | ')
+
+const serializeIntersectionRefToCode = (ref: IntersectionRef, state: CodegenData): string => ref.refs.map(ref => serializeRefToCode(ref, state)).join(' & ')
+
+const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
+
+const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
+
+export const serializeRefToCode = (ref: Ref, state: CodegenData): string => {
+  switch (ref.type) {
+    case 'expr': return serializeExprRefToCode(ref, state)
+    case 'arrow': return serializeArrowRefToCode(ref, state)
+    case 'union': return serializeUnionRefToCode(ref, state)
+    case 'intersection': return serializeIntersectionRefToCode(ref, state)
+    case 'void': return serializeVoidRefToCode(ref)
+    case 'boolean': return serializeBooleanRefToCode(ref)
+    default: F.absurd(ref)
+  }
+}
+
+// SECTION Utils
+
+const getInstantiatedRefId = (ref: ExprRef, state: CodegenData) => {
+  if (!state.instantiatedRefIds.has(ref.id)) {
+    state.instantiatedRefIds.set(ref.id, state.nextId++)
+  }
+
+  const refId = state.instantiatedRefIds.get(ref.id)
+
+  assert(O.isSome(refId))
+
+  return refId
+}
 
 // SECTION Methods
 
@@ -43,19 +75,19 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
   const globalAtomicRefs = uniqueRefs(Array.from(state.globalsRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref))
 
   for (const ref of globalAtomicRefs) {
-    state.instantiatedRefIds.add(ref.id)
+    getInstantiatedRefId(ref, state)
   }
 
-  const refs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
-    const refBase = `$${ref.id}`
+  const refs = globalAtomicRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
+    const refBase = serializeRefToCode(ref, state)
 
     const assignableRef = state.refAssignability.get(ref.id)
 
-    return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+    return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
   })
 
   return `export type $${capitalize(statement.name)}<${refs.join(', ')}> = {
-${sortByLengthDesc(Array.from(state.globalsRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref)},`)).join('\n')}
+${Array.from(state.globalsRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref, state)},`).join('\n')}
 }`
 }
 
@@ -70,15 +102,19 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     case 'root-const-statement': {
       const globalAtomicRefs = uniqueRefs(Array.from(state.globalsRefs.values()).flatMap(getAtomicRefs)).filter(ref => isExprRef(ref))
 
-      const angleRefs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => {
-        const refBase = `$${ref.id}`
+      for (const ref of globalAtomicRefs) {
+        getInstantiatedRefId(ref, state)
+      }
+
+      const angleRefs = globalAtomicRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
+        const refBase = serializeRefToCode(ref, state)
 
         const assignableRef = state.refAssignability.get(ref.id)
 
-        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
       })
 
-      const refs = globalAtomicRefs.toSorted((x, y) => x.id - y.id).map(ref => `$${ref.id}`)
+      const refs = globalAtomicRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => serializeRefToCode(ref, state))
 
       const context = state.globalsRefs.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
 
@@ -90,7 +126,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       assert(O.isSome(ref))
 
-      return `${term.name}: ${serializeRefToCode(ref)}`
+      return `${term.name}: ${serializeRefToCode(ref, state)}`
     }
 
     case 'arrow-expression': {
@@ -98,18 +134,20 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       assert(paramRefs.every(O.isSome))
 
-      const refs = uniqueRefs(paramRefs.flatMap(getAtomicRefs)).filter(isExprRef).filter(ref => !state.instantiatedRefIds.has(ref.id))
+      const atomicRefs = uniqueRefs(paramRefs.flatMap(getAtomicRefs)).filter(isExprRef)
 
-      for (const ref of refs) {
-        state.instantiatedRefIds.add(ref.id)
+      const refs = atomicRefs.filter(ref => !state.instantiatedRefIds.has(ref.id))
+
+      for (const ref of atomicRefs) {
+        getInstantiatedRefId(ref, state)
       }
 
-      const angleRefs = refs.toSorted((x, y) => x.id - y.id).map(ref => {
-        const refBase = `$${ref.id}`
+      const angleRefs = refs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
+        const refBase = serializeRefToCode(ref, state)
 
         const assignableRef = state.refAssignability.get(ref.id)
 
-        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef)}` : refBase
+        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
       })
 
       const angleRefsString = angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>` : ''
@@ -130,7 +168,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       assert(O.isSome(varRef))
 
-      const typeAnnotation = serializeRefToCode(varRef)
+      const typeAnnotation = serializeRefToCode(varRef, state)
 
       return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }

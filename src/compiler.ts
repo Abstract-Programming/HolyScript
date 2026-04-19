@@ -1,18 +1,17 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
-import { getAtomicRefs, isExprRef, Ref, replaceRef, uniqueRefs } from './references.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
-import { ArrowTotality, getArrowsTotalities } from './frontend/arrows-totality.ts'
-import { getStepByStepLog, UnificationState, unifyState } from './unification.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
+import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsRules } from './frontend/terms-rule-builder.ts'
+import { getStepByStepLog, unifyState } from './unification.ts'
 import { ArrowExpression, TraversableTerm } from './terms.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
@@ -23,41 +22,9 @@ import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
+import { isExprRef } from './references.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
-
-const normalizeRefIds = (data: CodegenData) => {
-  const refIds = uniqueRefs([
-    ...data.globalsRefs.values(),
-    ...data.termsRefs.values(),
-    ...data.refAssignability.values(),
-  ].flatMap(getAtomicRefs))
-    .filter(isExprRef)
-    .toSorted((x, y) => x.id - y.id)
-    .map((x, i) => <const>[x, i + 1])
-
-  for (const [oldRef, newRefId] of refIds) {
-    for (const [name, ref] of data.globalsRefs) {
-      data.globalsRefs.set(name, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
-    }
-
-    for (const [refId, ref] of data.refAssignability) {
-      data.refAssignability.set(refId, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
-    }
-
-    for (const [term, ref] of data.termsRefs) {
-      data.termsRefs.set(term, replaceRef(ref, oldRef, { ...oldRef, id: newRefId }))
-    }
-
-    const assignabilityRef = data.refAssignability.get(oldRef.id)
-
-    if (O.isSome(assignabilityRef)) {
-      data.refAssignability.delete(oldRef.id)
-
-      data.refAssignability.set(newRefId, assignabilityRef)
-    }
-  }
-}
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -155,6 +122,10 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, term)
 
+    console.log(getStepByStepLog(unificationState).slice(0, 20000))
+    // console.log(unificationState.globalsRefs)
+    // console.log(unificationState.termsRefs)
+
     unifyState(unificationState)
 
     assert(unificationState.rules.every(isAssignabilityRule))
@@ -175,11 +146,10 @@ export const compileSourceCode = (sourceCode: string) => {
       refAssignability: new Map(refAssignability),
       globalsRefs: unificationState.globalsRefs,
       termsRefs: unificationState.termsRefs,
-      instantiatedRefIds: new Set(),
+      instantiatedRefIds: new Map(),
       refsToGlobal,
+      nextId: 1
     }
-
-    normalizeRefIds(codegenData)
 
     return E.right(<const>[term, codegenData])
   })

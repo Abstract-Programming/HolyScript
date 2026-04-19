@@ -98,11 +98,11 @@ export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nul
     const paramRefs = arrow.params.map(getTermRefUC(state))
     const resultRef = newExprRef(state, getTermDepth(state, arrow.body))
 
-    addRule(state, equalityRule(ref, arrowRef(paramRefs, resultRef)))
+    addRule(state, subtypeRule(arrowRef(paramRefs, resultRef), ref))
 
     if (isFunctionTotal(state, arrow)) {
       for (const expr of getArrowReturnedExpressions(state, arrow)) {
-        addRule(state, subtypeRule(resultRef, getTermRefU(state, expr)))
+        addRule(state, subtypeRule(getTermRefU(state, expr), resultRef))
       }
     } else {
       addRule(state, equalityRule(resultRef, voidRef))
@@ -127,24 +127,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         traverseTerm(state, arg)
       }
 
-      setTermNewExprRef(state, term)
-
       const argsRefs = term.args.map(getTermRefUC(state))
-      const resultRef = getTermRefU(state, term)
-
       const funcRef = getTermRefU(state, term.func)
 
       assert(isExprRef(funcRef))
 
       const paramRefs = argsRefs.map(() => newExprRef(state, funcRef.depth))
-      const returnRef = newExprRef(state, funcRef.depth)
+
+      setTermNewExprRef(state, term)
+      const resultRef = getTermRefU(state, term)
 
       for (const rule of zipArrays(argsRefs, paramRefs, (arg, param) => assignabilityRule(arg, param))) {
         addRule(state, rule)
       }
 
-      addRule(state, assignabilityRule(returnRef, resultRef))
-      addRule(state, equalityRule(funcRef, arrowRef(paramRefs, returnRef)))
+      addRule(state, equalityRule(funcRef, arrowRef(paramRefs, resultRef)))
 
       break
     }

@@ -1,11 +1,11 @@
-import { arrowRef, ExprLikeArrowRef, ExprRef, exprRef, getAtomicRefs, intersectionRef, isArrowRef, isExprLikeArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isPredefinedRef, isUnionRef, isVoidRef, Ref, refsEqual, replaceRef, serializeRef, UnionRef, unionRef, uniqueRefs } from './references.ts'
-import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, ruleName, serializeRule, serializeRuleAsConstructor, serializeRuleToCode, subtypeRule } from './rules.ts'
+import { arrowRef, ExprLikeArrowRef, ExprRef, exprRef, getAtomicRefs, intersectionRef, isArrowRef, isExprLikeArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, Ref, refsEqual, replaceRef, serializeRef, UnionRef, unionRef, uniqueRefs } from './references.ts'
+import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, isSubtypeRule, replaceRefInRule, Rule, ruleName, serializeRule, serializeRuleAsConstructor, subtypeRule } from './rules.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { mutMap, zipArrays } from './utils.ts'
 import { TraversableTerm } from './terms.ts'
-import assert from 'node:assert'
+import assert, { equal } from 'node:assert'
 
 // MODULE Unification
 
@@ -110,73 +110,71 @@ const getUnificationStepByStepLog = (unifiers: ReadonlyArray<RuleUnifier>, state
 
 export const rulesToConstructors = (rules: ReadonlyArray<Rule>) => `[\n${rules.map(F.flow(serializeRuleAsConstructor, line => `  ${line},`)).join('\n')}\n]`
 
-export const rulesToCode = (rules: ReadonlyArray<Rule>) => rules.map(F.flow(serializeRuleToCode, line => `// ${line}`)).join('\n')
-
 // MODULE Rule unification testing
 
-// function arrowCardinalityRule(rule: Rule, _state: UnificationState) {
-//   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
-//     return false
-//   }
+function arrowCardinalityRule(rule: Rule, _state: UnificationState) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
-//     return false
-//   }
+  if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
+    return false
+  }
 
-//   if (rule.left.params.length !== rule.right.params.length) {
-//     // TODO: proper error handling
-//     throw new Error('Arrow cardinality error')
-//   }
+  if (rule.left.params.length !== rule.right.params.length) {
+    // TODO: proper error handling
+    throw new Error('Arrow cardinality error')
+  }
 
-//   return false
-// }
+  return false
+}
 
-// function voidAssignabilityRule(rule: Rule, _state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function voidAssignabilityRule(rule: Rule, _state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (isVoidRef(rule.left)) {
-//     // TODO: proper error handling
-//     throw new Error('Void to something assignability error')
-//   }
+  if (isVoidRef(rule.left)) {
+    // TODO: proper error handling
+    throw new Error('Void to something assignability error')
+  }
 
-//   return false
-// }
+  return false
+}
 
-// function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
-//   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
-//     return false
-//   }
+function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (isPredefinedRef(rule.left) && isArrowRef(rule.right)) {
-//     // TODO: proper error handling
-//     throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
-//   }
+  if (isPredefinedRef(rule.left) && isArrowRef(rule.right)) {
+    // TODO: proper error handling
+    throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
+  }
 
-//   if (isArrowRef(rule.left) && isPredefinedRef(rule.right)) {
-//     // TODO: proper error handling
-//     throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
-//   }
+  if (isArrowRef(rule.left) && isPredefinedRef(rule.right)) {
+    // TODO: proper error handling
+    throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
+  }
 
-//   return false
-// }
+  return false
+}
 
-// function differentPredefinedRefsEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
-//   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
-//     return false
-//   }
+function differentPredefinedRefsEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isPredefinedRef(rule.left) || !isPredefinedRef(rule.right)) {
-//     return false
-//   }
+  if (!isPredefinedRef(rule.left) || !isPredefinedRef(rule.right)) {
+    return false
+  }
 
-//   if (!refsEqual(rule.left, rule.right)) {
-//     throw new Error(`${serializeRef(rule.left)} to ${serializeRef(rule.right)} ${ruleName(rule)}`)
-//   }
+  if (!refsEqual(rule.left, rule.right)) {
+    throw new Error(`${serializeRef(rule.left)} to ${serializeRef(rule.right)} ${ruleName(rule)}`)
+  }
 
-//   return false
-// }
+  return false
+}
 
 function predefinedRefEqualityAssignabilityRule(rule: Rule, state: UnificationState) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
@@ -222,96 +220,60 @@ function predefinedRefEqualityAssignabilityRule(rule: Rule, state: UnificationSt
   return false
 }
 
-// function multipleSubtypeRule(rule: Rule, state: UnificationState) {
-//   if (!isSubtypeRule(rule)) {
-//     return false
-//   }
+function multipleSubtypeRule(rule: Rule, state: UnificationState) {
+  if (!isSubtypeRule(rule)) {
+    return false
+  }
 
-//   const rulesToRemove = state.rules
-//     .filter(_rule => isSubtypeRule(_rule))
-//     .filter(_rule => refsEqual(rule.right, _rule.right))
+  const rulesToRemove = state.rules
+    .filter(_rule => isSubtypeRule(_rule))
+    .filter(_rule => refsEqual(rule.right, _rule.right))
 
-//   if (rulesToRemove.length <= 1) {
-//     return false
-//   }
+  if (rulesToRemove.length <= 1) {
+    return false
+  }
 
-//   const refs = rulesToRemove.map(rule => rule.left)
+  const refs = rulesToRemove.map(rule => rule.left)
 
-//   if (refs.length !== 1 && refs.some(isVoidRef)) {
-//     throw new Error('Arrow must be total or return nothing')
-//   }
+  if (refs.length !== 1 && refs.some(isVoidRef)) {
+    throw new Error('Arrow must be total or return nothing')
+  }
 
-//   const newRule = subtypeRule(unionRef(refs), rule.right)
+  const newRule = subtypeRule(unionRef(refs), rule.right)
 
-//   removeRules(state, rulesToRemove)
-//   addRule(state, newRule)
+  removeRules(state, rulesToRemove)
+  addRule(state, newRule)
 
-//   return true
-// }
+  return true
+}
 
-// function subtypeReplacementRule(rule: Rule, state: UnificationState) {
-//   if (!isSubtypeRule(rule)) {
-//     return false
-//   }
+function subtypeReplacementRule(rule: Rule, state: UnificationState) {
+  if (!isSubtypeRule(rule)) {
+    return false
+  }
 
-//   removeRule(state, rule)
-//   addRule(state, equalityRule(rule.left, rule.right))
+  removeRule(state, rule)
+  addRule(state, equalityRule(rule.left, rule.right))
 
-//   return true
-// }
+  return true
+}
 
-// function paramToExprEqualityRule(rule: Rule, state: UnificationState) {
-//   if (!isEqualityRule(rule)) {
-//     return false
-//   }
+function arrowToArrowEqualityRule(rule: Rule, state: UnificationState) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
 
-//   if (!isParamRef(rule.left) || !isExprRef(rule.right)) {
-//     return false
-//   }
+  if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
+    return false
+  }
 
-//   removeRule(state, rule)
-//   replaceRefInSemanticData(state, rule.right, rule.left)
+  removeRule(state, rule)
 
-//   return true
-// }
+  addRules(state, zipArrays(rule.left.params, rule.right.params, (left, right) => equalityRule(left, right)))
+  addRule(state, equalityRule(rule.left.result, rule.right.result))
 
-// function arrowToArrowEqualityRule(rule: Rule, state: UnificationState) {
-//   if (!isEqualityRule(rule)) {
-//     return false
-//   }
-
-//   if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
-//     return false
-//   }
-
-//   const refsNewRefIds = new Map(getAtomicRefs(rule.left).filter(isParamRef).map(ref => [ref, nextRefId(state)]))
-//   const refIdsNewRefIds = new Map(Array.from(refsNewRefIds).map(([ref, newId]) => <const>[ref.id, newId]))
-
-//   const assignabilityRules = state.rules
-//     .filter(rule => isAssignabilityRule(rule) || (isEqualityRule(rule) && [rule.left, rule.right].some(isPredefinedRef)))
-//     .filter(rule => uniqueRefs([rule.left, rule.right].flatMap(getAtomicRefs)).some(ref => (isParamRef(ref) || isExprRef(ref)) && refIdsNewRefIds.has(ref.id)))
-
-//   const paramRules = zipArrays(rule.left.params, rule.right.params, (left, right) => equalityRule(left, right))
-//   const resultRule = equalityRule(rule.left.result, rule.right.result)
-
-//   const startRules = [...assignabilityRules, ...paramRules, resultRule]
-
-//   const paramRefs = Array.from(refsNewRefIds.entries().map(([from, to]) => <const>[from, paramRef(to, from.depth)]))
-
-//   const newRules = startRules.map(rule => {
-//     const exprRefs = uniqueRefs([rule.left, rule.right].flatMap(getAtomicRefs))
-//       .filter(isExprRef).filter(ref => refIdsNewRefIds.has(ref.id))
-
-//     const _rule = exprRefs.reduce<Rule>((acc, ref) => replaceRefInRule(acc, ref, exprRef(refIdsNewRefIds.get(ref.id) ?? Number.NaN, ref.depth)), rule)
-
-//     return paramRefs.reduce<Rule>((acc, [from, to]) => replaceRefInRule(acc, from, to), _rule)
-//   })
-
-//   addRules(state, newRules)
-//   removeRule(state, rule)
-
-//   return true
-// }
+  return true
+}
 
 // function trivialRuleEliminationRule(rule: Rule, state: UnificationState) {
 //   if (!isAssignabilityRule(rule) && !isEqualityRule(rule)) {
@@ -346,40 +308,40 @@ function exprToExprEqualityRule(rule: Rule, state: UnificationState) {
   return true
 }
 
-// function unionToExprEqualityRule(rule: Rule, state: UnificationState) {
-//   if (!isEqualityRule(rule)) {
-//     return false
-//   }
+function unionToExprEqualityRule(rule: Rule, state: UnificationState) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
 
-//   const applyRule = (union: UnionRef, expr: ExprRef) => {
-//     removeRule(state, rule)
-//     const atomicRefs = getAtomicRefs(union)
+  const applyRule = (union: UnionRef, expr: ExprRef) => {
+    removeRule(state, rule)
+    const atomicRefs = getAtomicRefs(union)
 
-//     for (const ref of atomicRefs) {
-//       assert(isExprRef(ref) || isParamRef(ref))
+    for (const ref of atomicRefs) {
+      assert(isExprRef(ref))
 
-//       if (expr.depth < ref.depth) {
-//         replaceRefInSemanticData(state, ref, exprRef(ref.id, expr.depth))
-//       }
-//     }
+      if (expr.depth < ref.depth) {
+        replaceRefInSemanticData(state, ref, exprRef(ref.id, expr.depth))
+      }
+    }
 
-//     replaceRefInSemanticData(state, expr, union)
-//   }
+    replaceRefInSemanticData(state, expr, union)
+  }
 
-//   if (isUnionRef(rule.left) && isExprRef(rule.right)) {
-//     applyRule(rule.left, rule.right)
+  if (isUnionRef(rule.left) && isExprRef(rule.right)) {
+    applyRule(rule.left, rule.right)
 
-//     return true
-//   }
+    return true
+  }
 
-//   if (isUnionRef(rule.right) && isExprRef(rule.left)) {
-//     applyRule(rule.right, rule.left)
+  if (isUnionRef(rule.right) && isExprRef(rule.left)) {
+    applyRule(rule.right, rule.left)
 
-//     return true
-//   }
+    return true
+  }
 
-//   return false
-// }
+  return false
+}
 
 // function unionToExprArrowEqualityRule(rule: Rule, state: UnificationState) {
 //   if (!isEqualityRule(rule)) {
@@ -431,25 +393,6 @@ function exprToExprEqualityRule(rule: Rule, state: UnificationState) {
 //   return true
 // }
 
-// function exprToParamHavingArrowEqualityRule(rule: Rule, state: UnificationState) {
-//   if (!isEqualityRule(rule)) {
-//     return false
-//   }
-
-//   if (!isExprRef(rule.left) || !isParamHavingArrowRef(rule.right)) {
-//     return false
-//   }
-
-//   removeRule(state, rule)
-//   replaceRefInSemanticData(state, rule.left, rule.right)
-
-//   if (isExprLikeRef(rule.right)) {
-//     replaceRefInSemanticData(state, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(rule.right))
-//   }
-
-//   return true
-// }
-
 function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
   if (!isEqualityRule(rule)) {
     return false
@@ -473,118 +416,62 @@ function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
   return true
 }
 
-// function arrowToExprEqualityRule(rule: Rule, state: UnificationState) {
-//   if (!isEqualityRule(rule)) {
-//     return false
-//   }
+function arrowToExprEqualityRule(rule: Rule, state: UnificationState) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
 
-//   if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
-//     return false
-//   }
+  if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
 
-//   removeRule(state, rule)
-//   addRule(state, equalityRule(rule.right, rule.left))
+  removeRule(state, rule)
+  addRule(state, equalityRule(rule.right, rule.left))
 
-//   return true
-// }
+  return true
+}
 
-// function exprOrArrowToParamAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function arrowToArrowAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if ((!isExprRef(rule.left) && !isArrowRef(rule.left)) || !isParamRef(rule.right)) {
-//     return false
-//   }
+  if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
+    return false
+  }
 
-//   removeRule(state, rule)
+  const boundParamRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
+  const resultRule = assignabilityRule(rule.left.result, rule.right.result)
 
-//   replaceRefInSemanticData(state, rule.right, rule.left)
-//   replaceRefInSemanticData(state, paramRefToExprRef(rule.right), rule.left)
+  removeRule(state, rule)
+  addRule(state, resultRule)
+  addRules(state, boundParamRules)
 
-//   return true
-// }
+  return true
+}
 
-// function paramToExprAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function arrowToExprAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isParamRef(rule.left) || !isExprRef(rule.right)) {
-//     return false
-//   }
+  if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
 
-//   removeRule(state, rule)
-//   replaceRefInSemanticData(state, rule.left, rule.right)
-//   replaceRefInSemanticData(state, paramRefToExprRef(rule.left), rule.right)
+  const depth = rule.right.depth
 
-//   return true
-// }
+  const params = rule.left.params.map(() => exprRef(nextRefId(state), depth))
+  const result = exprRef(nextRefId(state), depth)
 
-// function paramHavingArrowToExprAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+  const exprArrow = arrowRef(params, result)
 
-//   if (!isParamHavingArrowRef(rule.left) || !isExprRef(rule.right)) {
-//     return false
-//   }
+  assert(isExprLikeArrowRef(exprArrow))
 
-//   const paramRefs = getAtomicRefs(rule.left).filter(isParamRef)
+  replaceRefInSemanticData(state, rule.right, exprArrow)
 
-//   if (paramRefs.length === 0) {
-//     return false
-//   }
-
-//   for (const paramRef of paramRefs) {
-//     replaceRefInSemanticData(state, paramRef, paramRefToExprRef(paramRef))
-//   }
-
-//   return true
-// }
-
-// function arrowToArrowAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
-
-//   if (!isArrowRef(rule.left) || !isArrowRef(rule.right)) {
-//     return false
-//   }
-
-//   const boundParamRules = zipArrays(rule.right.params, rule.left.params, assignabilityRule)
-//   const resultRule = assignabilityRule(rule.left.result, rule.right.result)
-
-//   removeRule(state, rule)
-//   addRule(state, resultRule)
-//   addRules(state, boundParamRules)
-
-//   return true
-// }
-
-// function arrowToExprAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
-
-//   if (!isArrowRef(rule.left) || !isExprRef(rule.right)) {
-//     return false
-//   }
-
-//   const depth = rule.right.depth
-
-//   const params = rule.left.params.map(() => exprRef(nextRefId(state), depth))
-//   const result = exprRef(nextRefId(state), depth)
-
-//   const exprArrow = arrowRef(params, result)
-
-//   assert(isExprLikeArrowRef(exprArrow))
-
-//   replaceRefInSemanticData(state, rule.right, exprArrow)
-//   replaceRefInSemanticData(state, exprRefToParamRef(rule.right), exprLikeRefToParamLikeRef(exprArrow))
-
-//   return true
-// }
+  return true
+}
 
 // function unionEliminationRule(rule: Rule, state: UnificationState) {
 //   if (!isAssignabilityRule(rule)) {
@@ -601,28 +488,28 @@ function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
 //   return true
 // }
 
-// function multipleExprAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function multipleExprAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isExprRef(rule.left) && !isExprRef(rule.left)) {
-//     return false
-//   }
+  if (!isExprRef(rule.left) && !isExprRef(rule.left)) {
+    return false
+  }
 
-//   const rulesToRemove = state.rules.filter(_rule => isAssignabilityRule(_rule) && refsEqual(rule.left, _rule.left))
+  const rulesToRemove = state.rules.filter(_rule => isAssignabilityRule(_rule) && refsEqual(rule.left, _rule.left))
 
-//   if (rulesToRemove.length <= 1) {
-//     return false
-//   }
+  if (rulesToRemove.length <= 1) {
+    return false
+  }
 
-//   const newRule = assignabilityRule(rule.left, intersectionRef(rulesToRemove.map(rule => rule.right)))
+  const newRule = assignabilityRule(rule.left, intersectionRef(rulesToRemove.map(rule => rule.right)))
 
-//   removeRules(state, rulesToRemove)
-//   addRule(state, newRule)
+  removeRules(state, rulesToRemove)
+  addRule(state, newRule)
 
-//   return true
-// }
+  return true
+}
 
 // function multipleExprLikeToExprAssignabilityRule(rule: Rule, state: UnificationState) {
 //   if (!isAssignabilityRule(rule)) {
@@ -655,53 +542,49 @@ function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
 //   return true
 // }
 
-// function exprLikeToExprAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function exprLikeToExprAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isExprRef(rule.right)) {
-//     return false
-//   }
+  if (!isExprRef(rule.right)) {
+    return false
+  }
 
-//   if (isExprRef(rule.left) && rule.right.depth <= rule.left.depth) {
-//     return false
-//   }
+  if (isExprRef(rule.left) && rule.right.depth <= rule.left.depth) {
+    return false
+  }
 
-//   if (!isExprLikeRef(rule.left) && (!isUnionRef(rule.left) || !rule.left.refs.some(isExprLikeRef))) {
-//     return false
-//   }
+  if (!isExprLikeRef(rule.left) && (!isUnionRef(rule.left) || !rule.left.refs.some(isExprLikeRef))) {
+    return false
+  }
 
-//   removeRule(state, rule)
-//   replaceRefInSemanticData(state, rule.right, rule.left)
-//   replaceRefInSemanticData(state, exprRefToParamRef(rule.right), rule.left)
+  removeRule(state, rule)
+  addRule(state, subtypeRule(rule.left, rule.right))
 
-//   return true
-// }
+  return true
+}
 
-// function exprToHigherDepthOrParamHavingArrowAssignabilityRule(rule: Rule, state: UnificationState) {
-//   if (!isAssignabilityRule(rule)) {
-//     return false
-//   }
+function exprToHigherDepthArrowAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
 
-//   if (!isExprRef(rule.left) || !(isExprLikeArrowRef(rule.right) && rule.left.depth < maxExprParamLikeRefDepth(rule.right)) && !isParamHavingArrowRef(rule.right)) {
-//     return false
-//   }
+  if (!isExprRef(rule.left) || !(isExprLikeArrowRef(rule.right) && rule.left.depth < maxExprLikeRefDepth(rule.right))) {
+    return false
+  }
 
-//   const depth = rule.left.depth
+  const depth = rule.left.depth
 
-//   const params = rule.right.params.map(() => exprRef(nextRefId(state), depth))
-//   const result = exprRef(nextRefId(state), depth)
+  const params = rule.right.params.map(() => exprRef(nextRefId(state), depth))
+  const result = exprRef(nextRefId(state), depth)
 
-//   const exprArrow = arrowRef(params, result)
+  const exprArrow = arrowRef(params, result)
 
-//   assert(isExprLikeArrowRef(exprArrow))
+  replaceRefInSemanticData(state, rule.left, exprArrow)
 
-//   replaceRefInSemanticData(state, rule.left, exprArrow)
-//   replaceRefInSemanticData(state, exprRefToParamRef(rule.left), exprLikeRefToParamLikeRef(exprArrow))
-
-//   return true
-// }
+  return true
+}
 
 // function somethingToUnionAssignabilityRule(rule: Rule, state: UnificationState) {
 //   if (!isAssignabilityRule(rule)) {
@@ -722,40 +605,34 @@ function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
 // }
 
 const unifiers = [
-  // // Error checks
-  // arrowCardinalityRule,
-  // voidAssignabilityRule,
-  // arrowToPredefinedRefEqualityAssignabilityRule,
-  // differentPredefinedRefsEqualityAssignabilityRule,
-  // // Trivial rules
+  // Error checks
+  arrowCardinalityRule,
+  voidAssignabilityRule,
+  arrowToPredefinedRefEqualityAssignabilityRule,
+  differentPredefinedRefsEqualityAssignabilityRule,
+  // Trivial rules
   // trivialRuleEliminationRule,
-  // // Subtypes
-  // multipleSubtypeRule,
-  // subtypeReplacementRule,
-  // // Unions
-  // unionToExprEqualityRule,
+  // Unions
+  unionToExprEqualityRule,
   // unionToExprArrowEqualityRule,
   // somethingToUnionAssignabilityRule,
-  // // Parameters
-  // paramToExprEqualityRule,
-  // exprToParamHavingArrowEqualityRule,
-  // exprOrArrowToParamAssignabilityRule,
-  // paramToExprAssignabilityRule,
-  // paramHavingArrowToExprAssignabilityRule,
-  // // Expressions
+  // Expressions
   exprToExprEqualityRule,
   exprToArrowEqualityRule,
-  // arrowToExprEqualityRule,
-  // arrowToArrowEqualityRule,
-  // arrowToArrowAssignabilityRule,
-  // exprToHigherDepthOrParamHavingArrowAssignabilityRule,
-  // arrowToExprAssignabilityRule,
+  arrowToExprEqualityRule,
+  arrowToArrowEqualityRule,
+  arrowToArrowAssignabilityRule,
+  exprToHigherDepthArrowAssignabilityRule,
+  arrowToExprAssignabilityRule,
   // multipleExprLikeToExprAssignabilityRule,
-  // exprLikeToExprAssignabilityRule,
-  // multipleExprAssignabilityRule,
-  // // Union elimination
+  exprLikeToExprAssignabilityRule,
+  multipleExprAssignabilityRule,
+  // Subtypes
+  multipleSubtypeRule,
+  subtypeReplacementRule,
+  // Union elimination
   // unionEliminationRule,
-  // // Predefined types
+  // Predefined types
   predefinedRefEqualityAssignabilityRule,
 ]
 
