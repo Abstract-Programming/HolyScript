@@ -1,5 +1,5 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
-import { getLetStatementsAssignedValues } from './frontend/let-statements-assigned-values.ts'
+import { getLetStatementsAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
@@ -8,6 +8,7 @@ import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getDeclarationUsages } from './frontend/declaration-usages.ts'
+import { getLetVariableCalls } from './frontend/let-variable-calls.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsRules } from './frontend/terms-rule-builder.ts'
@@ -29,6 +30,12 @@ import fs from 'node:fs'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
+
+  if (lexerResult.errors.length !== 0) {
+    console.log('Lexer errors', lexerResult.errors)
+
+    throw new Error('Lexer errors')
+  }
 
   const cstParseResult = parseCst(lexerResult.tokens)
 
@@ -104,14 +111,14 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
 
-    const letStatementsAssignedValues = getLetStatementsAssignedValues(refsDeclarations, term)
+    const letVariablesAssignedValues = getLetStatementsAssignedValues(refsDeclarations, term)
 
     const termsDepths = getTermsDepths(refsDeclarations, term)
 
     const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, term)
 
     if (arrowsAsLowerDepthArguments.length !== 0) {
-      throw new Error('arrow is passed to higher depth function')
+      throw new Error('Arrow is passed to higher depth function')
       throw arrowsAsLowerDepthArguments
     }
 
@@ -121,7 +128,14 @@ export const compileSourceCode = (sourceCode: string) => {
       arrowsIsTotal.set(arrow, totality === 'total')
     }
 
-    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, letStatementsAssignedValues, term)
+    const letVariableCalls = getLetVariableCalls(refsDeclarations, term)
+
+    if (letVariableCalls.length !== 0) {
+      throw new Error('Let variable call')
+      throw letVariableCalls
+    }
+
+    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, letVariablesAssignedValues, term)
 
     fs.writeFileSync('log', getStepByStepLog({ ...unificationState, nonTermRefIds: new Set() }))
     // console.log(unificationState.globalsRefs)

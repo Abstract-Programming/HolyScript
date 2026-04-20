@@ -1,4 +1,4 @@
-import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
 import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -39,9 +39,22 @@ const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileS
 const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicForStatement(
   O.map(node.children['var-declaration-statement']?.[0], parseVarDeclarationStatementCstNode),
   O.map(node.children['expression-2']?.[0], parseExpression2CstNode),
-  O.map(node.children['expression-statement']?.[0], parseExpressionStatementCstNode),
+  O.map(node.children['basic-for-statement-update']?.[0], parseBasicForStatementUpdateCstNode),
   parseStatementCstNode(node.children['statement'][0])
 )
+
+const parseBasicForStatementUpdateCstNode = (node: BasicForStatementUpdateCstNode) => {
+  if ('expression-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
+    return parseExpressionStatementCstNode(node.children['expression-statement'][0])
+  }
+
+  if ('assignment-statement' in node.children) {
+    return parseAssignmentStatementCstNode(node.children['assignment-statement'][0])
+  }
+
+  F.absurd(node.children)
+}
 
 const parseExpressionStatementCstNode = (node: ExpressionStatementCstNode) => expressionStatementCstNode(parseExpression2CstNode(node.children['expression-2'][0]))
 

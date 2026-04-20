@@ -63,7 +63,7 @@ const getArrowReturnedExpressions = (state: TraverseState, term: ArrowExpression
 
 // SECTION Methods
 
-export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, letStatementsAssignedValues: ReadonlyMap<LetStatement, Expression[]>, term: RootConstStatement) => {
+export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, letVariablesAssignedValues: ReadonlyMap<LetStatement, Expression[]>, term: RootConstStatement) => {
   const termsRefs = new Map<TraversableTerm, Ref>()
   const arrowsToHandle = new Set<ArrowExpression>()
   const globalsRefs = new Map<string, Ref>()
@@ -110,7 +110,7 @@ export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nul
     }
   }
 
-  for (const [term, assignedValues] of letStatementsAssignedValues) {
+  for (const [term, assignedValues] of letVariablesAssignedValues) {
     const targetRef = getTermRefU(state, term)
 
     const subtypeRefs: Array<ExprRef> = []

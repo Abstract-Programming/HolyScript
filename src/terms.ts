@@ -36,7 +36,7 @@ export type FunctionCallExpression = Readonly<{ type: 'function-call-expression'
 
 export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
 
-export type BasicForStatement = Readonly<{ type: 'basic-for-statement', init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement }>
+export type BasicForStatement = Readonly<{ type: 'basic-for-statement', init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement }>
 
 export type ArrowBody =
   | BlockStatement
@@ -121,7 +121,7 @@ export const functionCallExpression = (func: Expression, args: ReadonlyArray<Exp
 
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
 
-export const basicForStatement = (init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement) => <const>{ type: 'basic-for-statement', init, condition, update, body }
+export const basicForStatement = (init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement) => <const>{ type: 'basic-for-statement', init, condition, update, body }
 
 // SECTION Predicates
 

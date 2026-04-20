@@ -9,18 +9,18 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  readonly letStatementsValues: Map<LetStatement, Array<Expression>>
+  readonly letVariablesValues: Map<LetStatement, Array<Expression>>
   readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods
 
 export const getLetStatementsAssignedValues = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
-  const letStatementsValues = new Map<LetStatement, Array<Expression>>()
+  const letVariablesValues = new Map<LetStatement, Array<Expression>>()
 
-  traverseTerm({ letStatementsValues, refsDeclarations }, term)
+  traverseTerm({ letVariablesValues, refsDeclarations }, term)
 
-  return letStatementsValues
+  return letVariablesValues
 }
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
@@ -32,7 +32,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'let-statement': {
-      MA.add(state.letStatementsValues, term, term.value)
+      MA.add(state.letVariablesValues, term, term.value)
 
       traverseTerm(state, term.value)
 
@@ -86,7 +86,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       assert(NL.isSome(declaration) && isLetStatement(declaration))
 
-      MA.add(state.letStatementsValues, declaration, term.value)
+      MA.add(state.letVariablesValues, declaration, term.value)
 
       break
     }

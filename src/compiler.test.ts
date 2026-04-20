@@ -3862,7 +3862,7 @@ Deno.test('Case 142 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Non let assignments')
 })
 
 Deno.test('Case 143 test', async () => {
@@ -3876,7 +3876,7 @@ Deno.test('Case 143 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 144 test', async () => {
@@ -3891,7 +3891,7 @@ Deno.test('Case 144 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Void to something assignability error')
 })
 
 Deno.test('Case 145 test', async () => {
@@ -3904,7 +3904,7 @@ Deno.test('Case 145 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 146 test', async () => {
@@ -3915,7 +3915,7 @@ Deno.test('Case 146 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 147 test', async () => {
@@ -3933,7 +3933,7 @@ Deno.test('Case 147 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 148 test', async () => {
@@ -3945,7 +3945,7 @@ Deno.test('Case 148 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 149 test', async () => {
@@ -3957,7 +3957,7 @@ Deno.test('Case 149 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow calls')
 })
 
 Deno.test('Case 150 test', async () => {
@@ -3986,5 +3986,68 @@ Deno.test('Case 150 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error)
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow is passed to higher depth function')
 })
+
+Deno.test('Case 151 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      let b = c
+      b = d
+      b()
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Let variable call')
+})
+
+Deno.test('Case 152 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      let b = c
+      b = d
+      const e = b
+      e()
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Let variable call')
+})
+
+
+Deno.test('Case 153 test', async () => {
+  const sourceCode = `
+  const a = () => {
+      let b = c
+
+      b = d
+
+      const e = (f) => {
+        b = f
+
+        return f
+      }
+
+      return e
+    }
+`
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Let variable call')
+})
+
+// Deno.test('Case 154 test', async () => {
+//   const sourceCode = `
+//     const mapArray = (array, func) => {
+//       const result = emptyArray()
+//       const end = length(array)
+
+//       for (let i = start; !reached(i, end); i = next(i)) {
+//         push(result, func(getByIndex(array, i)))
+//       }
+
+//       return result
+//     }
+// `
+
+//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Let variable call')
+// })

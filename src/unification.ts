@@ -287,6 +287,24 @@ function unionToExprEqualityRule(rule: Rule, state: UnificationState) {
   return false
 }
 
+function unionToExprAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isUnionRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state, rule)
+
+  for (const ref of rule.left.refs) {
+    addRule(state, assignabilityRule(ref, rule.right))
+  }
+
+  return true
+}
+
 function exprToArrowEqualityRule(rule: Rule, state: UnificationState) {
   if (!isEqualityRule(rule)) {
     return false
@@ -467,6 +485,7 @@ const unifiers = [
   differentPredefinedRefsEqualityAssignabilityRule,
   // Unions
   unionToExprEqualityRule,
+  unionToExprAssignabilityRule,
   // Expressions
   exprToExprEqualityRule,
   exprToArrowEqualityRule,

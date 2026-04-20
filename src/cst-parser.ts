@@ -188,10 +188,22 @@ export type BasicForStatementCstNode = CstNode & {
   name: 'basic-for-statement'
   children: {
     'var-declaration-statement'?: [VarDeclarationStatementCstNode]
-    'expression-statement'?: [ExpressionStatementCstNode]
+    'basic-for-statement-update'?: [BasicForStatementUpdateCstNode]
     'expression-2'?: [Expression2CstNode]
     'statement': [StatementCstNode]
   }
+}
+
+export type BasicForStatementUpdateCstNode = CstNode & {
+  name: 'basic-for-statement-update'
+    children: (
+    | {
+    'assignment-statement': [AssignmentStatementCstNode]
+    }
+    | {
+    'expression-statement': [ExpressionStatementCstNode]
+    }
+  )
 }
 
 export type ExpressionStatementCstNode = CstNode & {
@@ -384,10 +396,17 @@ class HolyScriptCstParser extends CstParser {
       })
       this.CONSUME2(semicolonToken)
       this.OPTION3(() => {
-        this.SUBRULE(expressionStatement)
+        this.SUBRULE(basicForStatementUpdate)
       })
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)
+    })
+
+    const basicForStatementUpdate = this.RULE('basic-for-statement-update', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(assignmentStatement) },
+        { ALT: () => this.SUBRULE(expressionStatement) },
+      ])
     })
 
     this.performSelfAnalysis()
