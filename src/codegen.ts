@@ -86,7 +86,9 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
     return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
   })
 
-  return `export type $${capitalize(statement.name)}<${refs.join(', ')}> = {
+  const angleRefs = refs.length !== 0 ? `<${refs.join(', ')}>` : ''
+
+  return `export type $${capitalize(statement.name)}${angleRefs} = {
 ${Array.from(state.globalsRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref, state)},`).join('\n')}
 }`
 }
@@ -116,7 +118,10 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       const refs = globalExprRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => serializeRefToCode(ref, state))
 
-      const context = state.globalsRefs.size !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => ` : ''
+      const context = state.globalsRefs.size !== 0
+        ? angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => `
+          : `($: $${capitalize(term.name)}) => `
+        : ''
 
       return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
     }
@@ -182,7 +187,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'block-statement': {
-      return '{\n' + term.statements.map(statement => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('') + ' '.repeat(offset) + '}'
+      return term.statements.length !== 0 ? ('{\n' + term.statements.map(statement => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('') + ' '.repeat(offset) + '}') : '{ }'
     }
 
     case 'return-statement': {
