@@ -95,29 +95,31 @@ export const maxExprLikeRefDepth = (ref: ExprLikeRef): number => {
   F.absurd(ref)
 }
 
-const atomicRefsOfExprRef = (ref: ExprRef) => [ref]
+const exprRefsOfExprRef = (ref: ExprRef) => [ref]
 
-const atomicRefsOfArrowRef = (ref: ArrowRef) => uniqueRefs([...ref.params, ref.result].flatMap(getAtomicRefs))
+const exprRefsOfArrowRef = (ref: ArrowRef) => [...ref.params, ref.result].flatMap(_getExprRefs)
 
-const atomicRefsOfUnionRef = (ref: UnionRef) => uniqueRefs(ref.refs.flatMap(getAtomicRefs))
+const exprRefsOfUnionRef = (ref: UnionRef) => ref.refs.flatMap(_getExprRefs)
 
-const atomicRefsOfIntersectionRef = (ref: IntersectionRef) => uniqueRefs(ref.refs.flatMap(getAtomicRefs))
+const exprRefsOfIntersectionRef = (ref: IntersectionRef) => ref.refs.flatMap(_getExprRefs)
 
-const atomicRefsOfVoidRef = (ref: VoidRef) => [ref]
+const exprRefsOfVoidRef = (_ref: VoidRef) => []
 
-const atomicRefsOfBooleanRef = (ref: BooleanRef) => [ref]
+const exprRefsOfBooleanRef = (_ref: BooleanRef) => []
 
-export const getAtomicRefs = (ref: Ref): ReadonlyArray<Ref> => {
+const _getExprRefs = (ref: Ref): ReadonlyArray<ExprRef> => {
   switch (ref.type) {
-    case 'expr': return atomicRefsOfExprRef(ref)
-    case 'arrow': return atomicRefsOfArrowRef(ref)
-    case 'union': return atomicRefsOfUnionRef(ref)
-    case 'intersection': return atomicRefsOfIntersectionRef(ref)
-    case 'void': return atomicRefsOfVoidRef(ref)
-    case 'boolean': return atomicRefsOfBooleanRef(ref)
+    case 'expr': return exprRefsOfExprRef(ref)
+    case 'arrow': return exprRefsOfArrowRef(ref)
+    case 'union': return exprRefsOfUnionRef(ref)
+    case 'intersection': return exprRefsOfIntersectionRef(ref)
+    case 'void': return exprRefsOfVoidRef(ref)
+    case 'boolean': return exprRefsOfBooleanRef(ref)
     default: F.absurd(ref)
   }
 }
+
+export const getExprRefs = (ref: Ref) => uniqueRefs(_getExprRefs(ref))
 
 // Predicates
 
@@ -217,8 +219,8 @@ export const refsEqualC = (ref1: Ref) => (ref2: Ref) => refsEqual(ref1, ref2)
 
 export const refArraysEqual = (refs1: ReadonlyArray<Ref>, refs2: ReadonlyArray<Ref>) => refs1.length === refs2.length && zipArrays(refs1, refs2, refsEqual).every(Boolean)
 
-export const uniqueRefs = (refs: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
-  const result: Array<Ref> = []
+export const uniqueRefs = <T extends Ref>(refs: ReadonlyArray<T>): ReadonlyArray<T> => {
+  const result: Array<T> = []
 
   for (const ref of refs) {
     if (!result.some(refsEqualC(ref))) {

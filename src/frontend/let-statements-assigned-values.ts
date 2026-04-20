@@ -1,4 +1,4 @@
-import { isLetStatement, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { isLetStatement, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration, LetStatement } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as NL from '@awerlogus/data-types/lib/nilable.js'
@@ -9,18 +9,18 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  readonly varDeclarationsValues: Map<VarDeclaration, Array<Expression>>
+  readonly letStatementsValues: Map<LetStatement, Array<Expression>>
   readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Methods
 
-export const getLetVariablesAssignedValues = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
-  const varDeclarationsValues = new Map<VarDeclaration, Array<Expression>>()
+export const getLetStatementsAssignedValues = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+  const letStatementsValues = new Map<LetStatement, Array<Expression>>()
 
-  traverseTerm({ varDeclarationsValues, refsDeclarations }, term)
+  traverseTerm({ letStatementsValues, refsDeclarations }, term)
 
-  return varDeclarationsValues
+  return letStatementsValues
 }
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
@@ -32,7 +32,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'let-statement': {
-      MA.add(state.varDeclarationsValues, term, term.value)
+      MA.add(state.letStatementsValues, term, term.value)
 
       traverseTerm(state, term.value)
 
@@ -86,7 +86,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       assert(NL.isSome(declaration) && isLetStatement(declaration))
 
-      MA.add(state.varDeclarationsValues, declaration, term.value)
+      MA.add(state.letStatementsValues, declaration, term.value)
 
       break
     }

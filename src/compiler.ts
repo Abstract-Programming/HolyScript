@@ -1,5 +1,5 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
-import { getLetVariablesAssignedValues } from './frontend/let-variables-assigned-values.ts'
+import { getLetStatementsAssignedValues } from './frontend/let-statements-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
@@ -25,6 +25,7 @@ import { parseRootCstNode } from './parser.ts'
 import { isExprRef } from './references.ts'
 import { parseCst } from './cst-parser.ts'
 import assert from 'node:assert'
+import fs from 'node:fs'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -103,7 +104,7 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
 
-    const letVariablesAssignedValues = getLetVariablesAssignedValues(refsDeclarations, term)
+    const letStatementsAssignedValues = getLetStatementsAssignedValues(refsDeclarations, term)
 
     const termsDepths = getTermsDepths(refsDeclarations, term)
 
@@ -120,13 +121,13 @@ export const compileSourceCode = (sourceCode: string) => {
       arrowsIsTotal.set(arrow, totality === 'total')
     }
 
-    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, term)
+    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, letStatementsAssignedValues, term)
 
-    console.log(getStepByStepLog(unificationState).slice(0, 20000))
+    fs.writeFileSync('log', getStepByStepLog({ ...unificationState, nonTermRefIds: new Set() }))
     // console.log(unificationState.globalsRefs)
-    // console.log(unificationState.termsRefs)
+    // console.dir(unificationState.termsRefs, { depth: 10 })
 
-    unifyState(unificationState)
+    // unifyState(unificationState)
 
     assert(unificationState.rules.every(isAssignabilityRule))
 

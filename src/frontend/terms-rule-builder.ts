@@ -1,7 +1,7 @@
-import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
-import { arrowRef, booleanRef, exprRef, isExprRef, Ref, voidRef } from '../references.ts'
-import { assignabilityRule, equalityRule, Rule, subtypeRule } from '../rules.ts'
+import { ArrowExpression, Expression, LetStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { arrowRef, booleanRef, ExprRef, exprRef, isExprRef, Ref, unionRef, voidRef } from '../references.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
+import { assignabilityRule, equalityRule, Rule } from '../rules.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -63,7 +63,7 @@ const getArrowReturnedExpressions = (state: TraverseState, term: ArrowExpression
 
 // SECTION Methods
 
-export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, term: RootConstStatement) => {
+export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, letStatementsAssignedValues: ReadonlyMap<LetStatement, Expression[]>, term: RootConstStatement) => {
   const termsRefs = new Map<TraversableTerm, Ref>()
   const arrowsToHandle = new Set<ArrowExpression>()
   const globalsRefs = new Map<string, Ref>()
@@ -96,16 +96,41 @@ export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const ref = getTermRefU(state, arrow)
     const paramRefs = arrow.params.map(getTermRefUC(state))
-    const resultRef = newExprRef(state, getTermDepth(state, arrow.body))
-
-    addRule(state, subtypeRule(arrowRef(paramRefs, resultRef), ref))
 
     if (isFunctionTotal(state, arrow)) {
-      for (const expr of getArrowReturnedExpressions(state, arrow)) {
-        addRule(state, subtypeRule(getTermRefU(state, expr), resultRef))
-      }
+      const returnExpressions = getArrowReturnedExpressions(state, arrow)
+      const returnRefs = returnExpressions.map(getTermRefUC(state))
+
+      addRule(state, equalityRule(ref, arrowRef(paramRefs, unionRef(returnRefs))))
     } else {
+      const resultRef = newExprRef(state, Number.POSITIVE_INFINITY)
+
+      addRule(state, equalityRule(ref, arrowRef(paramRefs, resultRef)))
       addRule(state, equalityRule(resultRef, voidRef))
+    }
+  }
+
+  for (const [term, assignedValues] of letStatementsAssignedValues) {
+    const targetRef = getTermRefU(state, term)
+
+    const subtypeRefs: Array<ExprRef> = []
+
+    assert(isExprRef(targetRef))
+
+    for (const value of assignedValues) {
+      const valueRef = getTermRefU(state, value)
+
+      assert(isExprRef(valueRef))
+
+      if (targetRef.depth < valueRef.depth) {
+        addRule(state, assignabilityRule(valueRef, targetRef))
+      } else {
+        subtypeRefs.push(valueRef)
+      }
+    }
+
+    if (subtypeRefs.length !== 0) {
+      addRule(state, equalityRule(targetRef, unionRef(subtypeRefs)))
     }
   }
 
@@ -159,18 +184,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'assignment-statement': {
       traverseTerm(state, term.target)
       traverseTerm(state, term.value)
-
-      const targetRef = state.termsRefs.get(term.target)
-      const valueRef = state.termsRefs.get(term.value)
-
-      assert(O.isSome(targetRef) && isExprRef(targetRef))
-      assert(O.isSome(valueRef) && isExprRef(valueRef))
-
-      if (targetRef.depth < valueRef.depth) {
-        addRule(state, assignabilityRule(valueRef, targetRef))
-      } else {
-        addRule(state, subtypeRule(valueRef, targetRef))
-      }
 
       break
     }
@@ -300,14 +313,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'let-statement': {
       traverseTerm(state, term.value)
       setTermNewExprRef(state, term)
-
-      const valueRef = state.termsRefs.get(term.value)
-      const termRef = state.termsRefs.get(term)
-
-      assert(O.isSome(valueRef))
-      assert(O.isSome(termRef))
-
-      addRule(state, equalityRule(termRef, valueRef))
 
       break
     }
