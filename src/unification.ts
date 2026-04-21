@@ -158,7 +158,7 @@ function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: Unifi
   return false
 }
 
-function differentPredefinedRefsEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
+function predefinedRefsEqualityAssignabilityRule(rule: Rule, state: UnificationState) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
@@ -170,6 +170,8 @@ function differentPredefinedRefsEqualityAssignabilityRule(rule: Rule, _state: Un
   if (!refsEqual(rule.left, rule.right)) {
     throw new Error(`${serializeRef(rule.left)} to ${serializeRef(rule.right)} ${ruleName(rule)}`)
   }
+
+  removeRule(state, rule)
 
   return false
 }
@@ -482,7 +484,7 @@ const unifiers = [
   arrowCardinalityRule,
   voidAssignabilityRule,
   arrowToPredefinedRefEqualityAssignabilityRule,
-  differentPredefinedRefsEqualityAssignabilityRule,
+  predefinedRefsEqualityAssignabilityRule,
   // Unions
   unionToExprEqualityRule,
   unionToExprAssignabilityRule,

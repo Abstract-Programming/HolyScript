@@ -55,8 +55,6 @@ const getTermRefUC = (state: TraverseState) => (term: TraversableTerm) => getTer
 
 const getTermRefU = (state: TraverseState, term: TraversableTerm) => M.getUnsafe(state.termsRefs, term)
 
-const getTermDepth = (state: TraverseState, term: TraversableTerm) => M.getUnsafe(state.termsDepths, term)
-
 const isFunctionTotal = (state: TraverseState, term: ArrowExpression) => M.getUnsafe(state.arrowsTotalities, term)
 
 const getArrowReturnedExpressions = (state: TraverseState, term: ArrowExpression) => M.getUnsafe(state.arrowsReturnedExpressions, term)
@@ -202,9 +200,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       if (O.isSome(term.condition)) {
         traverseTerm(state, term.condition)
 
-        const conditionRef = state.termsRefs.get(term.condition)
-
-        assert(O.isSome(conditionRef))
+        const conditionRef = getTermRefU(state, term.condition)
 
         addRule(state, equalityRule(booleanRef, conditionRef))
       }
@@ -221,9 +217,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'do-while-statement': {
       traverseTerm(state, term.condition)
 
-      const conditionRef = state.termsRefs.get(term.condition)
-
-      assert(O.isSome(conditionRef))
+      const conditionRef = getTermRefU(state, term.condition)
 
       addRule(state, equalityRule(booleanRef, conditionRef))
 
@@ -249,9 +243,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'const-statement': {
       traverseTerm(state, term.value)
 
-      const valueRef = state.termsRefs.get(term.value)
-
-      assert(O.isSome(valueRef))
+      const valueRef = getTermRefU(state, term.value)
 
       state.termsRefs.set(term, valueRef)
 
@@ -269,9 +261,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'while-statement': {
       traverseTerm(state, term.condition)
 
-      const conditionRef = state.termsRefs.get(term.condition)
-
-      assert(O.isSome(conditionRef))
+      const conditionRef = getTermRefU(state, term.condition)
 
       addRule(state, equalityRule(booleanRef, conditionRef))
 
@@ -301,9 +291,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         break
       }
 
-      const declarationRef = state.termsRefs.get(declaration)
-
-      assert(O.isSome(declarationRef))
+      const declarationRef = getTermRefU(state, declaration)
 
       state.termsRefs.set(term, declarationRef)
 
@@ -320,9 +308,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'if-statement': {
       traverseTerm(state, term.condition)
 
-      const conditionRef = state.termsRefs.get(term.condition)
-
-      assert(O.isSome(conditionRef))
+      const conditionRef = getTermRefU(state, term.condition)
 
       addRule(state, equalityRule(booleanRef, conditionRef))
 
@@ -331,6 +317,52 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       if (O.isSome(term.elseStatement)) {
         traverseTerm(state, term.elseStatement)
       }
+
+      break
+    }
+
+
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
+      setTermNewExprRef(state, term)
+
+      const exprRef = getTermRefU(state, term.expression)
+      const ref = getTermRefU(state, term)
+
+      addRule(state, equalityRule(exprRef, booleanRef))
+      addRule(state, equalityRule(ref, booleanRef))
+
+      break
+    }
+
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+      setTermNewExprRef(state, term)
+
+      const leftRef = getTermRefU(state, term.left)
+      const rightRef = getTermRefU(state, term.right)
+      const ref = getTermRefU(state, term)
+
+      addRule(state, equalityRule(leftRef, booleanRef))
+      addRule(state, equalityRule(rightRef, booleanRef))
+      addRule(state, equalityRule(ref, booleanRef))
+
+      break
+    }
+
+    case 'or-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+      setTermNewExprRef(state, term)
+
+      const leftRef = getTermRefU(state, term.left)
+      const rightRef = getTermRefU(state, term.right)
+      const ref = getTermRefU(state, term)
+
+      addRule(state, equalityRule(leftRef, booleanRef))
+      addRule(state, equalityRule(rightRef, booleanRef))
+      addRule(state, equalityRule(ref, booleanRef))
 
       break
     }

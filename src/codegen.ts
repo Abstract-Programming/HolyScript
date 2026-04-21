@@ -222,6 +222,18 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
     }
 
+    case 'negation-expression': {
+      return `!${codegenNode(term.expression, state, offset)}`
+    }
+
+    case 'and-expression': {
+      return `(${codegenNode(term.left, state, offset)} && ${codegenNode(term.right, state, offset)})`
+    }
+
+    case 'or-expression': {
+      return `(${codegenNode(term.left, state, offset)} || ${codegenNode(term.right, state, offset)})`
+    }
+
     default: F.absurd(term)
   }
 }

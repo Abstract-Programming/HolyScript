@@ -202,6 +202,32 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
+
+      state.termsDepths.set(term, state.currentDepth)
+
+      break
+    }
+
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+
+      state.termsDepths.set(term, state.currentDepth)
+
+      break
+    }
+
+    case 'or-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+
+      state.termsDepths.set(term, state.currentDepth)
+
+      break
+    }
+
     default: {
       F.absurd(term)
     }

@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -62,11 +62,40 @@ export type Expression1CstNode = CstNode & {
   )
 }
 
-export type Expression2CstNode = CstNode & {
-  name: 'expression-2'
+export type ExpressionCallCstNode = CstNode & {
+  name: 'expression-call'
   children: {
     'expression-1': [Expression1CstNode]
     'argument-list': Array<ArgumentListCstNode>
+  }
+}
+
+export type ExpressionUnaryCstNode = CstNode & {
+  name: 'expression-unary'
+  children: {
+    'negation'?: Array<IToken>
+    'expression-call': [ExpressionCallCstNode]
+  }
+}
+
+export type ExpressionAndCstNode = CstNode & {
+  name: 'expression-and'
+  children: {
+    'expression-unary': Array<ExpressionUnaryCstNode>
+  }
+}
+
+export type ExpressionOrCstNode = CstNode & {
+  name: 'expression-or'
+  children: {
+    'expression-and': Array<ExpressionAndCstNode>
+  }
+}
+
+export type Expression2CstNode = CstNode & {
+  name: 'expression-2'
+  children: {
+    'expression-or': [ExpressionOrCstNode]
   }
 }
 
@@ -196,12 +225,12 @@ export type BasicForStatementCstNode = CstNode & {
 
 export type BasicForStatementUpdateCstNode = CstNode & {
   name: 'basic-for-statement-update'
-    children: (
+  children: (
     | {
-    'assignment-statement': [AssignmentStatementCstNode]
+      'assignment-statement': [AssignmentStatementCstNode]
     }
     | {
-    'expression-statement': [ExpressionStatementCstNode]
+      'expression-statement': [ExpressionStatementCstNode]
     }
   )
 }
@@ -273,11 +302,38 @@ class HolyScriptCstParser extends CstParser {
       ])
     })
 
-    const expression2 = this.RULE('expression-2', () => {
+    const expressionCall = this.RULE('expression-call', () => {
       this.SUBRULE(expression1)
       this.MANY(() => {
         this.SUBRULE(argumentList)
       })
+    })
+
+    const expressionUnary = this.RULE('expression-unary', () => {
+      this.MANY(() => {
+        this.CONSUME(negationToken)
+      })
+      this.SUBRULE(expressionCall)
+    })
+
+    const expressionAnd = this.RULE('expression-and', () => {
+      this.SUBRULE(expressionUnary)
+      this.MANY(() => {
+        this.CONSUME(andToken)
+        this.SUBRULE2(expressionUnary)
+      })
+    })
+
+    const expressionOr = this.RULE('expression-or', () => {
+      this.SUBRULE(expressionAnd)
+      this.MANY(() => {
+        this.CONSUME(orToken)
+        this.SUBRULE2(expressionAnd)
+      })
+    })
+
+    const expression2 = this.RULE('expression-2', () => {
+      this.SUBRULE(expressionOr)
     })
 
     const blockStatement = this.RULE('block-statement', () => {

@@ -14,9 +14,15 @@ export type ReturnStatement = Readonly<{ type: 'return-statement', expression: E
 
 export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Expression }>
 
+export type NegationExpression = Readonly<{ type: 'negation-expression', expression: Expression }>
+
+export type OrExpression = Readonly<{ type: 'or-expression', left: Expression, right: Expression }>
+
 export type ConstStatement = Readonly<{ type: 'const-statement', name: string, value: Expression }>
 
 export type ExpressionStatement = Readonly<{ type: 'expression-statement', expression: Expression }>
+
+export type AndExpression = Readonly<{ type: 'and-expression', left: Expression, right: Expression }>
 
 export type BlockStatement = Readonly<{ type: 'block-statement', statements: ReadonlyArray<Statement> }>
 
@@ -24,11 +30,11 @@ export type WhileStatement = Readonly<{ type: 'while-statement', condition: Expr
 
 export type RegularParameterDeclaration = Readonly<{ type: 'regular-parameter-declaration', name: string }>
 
-export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
-
 export type RootConstStatement = Readonly<{ type: 'root-const-statement', name: string, value: ArrowExpression }>
 
 export type DoWhileStatement = Readonly<{ type: 'do-while-statement', body: BlockStatement, condition: Expression }>
+
+export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
 
 export type ArrowExpression = Readonly<{ type: 'arrow-expression', params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody }>
 
@@ -47,8 +53,11 @@ export type ParameterDeclaration =
 
 export type Expression =
   | FunctionCallExpression
+  | NegationExpression
   | ArrowExpression
   | RefExpression
+  | AndExpression
+  | OrExpression
 
 export type Statement =
   | EmptyReturnStatement
@@ -74,6 +83,7 @@ export type TraversableTerm =
   | ExpressionStatement
   | AssignmentStatement
   | RootConstStatement
+  | NegationExpression
   | BasicForStatement
   | DoWhileStatement
   | ArrowExpression
@@ -82,8 +92,10 @@ export type TraversableTerm =
   | BlockStatement
   | WhileStatement
   | RefExpression
+  | AndExpression
   | LetStatement
   | IfStatement
+  | OrExpression
 
 export type Term = TraversableTerm | Root
 
@@ -99,9 +111,15 @@ export const returnStatement = (expression: Expression) => <const>{ type: 'retur
 
 export const letStatement = (name: string, value: Expression) => <const>{ type: 'let-statement', name, value }
 
+export const negationExpression = (expression: Expression) => <const>{ type: 'negation-expression', expression }
+
+export const orExpression = (left: Expression, right: Expression) => <const>{ type: 'or-expression', left, right }
+
 export const constStatement = (name: string, value: Expression) => <const>{ type: 'const-statement', name, value }
 
 export const regularParameterDeclaration = (name: string) => <const>{ type: 'regular-parameter-declaration', name }
+
+export const andExpression = (left: Expression, right: Expression) => <const>{ type: 'and-expression', left, right }
 
 export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{ type: 'block-statement', statements }
 
@@ -129,9 +147,13 @@ export const isRoot = (term: Term): term is Root => term.type === 'root'
 
 export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
 
+export const isOrExpression = (term: Term): term is OrExpression => term.type === 'or-expression'
+
 export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
 
 export const isRefExpression = (term: Term): term is RefExpression => term.type === 'ref-expression'
+
+export const isAndExpression = (term: Term): term is AndExpression => term.type === 'and-expression'
 
 export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
 
@@ -147,6 +169,8 @@ export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term
 
 export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
 
+export const isNegationExpression = (term: Term): term is NegationExpression => term.type === 'negation-expression'
+
 export const isRootConstStatement = (term: Term): term is RootConstStatement => term.type === 'root-const-statement'
 
 export const isAssignmentStatement = (term: Term): term is AssignmentStatement => term.type === 'assignment-statement'
@@ -161,7 +185,13 @@ export const isParameterDeclaration = (term: Term): term is ParameterDeclaration
 
 export const isRegularParameterDeclaration = (term: Term): term is RegularParameterDeclaration => term.type === 'regular-parameter-declaration'
 
-export const isExpression = (term: Term): term is Expression => isFunctionCallExpression(term) || isArrowExpression(term) || isRefExpression(term)
+export const isExpression = (term: Term): term is Expression =>
+  isFunctionCallExpression(term) ||
+isNegationExpression(term) ||
+  isArrowExpression(term) ||
+  isRefExpression(term) ||
+  isAndExpression(term) ||
+  isOrExpression(term)
 
 export const isStatement = (term: Term): term is Statement =>
   isEmptyReturnStatement(term) ||

@@ -34,6 +34,12 @@ export const arrowToken = createToken({ name: 'arrow', pattern: /=>/ })
 
 export const equalsToken = createToken({ name: 'equals', pattern: /=/ })
 
+export const negationToken = createToken({ name: 'negation', pattern: /!/ })
+
+export const andToken = createToken({ name: 'and', pattern: /&&/ })
+
+export const orToken = createToken({ name: 'or', pattern: /\|\|/ })
+
 export const commaToken = createToken({ name: 'comma', pattern: /,/ })
 
 export const semicolonToken = createToken({ name: 'semicolon', pattern: /;/ })
@@ -54,6 +60,9 @@ export const allTokens = [
   forToken,
   arrowToken,
   equalsToken,
+  negationToken,
+  andToken,
+  orToken,
   commaToken,
   semicolonToken,
   leftCurlyToken,

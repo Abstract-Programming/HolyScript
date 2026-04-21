@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement } from './terms.ts'
+import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, andExpression, orExpression, negationExpression } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -119,7 +119,7 @@ const parseExpression1CstNode = (node: Expression1CstNode) => {
   F.absurd(node.children)
 }
 
-const parseExpression2CstNode = (node: Expression2CstNode): Expression => {
+const parseExpressionCallCstNode = (node: ExpressionCallCstNode): Expression => {
   let result: Expression = parseExpression1CstNode(node.children['expression-1'][0])
 
   if (O.isNone(node.children['argument-list'])) {
@@ -131,6 +131,29 @@ const parseExpression2CstNode = (node: Expression2CstNode): Expression => {
   }
 
   return result
+}
+
+const parseExpressionUnaryCstNode = (node: ExpressionUnaryCstNode): Expression => {
+  const inner = parseExpressionCallCstNode(node.children['expression-call'][0])
+  const negations = node.children['negation']
+
+  if (O.isNone(negations)) {
+    return inner
+  }
+
+  return negations.reduce(negationExpression, inner)
+}
+
+const parseExpressionAndCstNode = (node: ExpressionAndCstNode): Expression => {
+  return node.children['expression-unary'].map(parseExpressionUnaryCstNode).reduce(andExpression)
+}
+
+const parseExpressionOrCstNode = (node: ExpressionOrCstNode): Expression => {
+  return node.children['expression-and'].map(parseExpressionAndCstNode).reduce(orExpression)
+}
+
+const parseExpression2CstNode = (node: Expression2CstNode): Expression => {
+  return parseExpressionOrCstNode(node.children['expression-or'][0])
 }
 
 const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
