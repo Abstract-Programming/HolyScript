@@ -1,4 +1,4 @@
-import { ArrowRef, BooleanRef, ExprRef, getExprRefs, IntersectionRef, isExprRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
+import { ArrowRef, BooleanRef, ExprRef, getExprRefs, IntersectionRef, isExprRef, PromiseRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
 import { Expression, isBlockStatement, isIfStatement, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -33,6 +33,8 @@ const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
 
 const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
 
+const serializePromiseRefToCode = (ref: PromiseRef, state: CodegenData): string => `Promise<${serializeRefToCode(ref.ref, state)}>`
+
 export const serializeRefToCode = (ref: Ref, state: CodegenData): string => {
   switch (ref.type) {
     case 'expr': return serializeExprRefToCode(ref, state)
@@ -41,6 +43,7 @@ export const serializeRefToCode = (ref: Ref, state: CodegenData): string => {
     case 'intersection': return serializeIntersectionRefToCode(ref, state)
     case 'void': return serializeVoidRefToCode(ref)
     case 'boolean': return serializeBooleanRefToCode(ref)
+    case 'promise': return serializePromiseRefToCode(ref, state)
     default: F.absurd(ref)
   }
 }
@@ -56,6 +59,7 @@ const getInstantiatedRefId = (ref: ExprRef, state: CodegenData) => {
 
   assert(O.isSome(refId))
 
+  // return ref.id
   return refId
 }
 
@@ -157,7 +161,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       const angleRefsString = angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>` : ''
 
-      return `${angleRefsString}(${term.params.map(param => codegenNode(param, state, offset)).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      return `${term.async ? 'async ' : ''}${angleRefsString}(${term.params.map(param => codegenNode(param, state, offset)).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'function-call-expression': {
@@ -232,6 +236,10 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
     case 'or-expression': {
       return `(${codegenNode(term.left, state, offset)} || ${codegenNode(term.right, state, offset)})`
+    }
+
+    case 'await-expression': {
+      return `(await ${codegenNode(term.expression, state, offset)})`
     }
 
     default: F.absurd(term)

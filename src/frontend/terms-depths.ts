@@ -228,6 +228,14 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
+
+      state.termsDepths.set(term, state.currentDepth)
+
+      break
+    }
+
     default: {
       F.absurd(term)
     }

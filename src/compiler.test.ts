@@ -4052,22 +4052,46 @@ Deno.test('Case 153 test', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 })
 
-// Deno.test('Case 154 test', async () => {
-//   const sourceCode = `
-//     const mapArray = (array, func) => {
-//       const result = emptyArray()
-//       const end = length(array)
+Deno.test('Case 154 test', async () => {
+  const sourceCode = `
+    const mapArray = (array, func) => {
+      const result = emptyArray()
+      const end = length(array)
 
-//       for (let i = start; !reached(i, end); i = next(i)) {
-//         push(result, func(getByIndex(array, i)))
-//       }
+      for (let i = start; !reached(i, end); i = next(i)) {
+        push(result, func(getByIndex(array, i)))
+      }
 
-//       return result
-//     }
-// `
+      return result
+    }
+`
 
-//   assertThrows(() => compileSourceCode(sourceCode), Error, 'Let variable call')
-// })
+  const expectedOutput = prepareExpectedOutput(`
+    export type $MapArray<$1 extends $9, $2, $3 extends $6, $4 extends $5 & $7 & $13, $5, $6, $7, $8 extends $5 & $7 & $13, $9, $10, $11, $12, $13, $14> = {
+      emptyArray: (() => $1),
+      length: ((p0: $2) => $3),
+      start: $4,
+      reached: ((p0: $5, p1: $6) => boolean),
+      next: ((p0: $7) => $8),
+      push: ((p0: $9, p1: $10) => $11),
+      getByIndex: ((p0: $12, p1: $13) => $14),
+    }
+
+    export const $mapArray = <$1 extends $9, $2, $3 extends $6, $4 extends $5 & $7 & $13, $5, $6, $7, $8 extends $5 & $7 & $13, $9, $10, $11, $12, $13, $14>($: $MapArray<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14>) => <$15 extends $2 & $12, $16 extends $10>(array: $15, func: ((p0: $14) => $16)) => {
+      const result = $.emptyArray();
+      const end = $.length(array);
+      for (let i: $4 | $8 = $.start; !$.reached(i, end); i = $.next(i)) {
+        $.push(result, func($.getByIndex(array, i)));
+      }
+      return result;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+})
 
 Deno.test('Case 155 test ', async () => {
   const sourceCode = `
@@ -4100,4 +4124,65 @@ Deno.test('Case 155 test ', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+})
+
+Deno.test('Case 156 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      const b = () => {}
+      let c = d
+      const e = b
+      c = e
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow to let assignment')
+})
+
+Deno.test('Case 157 test', async () => {
+  const sourceCode = `
+    const a = async () => {
+      b(await c())
+      b(c())
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2> = {
+      b: ((p0: Promise<$1> | $1) => $2),
+      c: (() => Promise<$1>),
+    }
+
+    export const $a = <$1, $2>($: $A<$1, $2>) => async () => {
+      $.b((await $.c()));
+      $.b($.c());
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+})
+
+Deno.test('Case 158 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      await b
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Non async arrow awaits')
+})
+
+Deno.test('Case 159 test', async () => {
+  const sourceCode = `
+    const a = async () => {
+      const b = () => {}
+      const c = b
+      await c
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Awaiting arrow expression')
 })

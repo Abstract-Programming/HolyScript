@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken, asyncToken, awaitToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -25,6 +25,7 @@ export type IdentifierCstNode = TokenType & { tokenType: { name: 'identifier' },
 export type InnerArrowFunctionCstNode = CstNode & {
   name: 'inner-arrow-function'
   children: {
+    'async'?: [IToken]
     'parameter-list': [ParameterListCstNode]
   } & (
     | {
@@ -70,10 +71,18 @@ export type ExpressionCallCstNode = CstNode & {
   }
 }
 
+export type UnaryOperatorCstNode = CstNode & {
+  name: 'unary-operator'
+  children: (
+    | { 'negation': [IToken] }
+    | { 'await': [IToken] }
+  )
+}
+
 export type ExpressionUnaryCstNode = CstNode & {
   name: 'expression-unary'
   children: {
-    'negation'?: Array<IToken>
+    'unary-operator'?: Array<UnaryOperatorCstNode>
     'expression-call': [ExpressionCallCstNode]
   }
 }
@@ -275,6 +284,9 @@ class HolyScriptCstParser extends CstParser {
     })
 
     const innerArrowFunction = this.RULE('inner-arrow-function', () => {
+      this.OPTION(() => {
+        this.CONSUME(asyncToken)
+      })
       this.SUBRULE(parameterList)
       this.CONSUME(arrowToken)
       this.OR([
@@ -309,9 +321,16 @@ class HolyScriptCstParser extends CstParser {
       })
     })
 
+    const unaryOperator = this.RULE('unary-operator', () => {
+      this.OR([
+        { ALT: () => this.CONSUME(negationToken) },
+        { ALT: () => this.CONSUME(awaitToken) },
+      ])
+    })
+
     const expressionUnary = this.RULE('expression-unary', () => {
       this.MANY(() => {
-        this.CONSUME(negationToken)
+        this.SUBRULE(unaryOperator)
       })
       this.SUBRULE(expressionCall)
     })

@@ -1,5 +1,5 @@
 import { ArrowExpression, Expression, LetStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
-import { arrowRef, booleanRef, ExprRef, exprRef, isExprRef, Ref, unionRef, voidRef } from '../references.ts'
+import { arrowRef, booleanRef, ExprRef, exprRef, isExprRef, promiseRef, Ref, unionRef, voidRef } from '../references.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import { assignabilityRule, equalityRule, Rule } from '../rules.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -99,11 +99,14 @@ export const buildTermsRules = (refsDeclarations: ReadonlyMap<RefExpression, Nul
       const returnExpressions = getArrowReturnedExpressions(state, arrow)
       const returnRefs = returnExpressions.map(getTermRefUC(state))
 
-      addRule(state, equalityRule(ref, arrowRef(paramRefs, unionRef(returnRefs))))
+      const result = arrow.async ? promiseRef(unionRef(returnRefs)) : unionRef(returnRefs)
+
+      addRule(state, equalityRule(ref, arrowRef(paramRefs, result)))
     } else {
       const resultRef = newExprRef(state, Number.POSITIVE_INFINITY)
+      const result = arrow.async ? promiseRef(resultRef) : resultRef
 
-      addRule(state, equalityRule(ref, arrowRef(paramRefs, resultRef)))
+      addRule(state, equalityRule(ref, arrowRef(paramRefs, result)))
       addRule(state, equalityRule(resultRef, voidRef))
     }
   }
@@ -363,6 +366,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       addRule(state, equalityRule(leftRef, booleanRef))
       addRule(state, equalityRule(rightRef, booleanRef))
       addRule(state, equalityRule(ref, booleanRef))
+
+      break
+    }
+
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
+      setTermNewExprRef(state, term)
+
+      const exprRef = getTermRefU(state, term.expression)
+      const ref = getTermRefU(state, term)
+
+      addRule(state, equalityRule(exprRef, promiseRef(ref)))
 
       break
     }

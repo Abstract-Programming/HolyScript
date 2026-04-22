@@ -12,6 +12,8 @@ export type Root = Readonly<{ type: 'root', statements: ReadonlyArray<RootConstS
 
 export type ReturnStatement = Readonly<{ type: 'return-statement', expression: Expression }>
 
+export type AwaitExpression = Readonly<{ type: 'await-expression', expression: Expression }>
+
 export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Expression }>
 
 export type NegationExpression = Readonly<{ type: 'negation-expression', expression: Expression }>
@@ -36,11 +38,11 @@ export type DoWhileStatement = Readonly<{ type: 'do-while-statement', body: Bloc
 
 export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
 
-export type ArrowExpression = Readonly<{ type: 'arrow-expression', params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody }>
-
 export type FunctionCallExpression = Readonly<{ type: 'function-call-expression', func: Expression, args: ReadonlyArray<Expression> }>
 
 export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
+
+export type ArrowExpression = Readonly<{ type: 'arrow-expression', async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody }>
 
 export type BasicForStatement = Readonly<{ type: 'basic-for-statement', init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement }>
 
@@ -54,6 +56,7 @@ export type ParameterDeclaration =
 export type Expression =
   | FunctionCallExpression
   | NegationExpression
+  | AwaitExpression
   | ArrowExpression
   | RefExpression
   | AndExpression
@@ -86,6 +89,7 @@ export type TraversableTerm =
   | NegationExpression
   | BasicForStatement
   | DoWhileStatement
+  | AwaitExpression
   | ArrowExpression
   | ReturnStatement
   | ConstStatement
@@ -108,6 +112,8 @@ export const refExpression = (name: string) => <const>{ type: 'ref-expression', 
 export const root = (statements: ReadonlyArray<RootConstStatement>) => <const>{ type: 'root', statements }
 
 export const returnStatement = (expression: Expression) => <const>{ type: 'return-statement', expression }
+
+export const awaitExpression = (expression: Expression) => <const>{ type: 'await-expression', expression }
 
 export const letStatement = (name: string, value: Expression) => <const>{ type: 'let-statement', name, value }
 
@@ -133,9 +139,9 @@ export const assignmentStatement = (target: RefExpression, value: Expression) =>
 
 export const doWhileStatement = (body: BlockStatement, condition: Expression) => <const>{ type: 'do-while-statement', body, condition }
 
-export const arrowExpression = (params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', params, body }
-
 export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>) => <const>{ type: 'function-call-expression', func, args }
+
+export const arrowExpression = (async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', async, params, body }
 
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
 
@@ -165,6 +171,8 @@ export const isArrowExpression = (term: Term): term is ArrowExpression => term.t
 
 export const isReturnStatement = (term: Term): term is ReturnStatement => term.type === 'return-statement'
 
+export const isAwaitExpression = (term: Term): term is AwaitExpression => term.type === 'await-expression'
+
 export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
 
 export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
@@ -187,7 +195,8 @@ export const isRegularParameterDeclaration = (term: Term): term is RegularParame
 
 export const isExpression = (term: Term): term is Expression =>
   isFunctionCallExpression(term) ||
-isNegationExpression(term) ||
+  isNegationExpression(term) ||
+  isAwaitExpression(term) ||
   isArrowExpression(term) ||
   isRefExpression(term) ||
   isAndExpression(term) ||

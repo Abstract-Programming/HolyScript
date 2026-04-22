@@ -1,11 +1,13 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getLetStatementsAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
+import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
+import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getLetVariableCalls } from './frontend/let-variable-calls.ts'
@@ -107,6 +109,20 @@ export const compileSourceCode = (sourceCode: string) => {
     if (arrowToLetAssignments.length !== 0) {
       throw new Error('Arrow to let assignments')
       throw arrowToLetAssignments
+    }
+
+    const arrowAwaitingExpressions = getArrowAwaitingExpressions(deeplyArrowExpressions, term)
+
+    if (arrowAwaitingExpressions.length !== 0) {
+      throw new Error('Awaiting arrow expression')
+      throw arrowAwaitingExpressions
+    }
+
+    const nonAsyncArrowAwaits = getNonAsyncArrowAwaits(term)
+
+    if (nonAsyncArrowAwaits.size !== 0) {
+      throw new Error('Non async arrow awaits')
+      throw nonAsyncArrowAwaits
     }
 
     const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)

@@ -1,9 +1,10 @@
-import { arrowRef, ExprRef, exprRef, getExprRefs, intersectionRef, isArrowRef, isExprLikeArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isPredefinedRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, Ref, refsEqual, replaceRef, serializeRef, UnionRef, unionRef } from './references.ts'
+import { arrowRef, ExprRef, exprRef, getExprRefs, intersectionRef, isArrowRef, isExprLikeArrowRef, isExprLikeRef, isExprRef, isIntersectionRef, isPredefinedRef, isPromiseRef, isUnionRef, isVoidRef, maxExprLikeRefDepth, minExprLikeRefDepth, promiseRef, Ref, refsEqual, replaceRef, serializeRef, UnionRef, unionRef } from './references.ts'
 import { assignabilityRule, equalityRule, isAssignabilityRule, isEqualityRule, replaceRefInRule, Rule, ruleName, serializeRule, serializeRuleAsConstructor } from './rules.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { mutMap, zipArrays } from './utils.ts'
 import { TraversableTerm } from './terms.ts'
+import { isPromise } from 'node:util/types'
 import assert from 'node:assert'
 
 // MODULE Unification
@@ -140,17 +141,17 @@ function voidAssignabilityRule(rule: Rule, _state: UnificationState) {
   return false
 }
 
-function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
+function arrowToPredefinedRefOrPromiseEqualityAssignabilityRule(rule: Rule, _state: UnificationState) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
 
-  if (isPredefinedRef(rule.left) && isArrowRef(rule.right)) {
+  if ((isPredefinedRef(rule.left) || isPromise(rule.left)) && isArrowRef(rule.right)) {
     // TODO: proper error handling
     throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
   }
 
-  if (isArrowRef(rule.left) && isPredefinedRef(rule.right)) {
+  if (isArrowRef(rule.left) && (isPredefinedRef(rule.right) || isPromise(rule.right))) {
     // TODO: proper error handling
     throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
   }
@@ -158,20 +159,28 @@ function arrowToPredefinedRefEqualityAssignabilityRule(rule: Rule, _state: Unifi
   return false
 }
 
-function predefinedRefsEqualityAssignabilityRule(rule: Rule, state: UnificationState) {
+function predefinedRefsPromisesEqualityAssignabilityRule(rule: Rule, state: UnificationState) {
   if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
     return false
   }
 
-  if (!isPredefinedRef(rule.left) || !isPredefinedRef(rule.right)) {
-    return false
+  let badCase = false
+
+  if (isPredefinedRef(rule.left)) {
+    if (isPromiseRef(rule.right)) {
+      badCase = true
+    } else if (isPredefinedRef(rule.right)) {
+      badCase = !refsEqual(rule.left, rule.right)
+
+      removeRule(state, rule)
+    }
+  } else if (isPromiseRef(rule.left)) {
+    badCase = isPredefinedRef(rule.right)
   }
 
-  if (!refsEqual(rule.left, rule.right)) {
+  if (badCase) {
     throw new Error(`${serializeRef(rule.left)} to ${serializeRef(rule.right)} ${ruleName(rule)}`)
   }
-
-  removeRule(state, rule)
 
   return false
 }
@@ -479,16 +488,102 @@ function nonTermAssignabilityReduceRule(rule: Rule, state: UnificationState) {
   return true
 }
 
+function promiseToPromiseEqualityAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isEqualityRule(rule) && !isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isPromiseRef(rule.left) || !isPromiseRef(rule.right)) {
+    return false
+  }
+
+  removeRule(state, rule)
+
+  if (isEqualityRule(rule)) {
+    addRule(state, equalityRule(rule.left.ref, rule.right.ref))
+  } else {
+    addRule(state, assignabilityRule(rule.left.ref, rule.right.ref))
+  }
+
+  return true
+}
+
+function promiseToExprEqualityRule(rule: Rule, state: UnificationState) {
+  if (!isEqualityRule(rule)) {
+    return false
+  }
+
+  if (!(isPromiseRef(rule.left) && isExprRef(rule.right) || isPromiseRef(rule.right) && isExprRef(rule.left))) {
+    return false
+  }
+
+  if (isExprRef(rule.left)) {
+    replaceRefInState(state, rule.left, promiseRef(exprRef(nextRefId(state), rule.left.depth)))
+  }
+
+  if (isExprRef(rule.right)) {
+    replaceRefInState(state, rule.right, promiseRef(exprRef(nextRefId(state), rule.right.depth)))
+  }
+
+  return true
+}
+
+function promiseToExprAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isPromiseRef(rule.left) || !isExprRef(rule.right)) {
+    return false
+  }
+
+  replaceRefInState(state, rule.right, promiseRef(exprRef(nextRefId(state), rule.right.depth)))
+
+  return true
+}
+
+function somethingToPromiseAssignabilityRule(rule: Rule, state: UnificationState) {
+  if (!isAssignabilityRule(rule)) {
+    return false
+  }
+
+  if (!isPromiseRef(rule.right)) {
+    return false
+  }
+
+  const ref = rule.right.ref
+
+  const rulesToReplace = state.rules.filter(rule => {
+    if (!isAssignabilityRule(rule)) {
+      return false
+    }
+
+    return refsEqual(ref, rule.right) || refsEqual(promiseRef(ref), rule.right)
+  })
+
+  removeRules(state, rulesToReplace)
+
+  const newRef = unionRef(rulesToReplace.map(rule => isPromiseRef(rule.right) ? promiseRef(rule.left) : rule.left))
+
+  replaceRefInState(state, rule.right, newRef)
+  replaceRefInState(state, rule.right.ref, newRef)
+
+  return true
+}
+
 const unifiers = [
   // Error checks
   arrowCardinalityRule,
   voidAssignabilityRule,
-  arrowToPredefinedRefEqualityAssignabilityRule,
-  predefinedRefsEqualityAssignabilityRule,
+  arrowToPredefinedRefOrPromiseEqualityAssignabilityRule,
+  predefinedRefsPromisesEqualityAssignabilityRule,
   // Unions
   unionToExprEqualityRule,
   unionToExprAssignabilityRule,
   // Expressions
+  promiseToPromiseEqualityAssignabilityRule,
+  promiseToExprEqualityRule,
+  promiseToExprAssignabilityRule,
   exprToExprEqualityRule,
   exprToArrowEqualityRule,
   arrowToExprEqualityRule,
@@ -498,6 +593,7 @@ const unifiers = [
   exprToHigherDepthExprAssignabilityRule,
   exprToHigherDepthArrowAssignabilityRule,
   nonTermAssignabilityReduceRule,
+  somethingToPromiseAssignabilityRule,
   multipleExprAssignabilityRule,
   // Predefined types
   predefinedRefEqualityAssignabilityRule,

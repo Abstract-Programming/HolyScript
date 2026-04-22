@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, andExpression, orExpression, negationExpression } from './terms.ts'
+import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, andExpression, orExpression, negationExpression, awaitExpression } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -11,7 +11,7 @@ export const parseRootCstNode = (node: RootCstNode) => root(node.children['root-
 
 const parseRootConstCstNode = (node: RootConstStatementCstNode) => rootConstStatement(node.children.identifier[0].image, parseArrowFunctionCstNode(node.children['arrow-function'][0]))
 
-const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arrowExpression(parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
+const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arrowExpression(O.isSome(node.children.async), parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
   if ('block-statement' in node.children) {
     // @ts-ignore buggy typescript -_-
     return parseBlockStatementCstNode(node.children['block-statement'][0])
@@ -133,15 +133,27 @@ const parseExpressionCallCstNode = (node: ExpressionCallCstNode): Expression => 
   return result
 }
 
+const parseUnaryOperator = (expression: Expression, unary: UnaryOperatorCstNode) => {
+  if ('negation' in unary.children) {
+    return negationExpression(expression)
+  }
+
+  if ('await' in unary.children) {
+    return awaitExpression(expression)
+  }
+
+  F.absurd(unary.children)
+}
+
 const parseExpressionUnaryCstNode = (node: ExpressionUnaryCstNode): Expression => {
   const inner = parseExpressionCallCstNode(node.children['expression-call'][0])
-  const negations = node.children['negation']
+  const unaries = node.children['unary-operator']
 
-  if (O.isNone(negations)) {
+  if (O.isNone(unaries)) {
     return inner
   }
 
-  return negations.reduce(negationExpression, inner)
+  return unaries.reduce(parseUnaryOperator, inner)
 }
 
 const parseExpressionAndCstNode = (node: ExpressionAndCstNode): Expression => {
