@@ -1,4 +1,4 @@
-import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken, asyncToken, awaitToken } from './tokens.ts'
+import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken, asyncToken, awaitToken, ofToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
@@ -145,6 +145,9 @@ export type StatementCstNode = CstNode & {
     | {
       'basic-for-statement': [BasicForStatementCstNode]
     }
+    | {
+      'for-of-statement': [ForOfStatementCstNode]
+    }
   )
 }
 
@@ -242,6 +245,15 @@ export type BasicForStatementUpdateCstNode = CstNode & {
       'expression-statement': [ExpressionStatementCstNode]
     }
   )
+}
+
+export type ForOfStatementCstNode = CstNode & {
+  name: 'for-of-statement'
+  children: {
+    'identifier': [IdentifierCstNode]
+    'expression-2': [Expression2CstNode]
+    'statement': [StatementCstNode]
+  }
 }
 
 export type ExpressionStatementCstNode = CstNode & {
@@ -373,6 +385,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
+        { ALT: () => this.SUBRULE(forOfStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(varDeclarationStatement) },
@@ -457,6 +470,17 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(leftParenToken)
       this.SUBRULE(expression2)
       this.CONSUME(rightParenToken)
+    })
+
+    const forOfStatement = this.RULE('for-of-statement', () => {
+      this.CONSUME(forToken)
+      this.CONSUME(leftParenToken)
+      this.CONSUME(constToken)
+      this.CONSUME(identifierToken)
+      this.CONSUME(ofToken)
+      this.SUBRULE(expression2)
+      this.CONSUME(rightParenToken)
+      this.SUBRULE(statement)
     })
 
     const basicForStatement = this.RULE('basic-for-statement', () => {

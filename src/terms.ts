@@ -38,6 +38,8 @@ export type DoWhileStatement = Readonly<{ type: 'do-while-statement', body: Bloc
 
 export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
 
+export type ForOfStatement = Readonly<{ type: 'for-of-statement', identifier: string, iterable: Expression, body: Statement }>
+
 export type FunctionCallExpression = Readonly<{ type: 'function-call-expression', func: Expression, args: ReadonlyArray<Expression> }>
 
 export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
@@ -72,6 +74,7 @@ export type Statement =
   | ConstStatement
   | BlockStatement
   | WhileStatement
+  | ForOfStatement
   | LetStatement
   | IfStatement
 
@@ -95,11 +98,12 @@ export type TraversableTerm =
   | ConstStatement
   | BlockStatement
   | WhileStatement
+  | ForOfStatement
   | RefExpression
   | AndExpression
   | LetStatement
-  | IfStatement
   | OrExpression
+  | IfStatement
 
 export type Term = TraversableTerm | Root
 
@@ -141,6 +145,8 @@ export const doWhileStatement = (body: BlockStatement, condition: Expression) =>
 
 export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>) => <const>{ type: 'function-call-expression', func, args }
 
+export const forOfStatement = (identifier: string, iterable: Expression, body: Statement) => <const>{ type: 'for-of-statement', identifier, iterable, body }
+
 export const arrowExpression = (async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', async, params, body }
 
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
@@ -166,6 +172,8 @@ export const isConstStatement = (term: Term): term is ConstStatement => term.typ
 export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
 
 export const isWhileStatement = (term: Term): term is WhileStatement => term.type === 'while-statement'
+
+export const isForOfStatement = (term: Term): term is ForOfStatement => term.type === 'for-of-statement'
 
 export const isArrowExpression = (term: Term): term is ArrowExpression => term.type === 'arrow-expression'
 
@@ -212,6 +220,7 @@ export const isStatement = (term: Term): term is Statement =>
   isConstStatement(term) ||
   isBlockStatement(term) ||
   isWhileStatement(term) ||
+  isForOfStatement(term) ||
   isLetStatement(term) ||
   isIfStatement(term)
 

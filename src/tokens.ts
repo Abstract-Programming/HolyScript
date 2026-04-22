@@ -20,6 +20,8 @@ export const whileToken = createToken({ name: 'while', pattern: /while/ })
 
 export const forToken = createToken({ name: 'for', pattern: /for/ })
 
+export const ofToken = createToken({ name: 'of', pattern: /of/ })
+
 export const asyncToken = createToken({ name: 'async', pattern: /async/ })
 
 export const awaitToken = createToken({ name: 'await', pattern: /await/ })
@@ -62,6 +64,7 @@ export const allTokens = [
   doToken,
   whileToken,
   forToken,
+  ofToken,
   asyncToken,
   awaitToken,
   arrowToken,
