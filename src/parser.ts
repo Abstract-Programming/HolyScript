@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, andExpression, orExpression, negationExpression, awaitExpression } from './terms.ts'
+import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, ForOfStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, forOfStatement, andExpression, orExpression, negationExpression, awaitExpression } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -42,6 +42,8 @@ const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicF
   O.map(node.children['basic-for-statement-update']?.[0], parseBasicForStatementUpdateCstNode),
   parseStatementCstNode(node.children['statement'][0])
 )
+
+const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStatement(node.children['identifier'][0].image, parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children['statement'][0]))
 
 const parseBasicForStatementUpdateCstNode = (node: BasicForStatementUpdateCstNode) => {
   if ('expression-statement' in node.children) {
@@ -100,7 +102,12 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
   }
 
   if ('basic-for-statement' in node.children) {
+    // @ts-ignore buggy typescript -_-
     return parseBasicForStatementCstNode(node.children['basic-for-statement'][0])
+  }
+
+  if ('for-of-statement' in node.children) {
+    return parseForOfStatementCstNode(node.children['for-of-statement'][0])
   }
 
   F.absurd(node.children)
