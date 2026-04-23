@@ -146,12 +146,12 @@ function arrowToPredefinedRefOrPromiseEqualityAssignabilityRule(rule: Rule, _sta
     return false
   }
 
-  if ((isPredefinedRef(rule.left) || isPromise(rule.left)) && isArrowRef(rule.right)) {
+  if ((isPredefinedRef(rule.left) || isPromiseRef(rule.left)) && isArrowRef(rule.right)) {
     // TODO: proper error handling
     throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
   }
 
-  if (isArrowRef(rule.left) && (isPredefinedRef(rule.right) || isPromise(rule.right))) {
+  if (isArrowRef(rule.left) && (isPredefinedRef(rule.right) || isPromiseRef(rule.right))) {
     // TODO: proper error handling
     throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
   }
