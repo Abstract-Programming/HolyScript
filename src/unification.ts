@@ -148,12 +148,12 @@ function arrowToPredefinedRefOrPromiseEqualityAssignabilityRule(rule: Rule, _sta
 
   if ((isPredefinedRef(rule.left) || isPromiseRef(rule.left)) && isArrowRef(rule.right)) {
     // TODO: proper error handling
-    throw new Error(`Arrow to ${serializeRef(rule.left)} ${ruleName(rule)}`)
+    throw new Error(`Arrow to ${isPromiseRef(rule.left) ? 'Promise' : serializeRef(rule.left)} ${ruleName(rule)}`)
   }
 
   if (isArrowRef(rule.left) && (isPredefinedRef(rule.right) || isPromiseRef(rule.right))) {
     // TODO: proper error handling
-    throw new Error(`Arrow to ${serializeRef(rule.right)} ${ruleName(rule)}`)
+    throw new Error(`Arrow to ${isPromiseRef(rule.right) ? 'Promise' : serializeRef(rule.right)} ${ruleName(rule)}`)
   }
 
   return false
@@ -553,6 +553,12 @@ function somethingToPromiseAssignabilityRule(rule: Rule, state: UnificationState
 
   const ref = rule.right.ref
 
+  if (refsEqual(rule.left, ref)) {
+    removeRule(state, rule)
+
+    return true
+  }
+
   const rulesToReplace = state.rules.filter(rule => {
     if (!isAssignabilityRule(rule)) {
       return false
@@ -561,9 +567,17 @@ function somethingToPromiseAssignabilityRule(rule: Rule, state: UnificationState
     return refsEqual(ref, rule.right) || refsEqual(promiseRef(ref), rule.right)
   })
 
+  const rulesToReadd = rulesToReplace.filter(rule => !isPromiseRef(rule.left) && isPromiseRef(rule.right))
+
   removeRules(state, rulesToReplace)
 
   const newRef = unionRef(rulesToReplace.map(rule => isPromiseRef(rule.right) ? promiseRef(rule.left) : rule.left))
+
+  for (const rule of rulesToReadd) {
+    assert(isPromiseRef(rule.right))
+
+    addRule(state, assignabilityRule(rule.left, rule.right.ref))
+  }
 
   replaceRefInState(state, rule.right, newRef)
   replaceRefInState(state, rule.right.ref, newRef)

@@ -1,4 +1,4 @@
-import { ArrowRef, BooleanRef, ExprRef, getExprRefs, IntersectionRef, isExprRef, PromiseRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
+import { ArrowRef, BooleanRef, ExprRef, getExprRefs, IntersectionRef, isExprRef, isUnionRef, PromiseRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
 import { Expression, isBlockStatement, isIfStatement, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -27,7 +27,11 @@ const serializeArrowRefToCode = (ref: ArrowRef, state: CodegenData): string => `
 
 const serializeUnionRefToCode = (ref: UnionRef, state: CodegenData): string => ref.refs.map(ref => serializeRefToCode(ref, state)).join(' | ')
 
-const serializeIntersectionRefToCode = (ref: IntersectionRef, state: CodegenData): string => ref.refs.map(ref => serializeRefToCode(ref, state)).join(' & ')
+const serializeIntersectionRefToCode = (ref: IntersectionRef, state: CodegenData): string => ref.refs.map(ref => {
+  const serialized = serializeRefToCode(ref, state)
+
+  return isUnionRef(ref) ? `(${serialized})` : serialized
+}).join(' & ')
 
 const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
 
