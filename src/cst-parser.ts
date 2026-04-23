@@ -385,7 +385,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
-        { ALT: () => this.SUBRULE(forOfStatement) },
+        { GATE: this.BACKTRACK(forOfStatement), ALT: () => this.SUBRULE(forOfStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(varDeclarationStatement) },

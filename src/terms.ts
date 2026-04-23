@@ -79,6 +79,7 @@ export type Statement =
   | IfStatement
 
 export type VarDeclaration =
+  | ForOfStatement
   | ConstStatement
   | LetStatement
 
@@ -224,6 +225,9 @@ export const isStatement = (term: Term): term is Statement =>
   isLetStatement(term) ||
   isIfStatement(term)
 
-export const isVarDeclaration = (term: Term): term is VarDeclaration => isConstStatement(term) || isLetStatement(term)
+export const isVarDeclaration = (term: Term): term is VarDeclaration =>
+  isConstStatement(term) ||
+  isLetStatement(term) ||
+  isForOfStatement(term)
 
 export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoot(term)
