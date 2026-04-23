@@ -595,9 +595,6 @@ const unifiers = [
   unionToExprEqualityRule,
   unionToExprAssignabilityRule,
   // Expressions
-  promiseToPromiseEqualityAssignabilityRule,
-  promiseToExprEqualityRule,
-  promiseToExprAssignabilityRule,
   exprToExprEqualityRule,
   exprToArrowEqualityRule,
   arrowToExprEqualityRule,
@@ -607,6 +604,9 @@ const unifiers = [
   exprToHigherDepthExprAssignabilityRule,
   exprToHigherDepthArrowAssignabilityRule,
   nonTermAssignabilityReduceRule,
+  promiseToPromiseEqualityAssignabilityRule,
+  promiseToExprEqualityRule,
+  promiseToExprAssignabilityRule,
   somethingToPromiseAssignabilityRule,
   multipleExprAssignabilityRule,
   // Predefined types
