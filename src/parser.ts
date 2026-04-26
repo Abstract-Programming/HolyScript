@@ -13,7 +13,7 @@ const parseRootConstCstNode = (node: RootConstStatementCstNode) => rootConstStat
 
 const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arrowExpression(O.isSome(node.children.async), parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
   if ('block-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseBlockStatementCstNode(node.children['block-statement'][0])
   }
 
@@ -47,7 +47,7 @@ const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStateme
 
 const parseBasicForStatementUpdateCstNode = (node: BasicForStatementUpdateCstNode) => {
   if ('expression-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseExpressionStatementCstNode(node.children['expression-statement'][0])
   }
 
@@ -62,47 +62,47 @@ const parseExpressionStatementCstNode = (node: ExpressionStatementCstNode) => ex
 
 const parseStatementCstNode = (node: StatementCstNode): Statement => {
   if ('expression-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseExpressionStatementCstNode(node.children['expression-statement'][0])
   }
 
   if ('return-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseReturnStatementCstNode(node.children['return-statement'][0])
   }
 
   if ('block-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseBlockStatementCstNode(node.children['block-statement'][0])
   }
 
   if ('var-declaration-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseVarDeclarationStatementCstNode(node.children['var-declaration-statement'][0])
   }
 
   if ('assignment-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseAssignmentStatementCstNode(node.children['assignment-statement'][0])
   }
 
   if ('if-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseIfStatementCstNode(node.children['if-statement'][0])
   }
 
   if ('while-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseWhileStatementCstNode(node.children['while-statement'][0])
   }
 
   if ('do-while-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseDoWhileStatementCstNode(node.children['do-while-statement'][0])
   }
 
   if ('basic-for-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseBasicForStatementCstNode(node.children['basic-for-statement'][0])
   }
 
@@ -115,7 +115,7 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
 
 const parseExpression1CstNode = (node: Expression1CstNode) => {
   if ('arrow-function' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseArrowFunctionCstNode(node.children['arrow-function'][0])
   }
 
@@ -193,7 +193,7 @@ const parseAssignmentStatementCstNode = (node: AssignmentStatementCstNode) => as
 
 const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNode) => {
   if ('const-statement' in node.children) {
-    // @ts-ignore buggy typescript -_-
+    // @ts-ignore Buggy TypeScript
     return parseConstStatementCstNode(node.children['const-statement'][0])
   }
 
