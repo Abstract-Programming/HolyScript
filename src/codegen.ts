@@ -1,7 +1,8 @@
-import { ArrowRef, BooleanRef, ExprRef, getExprRefs, IntersectionRef, isExprRef, isUnionRef, PromiseRef, Ref, UnionRef, uniqueRefs, VoidRef } from './references.ts'
-import { Expression, isBlockStatement, isIfStatement, RootConstStatement, Term, TraversableTerm } from './terms.ts'
+import { arrowType, emitType, getResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, resolvedVoid, ResolvedVoid, TypeVar, uniqueResolvedTypes, VarPolarity } from './frontend/builder.ts'
+import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { zipArrays } from './utils.ts'
 import assert from 'node:assert'
 
 // MODULE Code generator
@@ -9,11 +10,11 @@ import assert from 'node:assert'
 // SECTION Types
 
 export type CodegenData = {
-  refAssignability: ReadonlyMap<number, Ref>
-  instantiatedRefIds: Map<number, number>
-  globalsRefs: ReadonlyMap<string, Ref>
-  termsRefs: ReadonlyMap<Term, Ref>
-  refsToGlobal: ReadonlySet<Term>
+  polarities: ReadonlyMap<number, VarPolarity>
+  instantiatedGenericIds: Map<number, number>
+  globalsTypes: ReadonlyMap<string, TypeVar>
+  refsToGlobal: ReadonlySet<RefExpression>
+  termsTypes: ReadonlyMap<Term, TypeVar>
   nextId: number
 }
 
@@ -21,50 +22,53 @@ export type CodegenData = {
 
 const capitalize = (string: string) => string.charAt(0).toUpperCase() + string.slice(1)
 
-const serializeExprRefToCode = (ref: ExprRef, state: CodegenData): string => `$${getInstantiatedRefId(ref, state)}`
+const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => `$${getInstantiatedGenericId(type, state)}`
 
-const serializeArrowRefToCode = (ref: ArrowRef, state: CodegenData): string => `((${ref.params.map((param, i) => `p${i}: ${serializeRefToCode(param, state)}`).join(', ')}) => ${serializeRefToCode(ref.result, state)})`
+const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
-const serializeUnionRefToCode = (ref: UnionRef, state: CodegenData): string => ref.refs.map(ref => serializeRefToCode(ref, state)).join(' | ')
+const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map(type => serializeResolvedTypeToCode(type, state)).join(' | ')
 
-const serializeIntersectionRefToCode = (ref: IntersectionRef, state: CodegenData): string => ref.refs.map(ref => {
-  const serialized = serializeRefToCode(ref, state)
+const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map(type => {
+  const serialized = serializeResolvedTypeToCode(type, state)
 
-  return isUnionRef(ref) ? `(${serialized})` : serialized
+  return isResolvedUnion(type) ? `(${serialized})` : serialized
 }).join(' & ')
 
-const serializeVoidRefToCode = (_ref: VoidRef): string => 'void'
+const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
 
-const serializeBooleanRefToCode = (_ref: BooleanRef): string => 'boolean'
+const serializeResolvedBooleanToCode = (_type: ResolvedBoolean): string => 'boolean'
 
-const serializePromiseRefToCode = (ref: PromiseRef, state: CodegenData): string => `Promise<${serializeRefToCode(ref.ref, state)}>`
+const serializeResolvedUnknownToCode = (_type: ResolvedUnknown): string => 'unknown'
 
-export const serializeRefToCode = (ref: Ref, state: CodegenData): string => {
-  switch (ref.type) {
-    case 'expr': return serializeExprRefToCode(ref, state)
-    case 'arrow': return serializeArrowRefToCode(ref, state)
-    case 'union': return serializeUnionRefToCode(ref, state)
-    case 'intersection': return serializeIntersectionRefToCode(ref, state)
-    case 'void': return serializeVoidRefToCode(ref)
-    case 'boolean': return serializeBooleanRefToCode(ref)
-    case 'promise': return serializePromiseRefToCode(ref, state)
-    default: F.absurd(ref)
+const serializeResolvedPromiseToCode = (type: ResolvedPromise, state: CodegenData): string => `Promise<${serializeResolvedTypeToCode(type.inner, state)}>`
+
+export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenData): string => {
+  switch (type.kind) {
+    case 'generic': return serializeResolvedGenericToCode(type, state)
+    case 'arrow': return serializeResolvedArrowToCode(type, state)
+    case 'union': return serializeResolvedUnionToCode(type, state)
+    case 'intersection': return serializeResolvedIntersectionToCode(type, state)
+    case 'void': return serializeResolvedVoidToCode(type)
+    case 'boolean': return serializeResolvedBooleanToCode(type)
+    case 'unknown': return serializeResolvedUnknownToCode(type)
+    case 'promise': return serializeResolvedPromiseToCode(type, state)
+    default: F.absurd(type)
   }
 }
 
 // SECTION Utils
 
-const getInstantiatedRefId = (ref: ExprRef, state: CodegenData) => {
-  if (!state.instantiatedRefIds.has(ref.id)) {
-    state.instantiatedRefIds.set(ref.id, state.nextId++)
+const getInstantiatedGenericId = (type: ResolvedGeneric, state: CodegenData) => {
+  if (!state.instantiatedGenericIds.has(type.id)) {
+    state.instantiatedGenericIds.set(type.id, state.nextId++)
   }
 
-  const refId = state.instantiatedRefIds.get(ref.id)
+  const typeId = state.instantiatedGenericIds.get(type.id)
 
-  assert(O.isSome(refId))
+  assert(O.isSome(typeId))
 
-  // return ref.id
-  return refId
+  // return type.id
+  return typeId
 }
 
 // SECTION Methods
@@ -72,7 +76,7 @@ const getInstantiatedRefId = (ref: ExprRef, state: CodegenData) => {
 export const codegen = (nodes: Map<RootConstStatement, CodegenData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
 
 const codegenStatement = (statement: RootConstStatement, state: CodegenData) => {
-  if (state.globalsRefs.size === 0) {
+  if (state.globalsTypes.size === 0) {
     return codegenBody(statement, state)
   }
 
@@ -80,24 +84,23 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const globalExprRefs = uniqueRefs(Array.from(state.globalsRefs.values()).flatMap(getExprRefs))
+  const emittedGlobals = Array.from(state.globalsTypes.values()).map(type => emitType(type, state.polarities))
+  const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
 
-  for (const ref of globalExprRefs) {
-    getInstantiatedRefId(ref, state)
+  for (const type of globalGenerics) {
+    getInstantiatedGenericId(type, state)
   }
 
-  const refs = globalExprRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
-    const refBase = serializeRefToCode(ref, state)
+  const types = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+    const typeBase = serializeResolvedTypeToCode(type, state)
 
-    const assignableRef = state.refAssignability.get(ref.id)
-
-    return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
+    return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
   })
 
-  const angleRefs = refs.length !== 0 ? `<${refs.join(', ')}>` : ''
+  const angleRefs = types.length !== 0 ? `<${types.join(', ')}>` : ''
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${Array.from(state.globalsRefs.entries()).map(([key, ref]) => `  ${key}: ${serializeRefToCode(ref, state)},`).join('\n')}
+${Array.from(zipArrays(Array.from(state.globalsTypes.keys()), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)},`)).join('\n')}
 }`
 }
 
@@ -110,24 +113,23 @@ const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => e
 const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
   switch (term.type) {
     case 'root-const-statement': {
-      const globalExprRefs = uniqueRefs(Array.from(state.globalsRefs.values()).flatMap(getExprRefs))
+      const emittedGlobals = Array.from(state.globalsTypes.values()).map(type => emitType(type, state.polarities))
+      const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
 
-      for (const ref of globalExprRefs) {
-        getInstantiatedRefId(ref, state)
+      for (const type of globalGenerics) {
+        getInstantiatedGenericId(type, state)
       }
 
-      const angleRefs = globalExprRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
-        const refBase = serializeRefToCode(ref, state)
+      const angleTypes = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+        const typeBase = serializeResolvedTypeToCode(type, state)
 
-        const assignableRef = state.refAssignability.get(ref.id)
-
-        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
+        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
       })
 
-      const refs = globalExprRefs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => serializeRefToCode(ref, state))
+      const refs = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => serializeResolvedTypeToCode(type, state))
 
-      const context = state.globalsRefs.size !== 0
-        ? angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => `
+      const context = state.globalsTypes.size !== 0
+        ? angleTypes.length !== 0 ? `<${angleTypes.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => `
           : `($: $${capitalize(term.name)}) => `
         : ''
 
@@ -135,37 +137,35 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'regular-parameter-declaration': {
-      const ref = state.termsRefs.get(term)
-
-      assert(O.isSome(ref))
-
-      return `${term.name}: ${serializeRefToCode(ref, state)}`
+      F.never()
     }
 
     case 'arrow-expression': {
-      const paramRefs = term.params.map(term => state.termsRefs.get(term))
+      const paramTypes = term.params.map(term => {
+        const paramType = state.termsTypes.get(term)
 
-      assert(paramRefs.every(O.isSome))
+        assert(O.isSome(paramType))
 
-      const exprRefs = uniqueRefs(paramRefs.flatMap(getExprRefs))
-
-      const refs = exprRefs.filter(ref => !state.instantiatedRefIds.has(ref.id))
-
-      for (const ref of exprRefs) {
-        getInstantiatedRefId(ref, state)
-      }
-
-      const angleRefs = refs.toSorted((x, y) => getInstantiatedRefId(x, state) - getInstantiatedRefId(y, state)).map(ref => {
-        const refBase = serializeRefToCode(ref, state)
-
-        const assignableRef = state.refAssignability.get(ref.id)
-
-        return O.isSome(assignableRef) ? `${refBase} extends ${serializeRefToCode(assignableRef, state)}` : refBase
+        return emitType(paramType, state.polarities)
       })
 
-      const angleRefsString = angleRefs.length !== 0 ? `<${angleRefs.join(', ')}>` : ''
+      const generics = uniqueResolvedTypes(paramTypes.flatMap(getResolvedTypeGenerics))
 
-      return `${term.async ? 'async ' : ''}${angleRefsString}(${term.params.map(param => codegenNode(param, state, offset)).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      const types = generics.filter(ref => !state.instantiatedGenericIds.has(ref.id))
+
+      for (const generic of generics) {
+        getInstantiatedGenericId(generic, state)
+      }
+
+      const angleTypes = types.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+        const typeBase = serializeResolvedTypeToCode(type, state)
+
+        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
+      })
+
+      const angleTypesString = angleTypes.length !== 0 ? `<${angleTypes.join(', ')}>` : ''
+
+      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArrays(term.params, paramTypes, (param, type) => `${param.name}: ${serializeResolvedTypeToCode(type, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'function-call-expression': {
@@ -177,11 +177,13 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'let-statement': {
-      const varRef = state.termsRefs.get(term)
+      const type = state.termsTypes.get(term)
 
-      assert(O.isSome(varRef))
+      assert(O.isSome(type))
 
-      const typeAnnotation = serializeRefToCode(varRef, state)
+      const emittedType = emitType(type, state.polarities)
+
+      const typeAnnotation = serializeResolvedTypeToCode(emittedType, state)
 
       return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
     }

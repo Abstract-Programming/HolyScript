@@ -1,3 +1,5 @@
+import { arrowType, buildTermsTypes, computePolarities, voidType } from './frontend/builder.ts'
+import { ArrowExpression, isArrowExpression, isLetStatement, RefExpression } from './terms.ts'
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getLetStatementsAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
@@ -13,22 +15,14 @@ import { getDeclarationUsages } from './frontend/declaration-usages.ts'
 import { getLetVariableCalls } from './frontend/let-variable-calls.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
-import { buildTermsRules } from './frontend/terms-rule-builder.ts'
-import { getStepByStepLog, unifyState } from './unification.ts'
-import { ArrowExpression, TraversableTerm } from './terms.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
-import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
-import { isAssignabilityRule } from './rules.ts'
 import { parseRootCstNode } from './parser.ts'
-import { isExprRef } from './references.ts'
 import { parseCst } from './cst-parser.ts'
-import assert from 'node:assert'
-import fs from 'node:fs'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -66,7 +60,7 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const selfUsages = findDeclarationSelfUsages(term)
 
-    if(selfUsages.length !== 0) {
+    if (selfUsages.length !== 0) {
       throw new Error('Declaration self usages')
       throw selfUsages
     }
@@ -133,10 +127,10 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, term)
 
-    if (arrowsAsLowerDepthArguments.length !== 0) {
-      throw new Error('Arrow is passed to higher depth function')
-      throw arrowsAsLowerDepthArguments
-    }
+    // if (arrowsAsLowerDepthArguments.length !== 0) {
+    //   throw new Error('Arrow is passed to higher depth function')
+    //   throw arrowsAsLowerDepthArguments
+    // }
 
     const arrowsIsTotal = new Map<ArrowExpression, boolean>()
 
@@ -151,21 +145,20 @@ export const compileSourceCode = (sourceCode: string) => {
       throw letVariableCalls
     }
 
-    const unificationState = buildTermsRules(refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, letVariablesAssignedValues, term)
+    const { termsTypes, globalsTypes } = buildTermsTypes(
+      refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, term
+    )
 
-    fs.writeFileSync('log', getStepByStepLog({ ...unificationState, nonTermRefIds: new Set() }))
-    // console.log(unificationState.globalsRefs)
-    // console.dir(unificationState.termsRefs, { depth: 10 })
+    const polarityCalculateTypes = Array.from(termsTypes.entries())
+      .filter(([term, _type]) => isArrowExpression(term) || isLetStatement(term))
+      .map(([_term, type]) => type)
 
-    // unifyState(unificationState)
+    const polarities = computePolarities([
+      arrowType(Array.from(globalsTypes.values()), voidType),
+      ...polarityCalculateTypes,
+    ])
 
-    assert(unificationState.rules.every(isAssignabilityRule))
-
-    const refAssignability = unificationState.rules.map(rule => isExprRef(rule.left) ? <const>[rule.left.id, rule.right] : O.none)
-
-    assert(refAssignability.every(O.isSome))
-
-    const refsToGlobal = new Set<TraversableTerm>()
+    const refsToGlobal = new Set<RefExpression>()
 
     for (const [ref, term] of refsDeclarations) {
       if (N.isNull(term)) {
@@ -174,11 +167,11 @@ export const compileSourceCode = (sourceCode: string) => {
     }
 
     const codegenData: CodegenData = {
-      refAssignability: new Map(refAssignability),
-      globalsRefs: unificationState.globalsRefs,
-      termsRefs: unificationState.termsRefs,
-      instantiatedRefIds: new Map(),
+      instantiatedGenericIds: new Map(),
+      globalsTypes: globalsTypes,
+      termsTypes: termsTypes,
       refsToGlobal,
+      polarities,
       nextId: 1
     }
 
