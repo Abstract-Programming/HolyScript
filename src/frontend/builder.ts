@@ -1,95 +1,14 @@
+import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isUnionType, isVoidType, PromiseType, promiseType, Type, typesEqual, typeVar, TypeVar, UnionType, unionType, voidType } from '../types.ts'
+import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
+import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedVoid } from '../resolved-types.ts'
 import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
-import type { Option } from '@awerlogus/data-types/lib/option.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
 import { zipArrays } from '../utils.ts'
 import assert from 'node:assert'
-
-// MODULE Types
-
-// SECTION Types
-
-export type TypeVar = {
-  readonly id: number
-  readonly kind: 'var'
-  readonly depth: number
-  readonly materialized: boolean
-  readonly lowerBounds: Array<Type>
-  readonly upperBounds: Array<Type>
-}
-
-type ArrowType = {
-  readonly result: Type
-  readonly kind: 'arrow'
-  readonly params: ReadonlyArray<Type>
-}
-
-type PromiseType = {
-  readonly inner: Type
-  readonly kind: 'promise'
-}
-
-type VoidType = {
-  readonly kind: 'void'
-}
-
-type BooleanType = {
-  readonly kind: 'boolean'
-}
-
-export type Type = TypeVar | ArrowType | PromiseType | VoidType | BooleanType
-
-// SECTION Constructors
-
-const typeVar = (id: number, depth: number, materialized: boolean): TypeVar => ({
-  lowerBounds: [],
-  upperBounds: [],
-  materialized,
-  kind: 'var',
-  depth,
-  id,
-})
-
-export const arrowType = (params: ReadonlyArray<Type>, result: Type): ArrowType => ({ kind: 'arrow', params, result })
-
-const promiseType = (inner: Type): PromiseType => ({ kind: 'promise', inner })
-
-const booleanType: BooleanType = { kind: 'boolean' }
-
-export const voidType: VoidType = { kind: 'void' }
-
-// SECTION Predicates
-
-const isTypeVar = (type: Type): type is TypeVar => type.kind === 'var'
-
-const isArrowType = (type: Type): type is ArrowType => type.kind === 'arrow'
-
-const isPromiseType = (type: Type): type is PromiseType => type.kind === 'promise'
-
-const isBooleanType = (type: Type): type is BooleanType => type.kind === 'boolean'
-
-const isVoidType = (type: Type): type is VoidType => type.kind === 'void'
-
-const isPrimitiveType = (type: Type) => isBooleanType(type) || isVoidType(type)
-
-const isMaterialized = (type: TypeVar) => type.materialized
-
-const typesEqual = (type1: Type, type2: Type): boolean => {
-  switch (type1.kind) {
-    case 'var': return isTypeVar(type2) && type1.id === type2.id
-    case 'arrow': return isArrowType(type2)
-      && typesEqual(type1.result, type2.result)
-      && type1.params.length === type2.params.length
-      && type1.params.every((type1Param, i) => typesEqual(type1Param, type2.params[i]))
-    case 'promise': return isPromiseType(type2) && typesEqual(type1.inner, type2.inner)
-    case 'boolean': return isBooleanType(type2)
-    case 'void': return isVoidType(type2)
-    default: F.absurd(type1)
-  }
-}
 
 // MODULE Traverser
 
@@ -105,20 +24,6 @@ type TraverseState = {
   arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>
   refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
-
-export type PosPolarity = '+' | '-'
-
-// SECTION Library
-
-export const positivePolarity = '+'
-
-export const negativePolarity = '-'
-
-const isPositivePolarity = (polarity: PosPolarity) => polarity === positivePolarity
-
-const isNegativePolarity = (polarity: PosPolarity) => polarity === negativePolarity
-
-const flipPolarity = (polarity: PosPolarity) => polarity === positivePolarity ? negativePolarity : positivePolarity
 
 // SECTION Utils
 
@@ -156,7 +61,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
       return type
     }
 
-    const fresh = newTypeVar(state, targetDepth, type.materialized)
+    const fresh = newTypeVar(state, targetDepth, isMaterialized(type))
 
     if (isPositivePolarity(polarity)) {
       addUpperBound(state, type, fresh)
@@ -170,10 +75,10 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
   if (isArrowType(type)) {
     const flipped = flipPolarity(polarity)
 
-    const newParams = type.params.map(p => extrudeBound(state, p, targetDepth, flipped))
+    const newParams = type.params.map(param => extrudeBound(state, param, targetDepth, flipped))
     const newResult = extrudeBound(state, type.result, targetDepth, polarity)
 
-    if (newParams.every((p, i) => p === type.params[i]) && newResult === type.result) {
+    if (newParams.every((param, i) => param === type.params[i]) && newResult === type.result) {
       return type
     }
 
@@ -190,6 +95,16 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     return type
   }
 
+  if (isUnionType(type)) {
+    const members = type.members.map(member => extrudeBound(state, member, targetDepth, polarity))
+
+    if (members.every((member, i) => member === type.members[i])) {
+      return type
+    }
+
+    return unionType(members)
+  }
+
   F.absurd(type)
 }
 
@@ -200,7 +115,11 @@ const addUpperBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
     return
   }
 
-  typeVar.upperBounds.push(extruded)
+  const newBound = isUnionType(extruded)
+    ? unionType(extruded.members.filter(member => !typesEqual(typeVar, member)))
+    : extruded
+
+  typeVar.upperBounds.push(newBound)
 
   for (const lower of typeVar.lowerBounds) {
     constrain(state, lower, extruded)
@@ -212,7 +131,11 @@ const addLowerBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
     return
   }
 
-  typeVar.lowerBounds.push(bound)
+  const newBound = isUnionType(bound)
+    ? unionType(bound.members.filter(member => !typesEqual(typeVar, member)))
+    : bound
+
+  typeVar.lowerBounds.push(newBound)
 
   for (const upper of typeVar.upperBounds) {
     constrain(state, bound, upper)
@@ -221,6 +144,14 @@ const addLowerBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
 
 const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   if (typesEqual(lhs, rhs)) {
+    return
+  }
+
+  if (isUnionType(lhs)) {
+    for (const member of lhs.members) {
+      constrain(state, member, rhs)
+    }
+
     return
   }
 
@@ -375,11 +306,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const valueType = getTermTypeU(state, term.value)
 
       if (valueType.depth > targetType.depth) {
+        addUpperBound(state, valueType, unionType(targetType.lowerBounds))
         addUpperBound(state, valueType, targetType)
-
-        for (const lowerBound of targetType.lowerBounds) {
-          addUpperBound(state, valueType, lowerBound)
-        }
       } else {
         constrain(state, valueType, targetType)
       }
@@ -592,38 +520,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   }
 }
 
-// MODULE Polarity
-
-// SECTION Types
-
-export type VarPolarity = 'positive' | 'negative' | 'bipolar'
-
-// SECTION predicates
-
-const isPositive = (varPolarity: VarPolarity) => varPolarity === 'positive'
-
-const isNegative = (varPolarity: VarPolarity) => varPolarity === 'negative'
-
-const isBipolar = (varPolarity: VarPolarity) => varPolarity === 'bipolar'
-
-// SECTION Constants
-
-const polarityOf = (polarity: PosPolarity): VarPolarity => isPositivePolarity(polarity) ? 'positive' : 'negative'
-
-const merge = (existing: Option<VarPolarity>, incoming: PosPolarity): VarPolarity => {
-  const incomingPolarity = polarityOf(incoming)
-
-  if (O.isNone(existing)) {
-    return incomingPolarity
-  }
-
-  if (existing === incomingPolarity) {
-    return incomingPolarity
-  }
-
-  return 'bipolar'
-}
-
 const walkType = (polarities: Map<number, VarPolarity>, type: Type, polarity: PosPolarity) => {
   if (isTypeVar(type)) {
     walkTypeVar(polarities, type, polarity)
@@ -651,13 +547,21 @@ const walkType = (polarities: Map<number, VarPolarity>, type: Type, polarity: Po
     return
   }
 
+  if (isUnionType(type)) {
+    for (const member of type.members) {
+      walkType(polarities, member, polarity)
+    }
+
+    return
+  }
+
   F.absurd(type)
 }
 
 const walkTypeVar = (polarities: Map<number, VarPolarity>, type: TypeVar, polarity: PosPolarity) => {
   const current = polarities.get(type.id)
 
-  const merged = merge(current, polarity)
+  const merged = mergePolarities(current, polarity)
 
   if (merged === current) {
     return
@@ -683,201 +587,6 @@ export const computePolarities = (types: ReadonlyArray<Type>): Map<number, VarPo
 
   return polarities
 }
-
-// MODULE Resolved type
-
-// SECTION Types
-
-export type ResolvedType =
-  | ResolvedGeneric
-  | ResolvedArrow
-  | ResolvedPromise
-  | ResolvedUnion
-  | ResolvedIntersection
-  | ResolvedBoolean
-  | ResolvedVoid
-  | ResolvedUnknown
-
-export type ResolvedGeneric = {
-  readonly id: number
-  readonly kind: 'generic'
-  readonly upperBound: ResolvedType
-}
-
-export type ResolvedArrow = {
-  readonly kind: 'arrow'
-  readonly result: ResolvedType
-  readonly params: ReadonlyArray<ResolvedType>
-}
-
-export type ResolvedPromise = {
-  readonly kind: 'promise'
-  readonly inner: ResolvedType
-}
-
-export type ResolvedUnion = {
-  readonly kind: 'union'
-  readonly members: ReadonlyArray<ResolvedType>
-}
-
-export type ResolvedIntersection = {
-  readonly kind: 'intersection'
-  readonly members: ReadonlyArray<ResolvedType>
-}
-
-export type ResolvedBoolean = { readonly kind: 'boolean' }
-
-export type ResolvedVoid = { readonly kind: 'void' }
-
-export type ResolvedUnknown = { readonly kind: 'unknown' }
-
-// SECTION Constructors
-
-export const resolvedGeneric = (id: number, upperBound: ResolvedType) => <const>({ kind: 'generic', id, upperBound })
-
-export const resolvedArrow = (params: ReadonlyArray<ResolvedType>, result: ResolvedType) => <const>({ kind: 'arrow', params, result })
-
-export const resolvedPromise = (inner: ResolvedType): ResolvedPromise => isResolvedPromise(inner) ? inner : _resolvedPromise(inner)
-
-const _resolvedPromise = (inner: ResolvedType): ResolvedPromise => ___resolvedPromise(
-  isResolvedUnion(inner)
-    ? resolvedUnion(inner.members.map(type => isResolvedPromise(type) ? type.inner : type))
-    : isResolvedIntersection(inner)
-      ? resolvedIntersection(inner.members.map(type => isResolvedPromise(type) ? type.inner : type))
-      : inner
-)
-
-const ___resolvedPromise = (inner: ResolvedType): ResolvedPromise => ({ kind: 'promise', inner })
-
-export const resolvedUnion = (members: ReadonlyArray<ResolvedType>) => _resolvedUnion(members.flatMap(member => isResolvedUnion(member) ? member.members : [member]))
-
-const _resolvedUnion = (members: ReadonlyArray<ResolvedType>) => __resolvedUnion(uniqueResolvedTypes(members).filter(type => !isResolvedVoid(type)))
-
-const __resolvedUnion = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedVoid : members.length === 1 ? members[0] : ___resolvedUnion(members)
-
-const ___resolvedUnion = (members: ReadonlyArray<ResolvedType>) => <const>({ kind: 'union', members })
-
-export const resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => _resolvedIntersection(members.flatMap(member => isResolvedIntersection(member) ? member.members : [member]))
-
-const _resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => __resolvedIntersection(uniqueResolvedTypes(members).filter(type => !isResolvedUnknown(type)))
-
-const __resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedUnknown : members.length === 1 ? members[0] : ___resolvedIntersection(members)
-
-const ___resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => <const>({ kind: 'intersection', members })
-
-export const resolvedBoolean = <const>{ kind: 'boolean' }
-
-export const resolvedVoid = <const>{ kind: 'void' }
-
-export const resolvedUnknown = <const>{ kind: 'unknown' }
-
-// SECTION Predicates
-
-export const isResolvedGeneric = (type: ResolvedType): type is ResolvedGeneric => type.kind === 'generic'
-
-export const isResolvedArrow = (type: ResolvedType): type is ResolvedArrow => type.kind === 'arrow'
-
-export const isResolvedPromise = (type: ResolvedType): type is ResolvedPromise => type.kind === 'promise'
-
-export const isResolvedUnion = (type: ResolvedType): type is ResolvedUnion => type.kind === 'union'
-
-export const isResolvedIntersection = (type: ResolvedType): type is ResolvedIntersection => type.kind === 'intersection'
-
-export const isResolvedBoolean = (type: ResolvedType): type is ResolvedBoolean => type.kind === 'boolean'
-
-export const isResolvedVoid = (type: ResolvedType): type is ResolvedVoid => type.kind === 'void'
-
-export const isResolvedUnknown = (type: ResolvedType): type is ResolvedUnknown => type.kind === 'unknown'
-
-export const isResolvedPredefined = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedVoid(type) || isResolvedUnknown(type)
-
-const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType): boolean => {
-  if (type1.kind !== type2.kind) {
-    return false
-  }
-
-  if (isResolvedGeneric(type1)) {
-    return isResolvedGeneric(type2) && type1.id === type2.id
-  }
-
-  if (isResolvedArrow(type1)) {
-    return isResolvedArrow(type2)
-      && type1.params.length === type2.params.length
-      && type1.params.every((type1Param, i) => resolvedTypesEqual(type1Param, type2.params[i]))
-      && resolvedTypesEqual(type1.result, type2.result)
-  }
-
-  if (isResolvedPromise(type1)) {
-    return isResolvedPromise(type2) && resolvedTypesEqual(type1.inner, type2.inner)
-  }
-
-  if ((isResolvedUnion(type1) || isResolvedIntersection(type1))) {
-    if (!isResolvedUnion(type2) && !isResolvedIntersection(type2)) {
-      return false
-    }
-
-    if (type1.members.length !== type2.members.length) {
-      return false
-    }
-
-    const all = [...type1.members, ...type2.members]
-
-    return uniqueResolvedTypes(all).length === type1.members.length
-  }
-
-  // It's already checked that type1.kind === type2.kind
-  if (isResolvedPredefined(type1)) {
-    return true
-  }
-
-  F.absurd(type1)
-}
-
-// SECTION Library
-
-export const uniqueResolvedTypes = <T extends ResolvedType>(types: ReadonlyArray<T>): ReadonlyArray<T> => {
-  const result: Array<T> = []
-
-  for (const type1 of types) {
-    if (!result.some(type2 => resolvedTypesEqual(type1, type2))) {
-      result.push(type1)
-    }
-  }
-
-  return result
-}
-
-const genericsOfResolvedGeneric = (type: ResolvedGeneric) => [type]
-
-const genericsOfResolvedArrow = (type: ResolvedArrow) => [...type.params, type.result].flatMap(_getResolvedTypeGenerics)
-
-const genericsOfResolvedUnion = (type: ResolvedUnion) => type.members.flatMap(_getResolvedTypeGenerics)
-
-const genericOfResolvedIntersection = (type: ResolvedIntersection) => type.members.flatMap(_getResolvedTypeGenerics)
-
-const genericsOfResolvedVoid = (_type: ResolvedVoid) => []
-
-const genericsOfResolvedBoolean = (_type: ResolvedBoolean) => []
-
-const genericsOfResolvedUnknown = (_type: ResolvedUnknown) => []
-
-const genericsOfResolvedPromise = (type: ResolvedPromise) => _getResolvedTypeGenerics(type.inner)
-
-const _getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGeneric> => {
-  switch (type.kind) {
-    case 'generic': return genericsOfResolvedGeneric(type)
-    case 'arrow': return genericsOfResolvedArrow(type)
-    case 'union': return genericsOfResolvedUnion(type)
-    case 'intersection': return genericOfResolvedIntersection(type)
-    case 'void': return genericsOfResolvedVoid(type)
-    case 'boolean': return genericsOfResolvedBoolean(type)
-    case 'promise': return genericsOfResolvedPromise(type)
-    case 'unknown': return genericsOfResolvedUnknown(type)
-    default: F.absurd(type)
-  }
-}
-
-export const getResolvedTypeGenerics = (type: ResolvedType) => uniqueResolvedTypes(_getResolvedTypeGenerics(type))
 
 // MODULE Type emit
 
@@ -910,6 +619,10 @@ export const emitType = (type: Type, polarities: ReadonlyMap<number, VarPolarity
     return resolvedVoid
   }
 
+  if (isUnionType(type)) {
+    return emitUnion(type, polarities)
+  }
+
   F.absurd(type)
 }
 
@@ -918,7 +631,7 @@ const emitTypeVar = (type: TypeVar, polarities: ReadonlyMap<number, VarPolarity>
 
   assert(O.isSome(varPolarity))
 
-  if (isPositive(varPolarity) || !type.materialized) {
+  if (isPositive(varPolarity) || !isMaterialized(type)) {
     return resolvedUnion(emitBounds(type.lowerBounds, polarities))
   }
 
@@ -941,3 +654,5 @@ const emitArrow = (arrow: ArrowType, polarities: ReadonlyMap<number, VarPolarity
 }
 
 const emitPromise = (promise: PromiseType, polarities: ReadonlyMap<number, VarPolarity>) => emitType(promise.inner, polarities)
+
+const emitUnion = (type: UnionType, polarities: ReadonlyMap<number, VarPolarity>) => resolvedUnion(type.members.map(member => emitType(member, polarities)))

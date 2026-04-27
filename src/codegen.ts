@@ -1,8 +1,11 @@
-import { arrowType, emitType, getResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, resolvedVoid, ResolvedVoid, TypeVar, uniqueResolvedTypes, VarPolarity } from './frontend/builder.ts'
+import { getResolvedTypeGenerics, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid, uniqueResolvedTypes } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { emitType } from './frontend/builder.ts'
+import { VarPolarity } from './polarity.ts'
 import { zipArrays } from './utils.ts'
+import { TypeVar } from './types.ts'
 import assert from 'node:assert'
 
 // MODULE Code generator
