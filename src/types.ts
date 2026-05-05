@@ -1,4 +1,4 @@
-import * as F from '@awerlogus/data-types/lib/function.js'
+import { memoizeW } from './utils.ts'
 
 // MODULE Type variables
 
@@ -84,66 +84,49 @@ export const isPrimitiveType = (type: Type) => isBooleanType(type) || isVoidType
 
 export const isMaterialized = (type: TypeVar) => type.materialized
 
-// SECTION Equality
+export const typesEqual = (type1: Type, type2: Type) => serializeType(type1) === serializeType(type2)
 
-const typeVarsEqual = (type1: TypeVar, type2: TypeVar) => type1.id === type2.id
+// SECTION Serialization
 
-const arrowTypesEqual = (type1: ArrowType, type2: ArrowType) =>
-  type1.params.length === type2.params.length &&
-  typesEqual(type1.result, type2.result) &&
-  type1.params.every((type1Param, i) => typesEqual(type1Param, type2.params[i]))
+const serializeTypeVar = (type: TypeVar) => `$${type.id}`
 
-const promiseTypesEqual = (type1: PromiseType, type2: PromiseType) => typesEqual(type1.inner, type2.inner)
+const serializeArrowType = (type: ArrowType) => `(${type.params.map(serializeType).join(' ,')}) => ${serializeType(type.result)}`
 
-const unionTypesEqual = (type1: UnionType, type2: UnionType) => {
-  if (type1.members.length !== type2.members.length) {
-    return false
+const serializePromiseType = (type: PromiseType) => `Promise<${serializeType(type.inner)}>`
+
+const serializeBooleanType = (_type: BooleanType) => 'boolean'
+
+const serializeVoidType = (_type: VoidType) => 'void'
+
+const serializeUnionType = (type: UnionType) => type.members.map(serializeType).toSorted().join(' | ')
+
+const _serializeType = (type: Type): string => {
+  switch(type.kind) {
+    case 'boolean': return serializeBooleanType(type)
+    case 'var': return serializeTypeVar(type)
+    case 'arrow': return serializeArrowType(type)
+    case 'promise': return serializePromiseType(type)
+    case 'void': return serializeVoidType(type)
+    case 'union': return serializeUnionType(type)
   }
-
-  const all = [...type1.members, ...type2.members]
-
-  return uniqueTypes(all).length === type1.members.length
 }
 
-export const typesEqual = (type1: Type, type2: Type): boolean => {
-  if (type1.kind !== type2.kind) {
-    return false
-  }
-
-  if (isTypeVar(type1)) {
-    return typeVarsEqual(type1, type2 as TypeVar)
-  }
-
-  if (isArrowType(type1)) {
-    return arrowTypesEqual(type1, type2 as ArrowType)
-  }
-
-  if (isPromiseType(type1)) {
-    return promiseTypesEqual(type1, type2 as PromiseType)
-  }
-
-
-  if (isPrimitiveType(type1)) {
-    return true
-  }
-
-  if (isUnionType(type1)) {
-    return unionTypesEqual(type1, type2 as UnionType)
-  }
-
-  F.absurd(type1)
-}
+const serializeType = memoizeW(_serializeType)
 
 // SECTION Library
 
 export const uniqueTypes = <T extends Type>(types: ReadonlyArray<T>) => {
-  const result: Array<T> = []
+  const added = new Set<string>()
 
-  for (const type1 of types) {
-    if (!result.some(type2 => typesEqual(type1, type2))) {
-      result.push(type1)
+  return types.filter(type => {
+    const serialized = serializeType(type)
+
+    if (added.has(serialized)) {
+      return false
     }
-  }
 
-  return result
+    added.add(serialized)
+
+    return true
+  })
 }

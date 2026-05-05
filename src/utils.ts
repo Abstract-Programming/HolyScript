@@ -1,3 +1,5 @@
+import * as O from '@awerlogus/data-types/lib/option.js'
+
 // MODULE Utils
 
 // SECTION Library
@@ -12,4 +14,22 @@ export const zipArrays = <T1, T2, R>(array1: ReadonlyArray<T1>, array2: Readonly
   }
 
   return result
+}
+
+export const memoizeW = <P extends Record<string, any>, R>(func: (arg: P) => R) => {
+  const cache = new WeakMap<P, R>()
+
+  return (arg: P) => {
+    const cached = cache.get(arg)
+
+    if (O.isSome(cached)) {
+      return cached
+    }
+
+    const result = func(arg)
+
+    cache.set(arg, result)
+
+    return result
+  }
 }
