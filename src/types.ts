@@ -90,7 +90,7 @@ export const typesEqual = (type1: Type, type2: Type) => serializeType(type1) ===
 
 const serializeTypeVar = (type: TypeVar) => `$${type.id}`
 
-const serializeArrowType = (type: ArrowType) => `(${type.params.map(serializeType).join(' ,')}) => ${serializeType(type.result)}`
+const serializeArrowType = (type: ArrowType) => `(${type.params.map(serializeType).join(', ')}) => ${serializeType(type.result)}`
 
 const serializePromiseType = (type: PromiseType) => `Promise<${serializeType(type.inner)}>`
 

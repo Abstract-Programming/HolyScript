@@ -1,4 +1,5 @@
 import * as F from '@awerlogus/data-types/lib/function.js'
+import { memoizeW } from './utils.ts'
 
 // MODULE Resolved type
 
@@ -107,92 +108,70 @@ export const isResolvedUnknown = (type: ResolvedType): type is ResolvedUnknown =
 
 export const isResolvedPredefined = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedVoid(type) || isResolvedUnknown(type)
 
-// SECTION Equality
+export const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType) => serializeResolvedType(type1) === serializeResolvedType(type2)
 
-const resolvedGenericsEqual = (type1: ResolvedGeneric, type2: ResolvedGeneric) => type1.id === type2.id
+// SECTION Serialization
 
-const resolvedArrowsEqual = (type1: ResolvedArrow, type2: ResolvedArrow) =>
-  type1.params.length === type2.params.length &&
-  resolvedTypesEqual(type1.result, type2.result) &&
-  type1.params.every((type1Param, i) => resolvedTypesEqual(type1Param, type2.params[i]))
+const serializeResolvedGeneric = (type: ResolvedGeneric) => `$${type.id}`
 
-const resolvedPromisesEqual = (type1: ResolvedPromise, type2: ResolvedPromise) => resolvedTypesEqual(type1.inner, type2.inner)
+const serializeResolvedArrow = (type: ResolvedArrow) => `(${type.params.map(serializeResolvedType).join(', ')}) => ${serializeResolvedType(type.result)}`
 
-const resolvedUnionsEqual = (type1: ResolvedUnion, type2: ResolvedUnion) => {
-  if (type1.members.length !== type2.members.length) {
-    return false
+const serializeResolvedPromise = (type: ResolvedPromise) => `Promise<${serializeResolvedType(type.inner)}>`
+
+const serializeResolvedUnion = (type: ResolvedUnion) => type.members.map(serializeResolvedType).toSorted().join(' | ')
+
+const serializeResolvedIntersection = (type: ResolvedIntersection) => type.members.map(serializeResolvedType).toSorted().join(' & ')
+
+const serializeResolvedBoolean = (_type: ResolvedBoolean) => 'boolean'
+
+const serializeResolvedVoid = (_type: ResolvedVoid) => 'void'
+
+const serializeResolvedUnknown = (_type: ResolvedUnknown) => 'unknown'
+
+const _serializeResolvedType = (type: ResolvedType): string => {
+  switch (type.kind) {
+    case 'generic': return serializeResolvedGeneric(type)
+    case 'arrow': return serializeResolvedArrow(type)
+    case 'promise': return serializeResolvedPromise(type)
+    case 'union': return serializeResolvedUnion(type)
+    case 'intersection': return serializeResolvedIntersection(type)
+    case 'boolean': return serializeResolvedBoolean(type)
+    case 'void': return serializeResolvedVoid(type)
+    case 'unknown': return serializeResolvedUnknown(type)
+    default: F.absurd(type)
   }
-
-  const all = [...type1.members, ...type2.members]
-
-  return uniqueResolvedTypes(all).length === type1.members.length
 }
 
-const resolvedIntersectionsEqual = (type1: ResolvedIntersection, type2: ResolvedIntersection) => {
-  if (type1.members.length !== type2.members.length) {
-    return false
-  }
-
-  const all = [...type1.members, ...type2.members]
-
-  return uniqueResolvedTypes(all).length === type1.members.length
-}
-
-export const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType): boolean => {
-  if (type1.kind !== type2.kind) {
-    return false
-  }
-
-  if (isResolvedGeneric(type1)) {
-    return resolvedGenericsEqual(type1, type2 as ResolvedGeneric)
-  }
-
-  if (isResolvedArrow(type1)) {
-    return resolvedArrowsEqual(type1, type2 as ResolvedArrow)
-  }
-
-  if (isResolvedPromise(type1)) {
-    return resolvedPromisesEqual(type1, type2 as ResolvedPromise)
-  }
-
-  if (isResolvedUnion(type1)) {
-    return resolvedUnionsEqual(type1, type2 as ResolvedUnion)
-  }
-
-  if (isResolvedIntersection(type1)) {
-    return resolvedIntersectionsEqual(type1, type2 as ResolvedIntersection)
-  }
-
-  if (isResolvedPredefined(type1)) {
-    return true
-  }
-
-  F.absurd(type1)
-}
+const serializeResolvedType = memoizeW(_serializeResolvedType)
 
 // SECTION Library
 
-export const uniqueResolvedTypes = <T extends ResolvedType>(types: ReadonlyArray<T>): ReadonlyArray<T> => {
-  const result: Array<T> = []
+export const uniqueResolvedTypes = <T extends ResolvedType>(types: ReadonlyArray<T>) => {
+  const added = new Set<string>()
 
-  for (const type1 of types) {
-    if (!result.some(type2 => resolvedTypesEqual(type1, type2))) {
-      result.push(type1)
+  return types.filter(type => {
+    const serialized = serializeResolvedType(type)
+
+    if (added.has(serialized)) {
+      return false
     }
-  }
 
-  return result
+    added.add(serialized)
+
+    return true
+  })
 }
+
 
 // SECTION Generic extraction
 
 const genericsOfResolvedGeneric = (type: ResolvedGeneric) => [type]
 
-const genericsOfResolvedArrow = (type: ResolvedArrow) => [...type.params, type.result].flatMap(_getResolvedTypeGenerics)
+const genericsOfResolvedArrow = (type: ResolvedArrow) => [...type.params, type.result].flatMap(getResolvedTypeGenerics)
 
-const genericsOfResolvedUnion = (type: ResolvedUnion) => type.members.flatMap(_getResolvedTypeGenerics)
+const genericsOfResolvedUnion = (type: ResolvedUnion) => type.members.flatMap(getResolvedTypeGenerics)
 
-const genericOfResolvedIntersection = (type: ResolvedIntersection) => type.members.flatMap(_getResolvedTypeGenerics)
+const genericOfResolvedIntersection = (type: ResolvedIntersection) => type.members.flatMap(getResolvedTypeGenerics)
 
 const genericsOfResolvedVoid = (_type: ResolvedVoid) => []
 
@@ -200,9 +179,9 @@ const genericsOfResolvedBoolean = (_type: ResolvedBoolean) => []
 
 const genericsOfResolvedUnknown = (_type: ResolvedUnknown) => []
 
-const genericsOfResolvedPromise = (type: ResolvedPromise) => _getResolvedTypeGenerics(type.inner)
+const genericsOfResolvedPromise = (type: ResolvedPromise) => getResolvedTypeGenerics(type.inner)
 
-const _getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGeneric> => {
+export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGeneric> => {
   switch (type.kind) {
     case 'generic': return genericsOfResolvedGeneric(type)
     case 'arrow': return genericsOfResolvedArrow(type)
@@ -216,4 +195,4 @@ const _getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGen
   }
 }
 
-export const getResolvedTypeGenerics = (type: ResolvedType) => uniqueResolvedTypes(_getResolvedTypeGenerics(type))
+export const getUniqueResolvedTypeGenerics = (type: ResolvedType) => uniqueResolvedTypes(getResolvedTypeGenerics(type))

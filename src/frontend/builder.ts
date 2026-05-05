@@ -1,6 +1,6 @@
 import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isUnionType, isVoidType, PromiseType, promiseType, Type, typesEqual, typeVar, TypeVar, UnionType, unionType, voidType } from '../types.ts'
 import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
-import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedVoid } from '../resolved-types.ts'
+import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
 import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -640,6 +640,10 @@ const emitTypeVar = (type: TypeVar, polarities: ReadonlyMap<number, VarPolarity>
   }
 
   if (isNegative(varPolarity)) {
+    if (type.upperBounds.length === 0) {
+      return resolvedGeneric(type.id, resolvedUnknown)
+    }
+
     return resolvedIntersection(emitBounds(type.upperBounds, polarities))
   }
 
