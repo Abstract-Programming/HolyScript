@@ -240,7 +240,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const type = getTermTypeU(state, arrow)
     const paramTypes = arrow.params.map(getTermTypeUC(state))
-    const returnType = newTypeVar(state, 0, false)
+    const returnType = newTypeVar(state, type.depth, false)
     const resultType = arrow.async ? promiseType(returnType) : returnType
 
     constrain(state, arrowType(paramTypes, resultType), type)
@@ -288,9 +288,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
         if (argType.depth >= paramType.depth) {
           addUpperBound(state, argType, paramType)
-        } else
-
-        if (argType.depth <= paramType.depth) {
+        } else {
           addLowerBound(state, paramType, argType)
         }
 
