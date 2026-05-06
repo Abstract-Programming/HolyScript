@@ -188,12 +188,12 @@ Deno.test('Case 8 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: ((p0: $1) => $2),
-      d: ((p0: ((p0: $1) => $2)) => $3),
+    export type $A<$1, $2, $3, $4> = {
+      c: ((p0: $1) => $2) & $3,
+      d: ((p0: $3) => $4),
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: $1) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $1) => {
       $.c(b);
       $.d($.c);
     }
@@ -214,12 +214,12 @@ Deno.test('Case 9 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: ((p0: $1) => $2),
-      d: ((p0: ((p0: $1) => $2)) => $3),
+    export type $A<$1, $2, $3, $4> = {
+      c: $1 & ((p0: $2) => $3),
+      d: ((p0: $1) => $4),
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: $1) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2) => {
       $.d($.c);
       $.c(b);
     }
@@ -239,7 +239,21 @@ Deno.test('Case 10 test', async () => {
     }
   `
 
-  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow cardinality error')
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2, $3, $4, $5> = {
+      c: ((p0: $1) => $2) & ((p0: $3, p1: $4) => $5),
+    }
+
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $1 & $3 & $4) => {
+      $.c(b);
+      $.c(b, b);
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
 })
 
 Deno.test('Case 11 test', async () => {
@@ -250,11 +264,11 @@ Deno.test('Case 11 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends $1> = {
-      d: ((p0: $1, p1: $2) => $3),
+    export type $A<$1, $2, $3, $4, $5> = {
+      d: ((p0: $1, p1: $2) => $3) & ((p0: $3, p1: $4) => $5),
     }
 
-    export const $a = <$1, $2, $3 extends $1>($: $A<$1, $2, $3>) => <$4 extends $1, $5 extends $2>(b: $4, c: $5) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $1, c: $2 & $4) => {
       $.d($.d(b, c), c);
     }
   `)
@@ -273,11 +287,11 @@ Deno.test('Case 12 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends ((p0: $1, p1: $2) => $3), $2 extends $4, $3, $4, $5 extends $3> = {
-      c: ((p0: ((p0: $1, p1: $2) => $3), p1: $4) => $5),
+    export type $A<$1, $2, $3> = {
+      c: $1 & ((p0: $1, p1: $2) => $3),
     }
 
-    export const $a = <$1 extends ((p0: $1, p1: $2) => $3), $2 extends $4, $3, $4, $5 extends $3>($: $A<$1, $2, $3, $4, $5>) => <$6 extends $4>(b: $6) => {
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: $2) => {
       $.c($.c, b);
     }
   `)
@@ -298,13 +312,13 @@ Deno.test('Case 13 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $4, $3 extends $1, $4, $5, $6 extends ((p0: $3) => $4)> = {
-      c: ((p0: $1) => $2),
-      d: ((p0: ((p0: $3) => $4)) => $5),
-      e: $6,
+    export type $A<$1, $2, $3, $4, $5, $6> = {
+      c: ((p0: $1) => $2) & $3,
+      d: ((p0: $3) => $4) & ((p0: $5) => $6),
+      e: $5,
     }
 
-    export const $a = <$1, $2 extends $4, $3 extends $1, $4, $5, $6 extends ((p0: $3) => $4)>($: $A<$1, $2, $3, $4, $5, $6>) => <$7 extends $1>(b: $7) => {
+    export const $a = <$1, $2, $3, $4, $5, $6>($: $A<$1, $2, $3, $4, $5, $6>) => (b: $1) => {
       $.c(b);
       $.d($.c);
       $.d($.e);
@@ -349,13 +363,13 @@ Deno.test('Case 15 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends $7, $4 extends $2, $5 extends $1, $6 extends $2, $7, $8> = {
-      d: ((p0: $1) => ((p0: $2) => $3)),
-      c: $4,
-      e: ((p0: ((p0: $5) => ((p0: $6) => $7))) => $8),
+    export type $A<$1, $2, $3, $4, $5> = {
+      c: $1,
+      d: ((p0: $2) => ((p0: $1) => $3)) & $4,
+      e: ((p0: $4) => $5),
     }
 
-    export const $a = <$1, $2, $3 extends $7, $4 extends $2, $5 extends $1, $6 extends $2, $7, $8>($: $A<$1, $2, $3, $4, $5, $6, $7, $8>) => <$9 extends $1>(b: $9) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $2) => {
       $.d(b)($.c);
       $.e($.d);
     }

@@ -116,7 +116,7 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const emittedGlobals = Array.from(state.globalsTypes.values()).map(type => emitType(type, state.polarities))
+  const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted().map(([_, type]) => emitType(type, state.polarities))
   const rawGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
 
   const globalGenerics = getGenericsToKeep(state, rawGenerics)
@@ -134,7 +134,7 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
   const angleRefs = types.length !== 0 ? `<${types.join(', ')}>` : ''
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${Array.from(zipArrays(Array.from(state.globalsTypes.keys()), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)},`)).join('\n')}
+${Array.from(zipArrays(Array.from(state.globalsTypes.keys()).toSorted(), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)},`)).join('\n')}
 }`
 }
 
@@ -147,7 +147,7 @@ const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => e
 const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
   switch (term.type) {
     case 'root-const-statement': {
-      const emittedGlobals = Array.from(state.globalsTypes.values()).map(type => emitType(type, state.polarities))
+      const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted().map(([_, type]) => emitType(type, state.polarities))
       const rawGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
 
       const globalGenerics = getGenericsToKeep(state, rawGenerics)
