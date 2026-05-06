@@ -18,6 +18,7 @@ export type CodegenData = {
   globalsTypes: ReadonlyMap<string, TypeVar>
   refsToGlobal: ReadonlySet<RefExpression>
   termsTypes: ReadonlyMap<Term, TypeVar>
+  inlinedGenerics: Set<number>
   nextId: number
 }
 
@@ -83,12 +84,12 @@ const getGenericsToKeep = (state: CodegenData, generics: ReadonlyArray<ResolvedG
   ])
 
   for (const generic of genericsToHandle) {
+    if (state.inlinedGenerics.has(generic.id)) {
+      continue
+    }
+
     const innerGenerics = getUniqueResolvedTypeGenerics(generic.upperBound)
     const unknownGenerics = innerGenerics.filter(generic => !knownGenerics.has(generic.id))
-
-    if (unknownGenerics.length === 0) {
-      genericsToKeep.add(generic)
-    }
 
     unknownGenerics.reverse()
 
@@ -97,6 +98,12 @@ const getGenericsToKeep = (state: CodegenData, generics: ReadonlyArray<ResolvedG
     for (const generic of unknownGenerics) {
       genericsToHandle.splice(genericIndex + 1, 0, generic)
       knownGenerics.add(generic.id)
+    }
+
+    if (unknownGenerics.length === 0) {
+      genericsToKeep.add(generic)
+    } else {
+      state.inlinedGenerics.add(generic.id)
     }
   }
 
@@ -138,7 +145,7 @@ ${Array.from(zipArrays(Array.from(state.globalsTypes.keys()).toSorted(), emitted
 }`
 }
 
-const codegenBody = (statement: RootConstStatement, state: CodegenData) => codegenNode(statement, { ...state, instantiatedGenericIds: new Map(), nextId: 1 }, 0)
+const codegenBody = (statement: RootConstStatement, state: CodegenData) => codegenNode(statement, { ...state, instantiatedGenericIds: new Map(), inlinedGenerics: new Set(), nextId: 1 }, 0)
 
 const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => expression.type === 'arrow-expression' && (
   expression.body.type === 'block-statement' || shouldPutSemicolonAfterExpression(expression.body)
@@ -185,15 +192,14 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
         return emitType(paramType, state.polarities)
       })
 
-      const generics = uniqueResolvedTypes(paramTypes.flatMap(getResolvedTypeGenerics))
-
-      const types = generics.filter(ref => !state.instantiatedGenericIds.has(ref.id))
+      const rawGenerics = uniqueResolvedTypes(paramTypes.flatMap(getResolvedTypeGenerics))
+      const generics = getGenericsToKeep(state, rawGenerics.filter(ref => !state.instantiatedGenericIds.has(ref.id)))
 
       for (const generic of generics) {
         getInstantiatedGenericId(generic, state)
       }
 
-      const angleTypes = types.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+      const angleTypes = generics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
         const typeBase = serializeResolvedTypeToCode(type, state)
 
         return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
