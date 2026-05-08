@@ -169,6 +169,7 @@ export const compileSourceCode = (sourceCode: string) => {
 
     const codegenData: CodegenData = {
       instantiatedGenericIds: new Map(),
+      inlinedGenerics: new Set(),
       globalsTypes: globalsTypes,
       termsTypes: termsTypes,
       refsToGlobal,

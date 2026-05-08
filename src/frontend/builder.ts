@@ -1,4 +1,4 @@
-import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isUnionType, isVoidType, PromiseType, promiseType, Type, typesEqual, typeVar, TypeVar, UnionType, unionType, voidType } from '../types.ts'
+import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, PromiseType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../types.ts'
 import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
 import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
 import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
@@ -7,7 +7,6 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
-import { zipArrays } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Traverser
@@ -16,13 +15,14 @@ import assert from 'node:assert'
 
 type TraverseState = {
   nextTypeId: number
-  arrowsToHandle: Set<ArrowExpression>
+  readonly traversedPairs: Set<string>
   readonly globalsTypes: Map<string, TypeVar>
+  readonly arrowsToHandle: Set<ArrowExpression>
   readonly termsTypes: Map<TraversableTerm, TypeVar>
-  arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>
   readonly termsDepths: ReadonlyMap<TraversableTerm, number>
-  arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>
-  refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>
+  readonly arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
 }
 
 // SECTION Utils
@@ -52,6 +52,8 @@ const getTermTypeUC = (state: TraverseState) => (term: TraversableTerm) => getTe
 const isFunctionTotal = (state: TraverseState, term: ArrowExpression) => M.getUnsafe(state.arrowsTotalities, term)
 
 const getArrowReturnedExpressions = (state: TraverseState, term: ArrowExpression) => M.getUnsafe(state.arrowsReturnedExpressions, term)
+
+const serializeTypePair = (type1: Type, type2: Type) => `${serializeType(type1)} <-> ${serializeType(type2)}`
 
 // SECTION Methods
 
@@ -95,34 +97,32 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     return type
   }
 
-  if (isUnionType(type)) {
-    const members = type.members.map(member => extrudeBound(state, member, targetDepth, polarity))
-
-    if (members.every((member, i) => member === type.members[i])) {
-      return type
-    }
-
-    return unionType(members)
-  }
-
   F.absurd(type)
 }
 
 const addUpperBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
-  const extruded = extrudeBound(state, bound, typeVar.depth, negativePolarity)
-
-  if (typeVar.upperBounds.some(b => typesEqual(b, extruded))) {
+  if (typeVar.upperBounds.some(b => typesEqual(b, bound))) {
     return
   }
 
-  const newBound = isUnionType(extruded)
-    ? unionType(extruded.members.filter(member => !typesEqual(typeVar, member)))
-    : extruded
-
-  typeVar.upperBounds.push(newBound)
+  typeVar.upperBounds.push(bound)
 
   for (const lower of typeVar.lowerBounds) {
-    constrain(state, lower, extruded)
+    constrain(state, lower, bound)
+  }
+
+  if (isTypeVar(bound) && bound.depth < typeVar.depth) {
+    for (const other of typeVar.upperBounds) {
+      if (other !== bound && !isTypeVar(other)) {
+        addUpperBound(state, bound, other)
+      }
+    }
+  } else if (!isTypeVar(bound)) {
+    for (const other of typeVar.upperBounds) {
+      if (isTypeVar(other) && other.depth < typeVar.depth) {
+        addUpperBound(state, other, bound)
+      }
+    }
   }
 }
 
@@ -131,11 +131,7 @@ const addLowerBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
     return
   }
 
-  const newBound = isUnionType(bound)
-    ? unionType(bound.members.filter(member => !typesEqual(typeVar, member)))
-    : bound
-
-  typeVar.lowerBounds.push(newBound)
+  typeVar.lowerBounds.push(bound)
 
   for (const upper of typeVar.upperBounds) {
     constrain(state, bound, upper)
@@ -143,19 +139,26 @@ const addLowerBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
 }
 
 const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
-  if (typesEqual(lhs, rhs)) {
-    return
-  }
-
-  if (isUnionType(lhs)) {
-    for (const member of lhs.members) {
-      constrain(state, member, rhs)
-    }
-
+  if (typesEqual(lhs, rhs) || state.traversedPairs.has(serializeTypePair(lhs, rhs))) {
     return
   }
 
   if (isTypeVar(lhs) && isTypeVar(rhs)) {
+    if (lhs.depth > rhs.depth) {
+      addUpperBound(state, lhs, rhs)
+
+      return
+    }
+
+    if (rhs.depth > lhs.depth) {
+      const extrudedRhs = extrudeBound(state, rhs, lhs.depth, negativePolarity)
+
+      addUpperBound(state, lhs, extrudedRhs)
+      addLowerBound(state, rhs, lhs)
+
+      return
+    }
+
     addUpperBound(state, lhs, rhs)
     addLowerBound(state, rhs, lhs)
 
@@ -182,25 +185,21 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
     return
   }
 
-  if (isArrowType(lhs) && isArrowType(rhs)) {
-    if (lhs.params.length !== rhs.params.length) {
-      throw new Error('Arrow cardinality error')
-    }
+  // if (isArrowType(lhs) && isArrowType(rhs)) {
+  //   zipArrays(lhs.params, rhs.params,
+  //     (lParam, rParam) => constrain(state, rParam, lParam)
+  //   )
 
-    zipArrays(lhs.params, rhs.params,
-      (lParam, rParam) => constrain(state, rParam, lParam)
-    )
+  //   constrain(state, lhs.result, rhs.result)
 
-    constrain(state, lhs.result, rhs.result)
+  //   return
+  // }
 
-    return
-  }
+  // if (isPromiseType(lhs) && isPromiseType(rhs)) {
+  //   constrain(state, lhs.inner, rhs.inner)
 
-  if (isPromiseType(lhs) && isPromiseType(rhs)) {
-    constrain(state, lhs.inner, rhs.inner)
-
-    return
-  }
+  //   return
+  // }
 
   if (isPrimitiveType(lhs) && typesEqual(lhs, rhs)) {
     return
@@ -213,11 +212,13 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
   const termsTypes = new Map<TraversableTerm, TypeVar>()
   const arrowsToHandle = new Set<ArrowExpression>()
   const globalsTypes = new Map<string, TypeVar>()
+  const traversedPairs = new Set<string>
 
   const state: TraverseState = {
     arrowsReturnedExpressions,
     arrowsTotalities,
     refsDeclarations,
+    traversedPairs,
     arrowsToHandle,
     nextTypeId: 1,
     globalsTypes,
@@ -286,11 +287,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const paramTypes = argsTypes.map(argType => {
         const paramType = newTypeVar(state, funcType.depth, true)
 
-        if (argType.depth >= paramType.depth) {
-          addUpperBound(state, argType, paramType)
-        } else {
-          addLowerBound(state, paramType, argType)
-        }
+        constrain(state, argType, paramType)
 
         return paramType
       })
@@ -317,12 +314,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const targetType = getTermTypeU(state, term.target)
       const valueType = getTermTypeU(state, term.value)
 
-      if (valueType.depth > targetType.depth) {
-        addUpperBound(state, valueType, unionType(targetType.lowerBounds))
-        addUpperBound(state, valueType, targetType)
-      } else {
-        constrain(state, valueType, targetType)
-      }
+      constrain(state, valueType, targetType)
 
       break
     }
@@ -559,14 +551,6 @@ const walkType = (polarities: Map<number, VarPolarity>, type: Type, polarity: Po
     return
   }
 
-  if (isUnionType(type)) {
-    for (const member of type.members) {
-      walkType(polarities, member, polarity)
-    }
-
-    return
-  }
-
   F.absurd(type)
 }
 
@@ -631,10 +615,6 @@ export const emitType = (type: Type, polarities: ReadonlyMap<number, VarPolarity
     return resolvedVoid
   }
 
-  if (isUnionType(type)) {
-    return emitUnion(type, polarities)
-  }
-
   F.absurd(type)
 }
 
@@ -644,6 +624,10 @@ const emitTypeVar = (type: TypeVar, polarities: ReadonlyMap<number, VarPolarity>
   assert(O.isSome(varPolarity))
 
   if (isPositive(varPolarity) || !isMaterialized(type)) {
+    if (type.lowerBounds.length === 0) {
+      return resolvedGeneric(type.id, resolvedUnknown)
+    }
+
     return resolvedUnion(emitBounds(type.lowerBounds, polarities))
   }
 
@@ -670,5 +654,3 @@ const emitArrow = (arrow: ArrowType, polarities: ReadonlyMap<number, VarPolarity
 }
 
 const emitPromise = (promise: PromiseType, polarities: ReadonlyMap<number, VarPolarity>) => emitType(promise.inner, polarities)
-
-const emitUnion = (type: UnionType, polarities: ReadonlyMap<number, VarPolarity>) => resolvedUnion(type.members.map(member => emitType(member, polarities)))

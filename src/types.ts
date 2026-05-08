@@ -32,12 +32,7 @@ export type BooleanType = {
   readonly kind: 'boolean'
 }
 
-export type UnionType = {
-  readonly kind: 'union'
-  readonly members: ReadonlyArray<Type>
-}
-
-export type Type = TypeVar | ArrowType | PromiseType | VoidType | BooleanType | UnionType
+export type Type = TypeVar | ArrowType | PromiseType | VoidType | BooleanType
 
 // SECTION Constructors
 
@@ -52,19 +47,13 @@ export const typeVar = (id: number, depth: number, materialized: boolean): TypeV
 
 export const arrowType = (params: ReadonlyArray<Type>, result: Type) => <const>({ kind: 'arrow', params, result })
 
-export const promiseType = (inner: Type) => <const>({ kind: 'promise', inner })
+export const promiseType = (inner: Type) => isPromiseType(inner) ? inner : _promiseType(inner)
+
+const _promiseType = (inner: Type) => <const>({ kind: 'promise', inner })
 
 export const booleanType = <const>{ kind: 'boolean' }
 
 export const voidType = <const>{ kind: 'void' }
-
-export const unionType = (members: ReadonlyArray<Type>) => _unionType(members.flatMap(member => isUnionType(member) ? member.members : [member]))
-
-const _unionType = (members: ReadonlyArray<Type>) => __unionType(uniqueTypes(members).filter(type => !isVoidType(type)))
-
-const __unionType = (members: ReadonlyArray<Type>) => members.length === 0 ? voidType : members.length === 1 ? members[0] : ___unionType(members)
-
-const ___unionType = (members: ReadonlyArray<Type>) => <const>({ kind: 'union', members })
 
 // SECTION Predicates
 
@@ -77,8 +66,6 @@ export const isPromiseType = (type: Type) => type.kind === 'promise'
 export const isBooleanType = (type: Type) => type.kind === 'boolean'
 
 export const isVoidType = (type: Type) => type.kind === 'void'
-
-export const isUnionType = (type: Type) => type.kind === 'union'
 
 export const isPrimitiveType = (type: Type) => isBooleanType(type) || isVoidType(type)
 
@@ -98,8 +85,6 @@ const serializeBooleanType = (_type: BooleanType) => 'boolean'
 
 const serializeVoidType = (_type: VoidType) => 'void'
 
-const serializeUnionType = (type: UnionType) => type.members.map(serializeType).toSorted().join(' | ')
-
 const _serializeType = (type: Type): string => {
   switch(type.kind) {
     case 'boolean': return serializeBooleanType(type)
@@ -107,11 +92,10 @@ const _serializeType = (type: Type): string => {
     case 'arrow': return serializeArrowType(type)
     case 'promise': return serializePromiseType(type)
     case 'void': return serializeVoidType(type)
-    case 'union': return serializeUnionType(type)
   }
 }
 
-const serializeType = memoizeW(_serializeType)
+export const serializeType = memoizeW(_serializeType)
 
 // SECTION Library
 
