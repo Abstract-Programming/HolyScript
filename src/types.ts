@@ -1,3 +1,4 @@
+import * as F from '@awerlogus/data-types/lib/function.js'
 import { memoizeW } from './utils.ts'
 
 // MODULE Type variables
@@ -8,9 +9,9 @@ export type TypeVar = {
   readonly id: number
   readonly kind: 'var'
   readonly depth: number
+  lowerBounds: Array<Type>
+  upperBounds: Array<Type>
   readonly materialized: boolean
-  readonly lowerBounds: Array<Type>
-  readonly upperBounds: Array<Type>
 }
 
 export type ArrowType = {
@@ -86,12 +87,13 @@ const serializeBooleanType = (_type: BooleanType) => 'boolean'
 const serializeVoidType = (_type: VoidType) => 'void'
 
 const _serializeType = (type: Type): string => {
-  switch(type.kind) {
+  switch (type.kind) {
     case 'boolean': return serializeBooleanType(type)
     case 'var': return serializeTypeVar(type)
     case 'arrow': return serializeArrowType(type)
     case 'promise': return serializePromiseType(type)
     case 'void': return serializeVoidType(type)
+    default: F.absurd(type)
   }
 }
 
