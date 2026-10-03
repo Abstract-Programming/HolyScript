@@ -1,5 +1,5 @@
 import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, ForOfStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { root, rootConstStatement, arrowExpression, regularParameterDeclaration, blockStatement, returnStatement, constStatement, letStatement, assignmentStatement, refExpression, functionCallExpression, Expression, Statement, ifStatement, emptyReturnStatement, expressionStatementCstNode, whileStatement, doWhileStatement, basicForStatement, forOfStatement, andExpression, orExpression, negationExpression, awaitExpression } from './terms.ts'
+import { andExpression, arrowExpression, assignmentStatement, awaitExpression, basicForStatement, blockStatement, constStatement, doWhileStatement, emptyReturnStatement, Expression, expressionStatementCstNode, forOfStatement, functionCallExpression, ifStatement, letStatement, negationExpression, orExpression, refExpression, regularParameterDeclaration, returnStatement, root, rootConstStatement, Statement, whileStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -26,24 +26,24 @@ const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arro
 
 const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => parseInnerArrowFunctionCstNode(node.children['inner-arrow-function'][0])
 
-const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map(identifier => regularParameterDeclaration(identifier.image)) ?? []
+const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map((identifier) => regularParameterDeclaration(identifier.image)) ?? []
 
 const parseBlockStatementCstNode = (node: BlockStatementCstNode) => blockStatement(node.children.statement?.map(parseStatementCstNode) ?? [])
 
-const parseIfStatementCstNode = (node: IfStatementCstNode) => ifStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children['statement'][0]), O.map(node.children['statement'][1], parseStatementCstNode))
+const parseIfStatementCstNode = (node: IfStatementCstNode) => ifStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]), O.map(node.children.statement[1], parseStatementCstNode))
 
-const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children['statement'][0]))
+const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]))
 
 const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileStatement(parseBlockStatementCstNode(node.children['block-statement'][0]), parseExpression2CstNode(node.children['expression-2'][0]))
 
 const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicForStatement(
-  O.map(node.children['var-declaration-statement']?.[0], parseVarDeclarationStatementCstNode),
+  O.map(node.children['let-statement']?.[0], parseLetStatementCstNode),
   O.map(node.children['expression-2']?.[0], parseExpression2CstNode),
   O.map(node.children['basic-for-statement-update']?.[0], parseBasicForStatementUpdateCstNode),
-  parseStatementCstNode(node.children['statement'][0])
+  parseStatementCstNode(node.children.statement[0]),
 )
 
-const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStatement(node.children['identifier'][0].image, parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children['statement'][0]))
+const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]))
 
 const parseBasicForStatementUpdateCstNode = (node: BasicForStatementUpdateCstNode) => {
   if ('expression-statement' in node.children) {
@@ -163,17 +163,11 @@ const parseExpressionUnaryCstNode = (node: ExpressionUnaryCstNode): Expression =
   return unaries.reduce(parseUnaryOperator, inner)
 }
 
-const parseExpressionAndCstNode = (node: ExpressionAndCstNode): Expression => {
-  return node.children['expression-unary'].map(parseExpressionUnaryCstNode).reduce(andExpression)
-}
+const parseExpressionAndCstNode = (node: ExpressionAndCstNode): Expression => node.children['expression-unary'].map(parseExpressionUnaryCstNode).reduce(andExpression)
 
-const parseExpressionOrCstNode = (node: ExpressionOrCstNode): Expression => {
-  return node.children['expression-and'].map(parseExpressionAndCstNode).reduce(orExpression)
-}
+const parseExpressionOrCstNode = (node: ExpressionOrCstNode): Expression => node.children['expression-and'].map(parseExpressionAndCstNode).reduce(orExpression)
 
-const parseExpression2CstNode = (node: Expression2CstNode): Expression => {
-  return parseExpressionOrCstNode(node.children['expression-or'][0])
-}
+const parseExpression2CstNode = (node: Expression2CstNode): Expression => parseExpressionOrCstNode(node.children['expression-or'][0])
 
 const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
   const expression = node.children['expression-2']

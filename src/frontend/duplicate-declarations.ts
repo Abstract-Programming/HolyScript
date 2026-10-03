@@ -1,12 +1,11 @@
-import type { ParameterDeclaration, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { isVarDeclaration, type ParameterDeclaration, type RootConstStatement, type TraversableTerm, type VarDeclaration } from '../terms.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { isVarDeclaration } from '../terms.ts'
 
 // SECTION Types
 
-export type DuplicateDeclarations = Array<VarDeclaration> | Array<ParameterDeclaration>
+export type DuplicateDeclarations = Array<ParameterDeclaration> | Array<VarDeclaration>
 
 type TraverseState = {
   readonly duplicateDeclarations: Array<DuplicateDeclarations>
@@ -24,63 +23,9 @@ export const findDuplicateDeclarations = (term: RootConstStatement) => {
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'root-const-statement': {
-      traverseTerm(state, term.value)
-
-      break
-    }
-
-    case 'regular-parameter-declaration': {
-      F.never()
-    }
-
-    case 'function-call-expression': {
-      traverseTerm(state, term.func)
-
-      for (const arg of term.args) {
-        traverseTerm(state, arg)
-      }
-
-      break
-    }
-
-    case 'empty-return-statement': {
-      break
-    }
-
-    case 'expression-statement': {
-      traverseTerm(state, term.expression)
-
-      break
-    }
-
-    case 'assignment-statement': {
-      traverseTerm(state, term.value)
-
-      break
-    }
-
-    case 'basic-for-statement': {
-      if (O.isSome(term.init)) {
-        traverseTerm(state, term.init)
-      }
-
-      if (O.isSome(term.condition)) {
-        traverseTerm(state, term.condition)
-      }
-
-      if (O.isSome(term.update)) {
-        traverseTerm(state, term.update)
-      }
-
-      traverseTerm(state, term.body)
-
-      break
-    }
-
-    case 'do-while-statement': {
-      traverseTerm(state, term.condition)
-      traverseTerm(state, term.body)
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
 
       break
     }
@@ -103,14 +48,32 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'return-statement': {
+    case 'assignment-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'await-expression': {
       traverseTerm(state, term.expression)
 
       break
     }
 
-    case 'const-statement': {
-      traverseTerm(state, term.value)
+    case 'basic-for-statement': {
+      if (O.isSome(term.init)) {
+        traverseTerm(state, term.init)
+      }
+
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+      }
+
+      if (O.isSome(term.update)) {
+        traverseTerm(state, term.update)
+      }
+
+      traverseTerm(state, term.body)
 
       break
     }
@@ -137,18 +100,39 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'while-statement': {
-      traverseTerm(state, term.condition)
-
-      break
-    }
-
-    case 'ref-expression': {
-      break
-    }
-
-    case 'let-statement': {
+    case 'const-statement': {
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'do-while-statement': {
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
+
+      break
+    }
+
+    case 'empty-return-statement': {
+      break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'for-of-statement': {
+      return F.absurd(term)
+    }
+
+    case 'function-call-expression': {
+      traverseTerm(state, term.func)
+
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
 
       break
     }
@@ -164,15 +148,14 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'negation-expression': {
-      traverseTerm(state, term.expression)
+    case 'let-statement': {
+      traverseTerm(state, term.value)
 
       break
     }
 
-    case 'and-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
 
       break
     }
@@ -184,14 +167,34 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'await-expression': {
+    case 'ref-expression': {
+      break
+    }
+
+    case 'regular-parameter-declaration': {
+      return F.never()
+    }
+
+    case 'return-statement': {
       traverseTerm(state, term.expression)
 
       break
     }
 
+    case 'root-const-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'while-statement': {
+      traverseTerm(state, term.condition)
+
+      break
+    }
+
     default: {
-      F.absurd(term)
+      return F.absurd(term)
     }
   }
 }

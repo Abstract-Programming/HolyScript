@@ -4,55 +4,56 @@ import { createToken, Lexer } from 'chevrotain'
 
 // SECTION Constants
 
-export const constToken = createToken({ name: 'const', pattern: /const/ })
+export const constToken = createToken({ name: 'const', pattern: /const/u })
 
-export const letToken = createToken({ name: 'let', pattern: /let/ })
+export const letToken = createToken({ name: 'let', pattern: /let/u })
 
-export const returnToken = createToken({ name: 'return', pattern: /return/ })
+export const returnToken = createToken({ name: 'return', pattern: /return/u })
 
-export const ifToken = createToken({ name: 'if', pattern: /if/ })
+export const ifToken = createToken({ name: 'if', pattern: /if/u })
 
-export const elseToken = createToken({ name: 'else', pattern: /else/ })
+export const elseToken = createToken({ name: 'else', pattern: /else/u })
 
-export const doToken = createToken({ name: 'do', pattern: /do/ })
+export const doToken = createToken({ name: 'do', pattern: /do/u })
 
-export const whileToken = createToken({ name: 'while', pattern: /while/ })
+export const whileToken = createToken({ name: 'while', pattern: /while/u })
 
-export const forToken = createToken({ name: 'for', pattern: /for/ })
+export const forToken = createToken({ name: 'for', pattern: /for/u })
 
-export const ofToken = createToken({ name: 'of', pattern: /of/ })
+export const ofToken = createToken({ name: 'of', pattern: /of/u })
 
-export const asyncToken = createToken({ name: 'async', pattern: /async/ })
+export const asyncToken = createToken({ name: 'async', pattern: /async/u })
 
-export const awaitToken = createToken({ name: 'await', pattern: /await/ })
+export const awaitToken = createToken({ name: 'await', pattern: /await/u })
 
-export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/ })
+export const identifierToken = createToken({ name: 'identifier', pattern: /[a-zA-Z][a-zA-Z0-9]*/u })
 
-export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/ })
+export const leftParenToken = createToken({ name: 'left-paren', pattern: /\(/u })
 
-export const rightParenToken = createToken({ name: 'right-paren', pattern: /\)/ })
+export const rightParenToken = createToken({ name: 'right-paren', pattern: /\)/u })
 
-export const leftCurlyToken = createToken({ name: 'left-curly', pattern: /\{/ })
+export const leftCurlyToken = createToken({ name: 'left-curly', pattern: /\{/u })
 
-export const rightCurlyToken = createToken({ name: 'right-curly', pattern: /\}/ })
+export const rightCurlyToken = createToken({ name: 'right-curly', pattern: /\}/u })
 
-export const arrowToken = createToken({ name: 'arrow', pattern: /=>/ })
+export const arrowToken = createToken({ name: 'arrow', pattern: /=>/u })
 
-export const equalsToken = createToken({ name: 'equals', pattern: /=/ })
+export const equalsToken = createToken({ name: 'equals', pattern: /=/u })
 
-export const negationToken = createToken({ name: 'negation', pattern: /!/ })
+export const negationToken = createToken({ name: 'negation', pattern: /!/u })
 
-export const andToken = createToken({ name: 'and', pattern: /&&/ })
+export const andToken = createToken({ name: 'and', pattern: /&&/u })
 
-export const orToken = createToken({ name: 'or', pattern: /\|\|/ })
+export const orToken = createToken({ name: 'or', pattern: /\|\|/u })
 
-export const commaToken = createToken({ name: 'comma', pattern: /,/ })
+export const commaToken = createToken({ name: 'comma', pattern: /,/u })
 
-export const semicolonToken = createToken({ name: 'semicolon', pattern: /;/ })
+export const semicolonToken = createToken({ name: 'semicolon', pattern: /;/u })
 
-export const whiteSpaceToken = createToken({ name: 'whitespace', pattern: /[ \t\r\n]+/, group: Lexer.SKIPPED })
+export const whiteSpaceToken = createToken({ group: Lexer.SKIPPED, name: 'whitespace', pattern: /[ \t\r\n]+/u })
 
-export const numberToken = createToken({ name: 'number', pattern: /-?\d+([.]\d+)?/ })
+// eslint-disable-next-line security/detect-unsafe-regex -- Ok here
+export const numberToken = createToken({ name: 'number', pattern: /-?\d+(?:\.\d+)?/u })
 
 export const allTokens = [
   whiteSpaceToken,

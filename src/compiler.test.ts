@@ -88,12 +88,12 @@ Deno.test('Case 4 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
+    export type $A<$1, $2 extends $3, $3, $4> = {
       c: ((p0: $1) => $2),
-      d: ((p0: $2) => $3),
+      d: ((p0: $3) => $4),
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: $1) => {
+    export const $a = <$1, $2 extends $3, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $1) => {
       $.d($.c(b));
     }
   `)

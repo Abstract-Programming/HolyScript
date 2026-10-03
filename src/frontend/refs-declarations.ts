@@ -8,23 +8,23 @@ import assert from 'node:assert'
 
 // SECTION Types
 
-type Namespace = Map<string, VarDeclaration | ParameterDeclaration>
+type Namespace = Map<string, ParameterDeclaration | VarDeclaration>
 
 type TraverseState = {
-  readonly namespaces: ReadonlyArray<Namespace>
   readonly arrowsNamespaces: Map<ArrowExpression, ReadonlyArray<Namespace>>
-  readonly refsDeclarations: Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly namespaces: ReadonlyArray<Namespace>
+  readonly refsDeclarations: Map<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>
 }
 
 // SECTION Utils
 
 const withNamespaces = (state: TraverseState, namespaces: ReadonlyArray<Namespace>) => ({ ...state, namespaces })
 
-const newNamespace = () => new Map<string, VarDeclaration | ParameterDeclaration>()
+const newNamespace = () => new Map<string, ParameterDeclaration | VarDeclaration>()
 
 const addNewNamespace = (namespaces: ReadonlyArray<Namespace>) => [...namespaces, newNamespace()]
 
-const addNamespaceEntry = (namespaces: ReadonlyArray<Namespace>, name: string, declaration: VarDeclaration | ParameterDeclaration) => {
+const addNamespaceEntry = (namespaces: ReadonlyArray<Namespace>, name: string, declaration: ParameterDeclaration | VarDeclaration) => {
   const namespace = namespaces.at(-1)
 
   assert(O.isSome(namespace))
@@ -50,15 +50,15 @@ const getNameEntry = (namespaces: ReadonlyArray<Namespace>, name: string) => {
 
 export const getRefsDeclarations = (term: RootConstStatement) => {
   const arrowsNamespaces = new Map<ArrowExpression, Array<Namespace>>()
-  const refsDeclarations = new Map<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>()
+  const refsDeclarations = new Map<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>()
 
   traverseTerm({
     arrowsNamespaces,
+    namespaces: [],
     refsDeclarations,
-    namespaces: []
   }, term)
 
-  while (arrowsNamespaces.size !== 0) {
+  while (arrowsNamespaces.size > 0) {
     const [[arrow, namespaces]] = arrowsNamespaces.entries()
 
     arrowsNamespaces.delete(arrow)
@@ -71,8 +71,8 @@ export const getRefsDeclarations = (term: RootConstStatement) => {
 
     traverseTerm({
       arrowsNamespaces,
-      refsDeclarations,
       namespaces: newNamespaces,
+      refsDeclarations,
     }, arrow.body)
   }
 
@@ -81,26 +81,15 @@ export const getRefsDeclarations = (term: RootConstStatement) => {
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'empty-return-statement': {
-      break
-    }
-
-    case 'regular-parameter-declaration': {
-      F.never()
-    }
-
-    case 'function-call-expression': {
-      traverseTerm(state, term.func)
-
-      for (const arg of term.args) {
-        traverseTerm(state, arg)
-      }
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
 
       break
     }
 
-    case 'expression-statement': {
-      traverseTerm(state, term.expression)
+    case 'arrow-expression': {
+      state.arrowsNamespaces.set(term, state.namespaces)
 
       break
     }
@@ -112,8 +101,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'root-const-statement': {
-      traverseTerm(state, term.value)
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
 
       break
     }
@@ -139,21 +128,13 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'do-while-statement': {
-      traverseTerm(state, term.condition)
-      traverseTerm(state, term.body)
+    case 'block-statement': {
+      const newNamespaces = addNewNamespace(state.namespaces)
+      const newState = withNamespaces(state, newNamespaces)
 
-      break
-    }
-
-    case 'arrow-expression': {
-      state.arrowsNamespaces.set(term, state.namespaces)
-
-      break
-    }
-
-    case 'return-statement': {
-      traverseTerm(state, term.expression)
+      for (const statement of term.statements) {
+        traverseTerm(newState, statement)
+      }
 
       break
     }
@@ -166,34 +147,33 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'block-statement': {
-      const newNamespaces = addNewNamespace(state.namespaces)
-      const newState = withNamespaces(state, newNamespaces)
-
-      for (const statement of term.statements) {
-        traverseTerm(newState, statement)
-      }
-
-      break
-    }
-
-    case 'while-statement': {
-      traverseTerm(state, term.body)
+    case 'do-while-statement': {
       traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
 
       break
     }
 
-    case 'ref-expression': {
-      state.refsDeclarations.set(term, getNameEntry(state.namespaces, term.name) ?? null)
+    case 'empty-return-statement': {
+      break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
 
       break
     }
 
-    case 'let-statement': {
-      addNamespaceEntry(state.namespaces, term.name, term)
+    case 'for-of-statement': {
+      return F.absurd(term)
+    }
 
-      traverseTerm(state, term.value)
+    case 'function-call-expression': {
+      traverseTerm(state, term.func)
+
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
 
       break
     }
@@ -209,15 +189,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'negation-expression': {
-      traverseTerm(state, term.expression)
+    case 'let-statement': {
+      addNamespaceEntry(state.namespaces, term.name, term)
+
+      traverseTerm(state, term.value)
 
       break
     }
 
-    case 'and-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
 
       break
     }
@@ -229,14 +210,37 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'await-expression': {
+    case 'ref-expression': {
+      state.refsDeclarations.set(term, getNameEntry(state.namespaces, term.name) ?? null)
+
+      break
+    }
+
+    case 'regular-parameter-declaration': {
+      return F.never()
+    }
+
+    case 'return-statement': {
       traverseTerm(state, term.expression)
 
       break
     }
 
+    case 'root-const-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'while-statement': {
+      traverseTerm(state, term.body)
+      traverseTerm(state, term.condition)
+
+      break
+    }
+
     default: {
-      F.absurd(term)
+      return F.absurd(term)
     }
   }
 }

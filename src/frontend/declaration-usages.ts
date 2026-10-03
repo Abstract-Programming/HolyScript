@@ -5,8 +5,8 @@ import * as N from '@awerlogus/data-types/lib/nullable.js'
 
 // SECTION Methods
 
-export const getDeclarationUsages = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>) => {
-  const declarationsRefs = new Map<VarDeclaration | ParameterDeclaration, Set<RefExpression>>()
+export const getDeclarationUsages = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>) => {
+  const declarationsRefs = new Map<ParameterDeclaration | VarDeclaration, Set<RefExpression>>()
 
   for (const [ref, declaration] of refsDeclarations) {
     if (N.isSome(declaration)) {

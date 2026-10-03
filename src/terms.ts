@@ -2,204 +2,210 @@ import type { Option } from '@awerlogus/data-types/lib/option.js'
 
 // MODULE Terms
 
-// SECTION Types
+// SECTION Basic Types
 
-export type RefExpression = Readonly<{ type: 'ref-expression', name: string }>
+export type AndExpression = Readonly<{ left: Expression, right: Expression, type: 'and-expression' }>
+
+export type ArrowExpression = Readonly<{ async: boolean, body: ArrowBody, params: ReadonlyArray<ParameterDeclaration>, type: 'arrow-expression' }>
+
+export type AssignmentStatement = Readonly<{ target: RefExpression, type: 'assignment-statement', value: Expression }>
+
+export type AwaitExpression = Readonly<{ expression: Expression, type: 'await-expression' }>
+
+export type BasicForStatement = Readonly<{ body: Statement, condition: Option<Expression>, init: Option<VarDeclaration>, type: 'basic-for-statement', update: Option<AssignmentStatement | ExpressionStatement> }>
+
+export type BlockStatement = Readonly<{ statements: ReadonlyArray<Statement>, type: 'block-statement' }>
+
+export type ConstStatement = Readonly<{ name: string, type: 'const-statement', value: Expression }>
+
+export type DoWhileStatement = Readonly<{ body: BlockStatement, condition: Expression, type: 'do-while-statement' }>
 
 export type EmptyReturnStatement = Readonly<{ type: 'empty-return-statement' }>
 
-export type Root = Readonly<{ type: 'root', statements: ReadonlyArray<RootConstStatement> }>
+export type ExpressionStatement = Readonly<{ expression: Expression, type: 'expression-statement' }>
 
-export type ReturnStatement = Readonly<{ type: 'return-statement', expression: Expression }>
+export type ForOfStatement = Readonly<{ body: Statement, identifier: string, iterable: Expression, type: 'for-of-statement' }>
 
-export type AwaitExpression = Readonly<{ type: 'await-expression', expression: Expression }>
+export type FunctionCallExpression = Readonly<{ args: ReadonlyArray<Expression>, func: Expression, type: 'function-call-expression' }>
 
-export type LetStatement = Readonly<{ type: 'let-statement', name: string, value: Expression }>
+export type IfStatement = Readonly<{ condition: Expression, elseStatement?: Statement, thenStatement: Statement, type: 'if-statement' }>
 
-export type NegationExpression = Readonly<{ type: 'negation-expression', expression: Expression }>
+export type LetStatement = Readonly<{ name: string, type: 'let-statement', value: Expression }>
 
-export type OrExpression = Readonly<{ type: 'or-expression', left: Expression, right: Expression }>
+export type NegationExpression = Readonly<{ expression: Expression, type: 'negation-expression' }>
 
-export type ConstStatement = Readonly<{ type: 'const-statement', name: string, value: Expression }>
+export type OrExpression = Readonly<{ left: Expression, right: Expression, type: 'or-expression' }>
 
-export type ExpressionStatement = Readonly<{ type: 'expression-statement', expression: Expression }>
+export type RefExpression = Readonly<{ name: string, type: 'ref-expression' }>
 
-export type AndExpression = Readonly<{ type: 'and-expression', left: Expression, right: Expression }>
+export type RegularParameterDeclaration = Readonly<{ name: string, type: 'regular-parameter-declaration' }>
 
-export type BlockStatement = Readonly<{ type: 'block-statement', statements: ReadonlyArray<Statement> }>
+export type ReturnStatement = Readonly<{ expression: Expression, type: 'return-statement' }>
 
-export type WhileStatement = Readonly<{ type: 'while-statement', condition: Expression, body: Statement }>
+export type Root = Readonly<{ statements: ReadonlyArray<RootConstStatement>, type: 'root' }>
 
-export type RegularParameterDeclaration = Readonly<{ type: 'regular-parameter-declaration', name: string }>
+export type RootConstStatement = Readonly<{ name: string, type: 'root-const-statement', value: ArrowExpression }>
 
-export type RootConstStatement = Readonly<{ type: 'root-const-statement', name: string, value: ArrowExpression }>
+export type WhileStatement = Readonly<{ body: Statement, condition: Expression, type: 'while-statement' }>
 
-export type DoWhileStatement = Readonly<{ type: 'do-while-statement', body: BlockStatement, condition: Expression }>
-
-export type AssignmentStatement = Readonly<{ type: 'assignment-statement', target: RefExpression, value: Expression }>
-
-export type ForOfStatement = Readonly<{ type: 'for-of-statement', identifier: string, iterable: Expression, body: Statement }>
-
-export type FunctionCallExpression = Readonly<{ type: 'function-call-expression', func: Expression, args: ReadonlyArray<Expression> }>
-
-export type IfStatement = Readonly<{ type: 'if-statement', condition: Expression, thenStatement: Statement, elseStatement?: Statement }>
-
-export type ArrowExpression = Readonly<{ type: 'arrow-expression', async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody }>
-
-export type BasicForStatement = Readonly<{ type: 'basic-for-statement', init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement }>
+// SECTION Composite types
 
 export type ArrowBody =
   | BlockStatement
   | Expression
 
+export type Expression =
+  | AndExpression
+  | ArrowExpression
+  | AwaitExpression
+  | FunctionCallExpression
+  | NegationExpression
+  | OrExpression
+  | RefExpression
+
 export type ParameterDeclaration =
   | RegularParameterDeclaration
 
-export type Expression =
-  | FunctionCallExpression
-  | NegationExpression
-  | AwaitExpression
-  | ArrowExpression
-  | RefExpression
-  | AndExpression
-  | OrExpression
-
 export type Statement =
-  | EmptyReturnStatement
-  | ExpressionStatement
   | AssignmentStatement
   | BasicForStatement
-  | DoWhileStatement
-  | ReturnStatement
-  | ConstStatement
   | BlockStatement
-  | WhileStatement
+  | ConstStatement
+  | DoWhileStatement
+  | EmptyReturnStatement
+  | ExpressionStatement
   | ForOfStatement
-  | LetStatement
   | IfStatement
+  | LetStatement
+  | ReturnStatement
+  | WhileStatement
+
+export type Term =
+  | Root
+  | TraversableTerm
+
+export type TraversableTerm =
+  | AndExpression
+  | ArrowExpression
+  | AssignmentStatement
+  | AwaitExpression
+  | BasicForStatement
+  | BlockStatement
+  | ConstStatement
+  | DoWhileStatement
+  | EmptyReturnStatement
+  | ExpressionStatement
+  | ForOfStatement
+  | FunctionCallExpression
+  | IfStatement
+  | LetStatement
+  | NegationExpression
+  | OrExpression
+  | RefExpression
+  | RegularParameterDeclaration
+  | ReturnStatement
+  | RootConstStatement
+  | WhileStatement
 
 export type VarDeclaration =
   | ConstStatement
   | LetStatement
 
-export type TraversableTerm =
-  | RegularParameterDeclaration
-  | FunctionCallExpression
-  | EmptyReturnStatement
-  | ExpressionStatement
-  | AssignmentStatement
-  | RootConstStatement
-  | NegationExpression
-  | BasicForStatement
-  | DoWhileStatement
-  | AwaitExpression
-  | ArrowExpression
-  | ReturnStatement
-  | ConstStatement
-  | BlockStatement
-  | WhileStatement
-  | ForOfStatement
-  | RefExpression
-  | AndExpression
-  | LetStatement
-  | OrExpression
-  | IfStatement
-
-export type Term = TraversableTerm | Root
-
 // SECTION Constructors
 
-export const emptyReturnStatement = <const>{ type: 'empty-return-statement' }
+export const andExpression = (left: Expression, right: Expression): AndExpression => ({ left, right, type: 'and-expression' })
 
-export const refExpression = (name: string) => <const>{ type: 'ref-expression', name }
+export const arrowExpression = (async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody): ArrowExpression => ({ async, body, params, type: 'arrow-expression' })
 
-export const root = (statements: ReadonlyArray<RootConstStatement>) => <const>{ type: 'root', statements }
+export const assignmentStatement = (target: RefExpression, value: Expression): AssignmentStatement => ({ target, type: 'assignment-statement', value })
 
-export const returnStatement = (expression: Expression) => <const>{ type: 'return-statement', expression }
+export const awaitExpression = (expression: Expression): AwaitExpression => ({ expression, type: 'await-expression' })
 
-export const awaitExpression = (expression: Expression) => <const>{ type: 'await-expression', expression }
+export const basicForStatement = (init: Option<LetStatement>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement): BasicForStatement => ({ body, condition, init, type: 'basic-for-statement', update })
 
-export const letStatement = (name: string, value: Expression) => <const>{ type: 'let-statement', name, value }
+export const blockStatement = (statements: ReadonlyArray<Statement>): BlockStatement => ({ statements, type: 'block-statement' })
 
-export const negationExpression = (expression: Expression) => <const>{ type: 'negation-expression', expression }
+export const constStatement = (name: string, value: Expression): ConstStatement => ({ name, type: 'const-statement', value })
 
-export const orExpression = (left: Expression, right: Expression) => <const>{ type: 'or-expression', left, right }
+export const doWhileStatement = (body: BlockStatement, condition: Expression): DoWhileStatement => ({ body, condition, type: 'do-while-statement' })
 
-export const constStatement = (name: string, value: Expression) => <const>{ type: 'const-statement', name, value }
+export const emptyReturnStatement: EmptyReturnStatement = { type: 'empty-return-statement' }
 
-export const regularParameterDeclaration = (name: string) => <const>{ type: 'regular-parameter-declaration', name }
+export const expressionStatementCstNode = (expression: Expression): ExpressionStatement => ({ expression, type: 'expression-statement' })
 
-export const andExpression = (left: Expression, right: Expression) => <const>{ type: 'and-expression', left, right }
+export const forOfStatement = (identifier: string, iterable: Expression, body: Statement): ForOfStatement => ({ body, identifier, iterable, type: 'for-of-statement' })
 
-export const blockStatement = (statements: ReadonlyArray<Statement>) => <const>{ type: 'block-statement', statements }
+export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>): FunctionCallExpression => ({ args, func, type: 'function-call-expression' })
 
-export const expressionStatementCstNode = (expression: Expression) => <const>{ type: 'expression-statement', expression }
+export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement): IfStatement => ({ condition, elseStatement, thenStatement, type: 'if-statement' })
 
-export const whileStatement = (condition: Expression, body: Statement) => <const>{ type: 'while-statement', condition, body }
+export const letStatement = (name: string, value: Expression): LetStatement => ({ name, type: 'let-statement', value })
 
-export const rootConstStatement = (name: string, value: ArrowExpression) => <const>{ type: 'root-const-statement', name, value }
+export const negationExpression = (expression: Expression): NegationExpression => ({ expression, type: 'negation-expression' })
 
-export const assignmentStatement = (target: RefExpression, value: Expression) => <const>{ type: 'assignment-statement', target, value }
+export const orExpression = (left: Expression, right: Expression): OrExpression => ({ left, right, type: 'or-expression' })
 
-export const doWhileStatement = (body: BlockStatement, condition: Expression) => <const>{ type: 'do-while-statement', body, condition }
+export const refExpression = (name: string): RefExpression => ({ name, type: 'ref-expression' })
 
-export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>) => <const>{ type: 'function-call-expression', func, args }
+export const regularParameterDeclaration = (name: string): RegularParameterDeclaration => ({ name, type: 'regular-parameter-declaration' })
 
-export const forOfStatement = (identifier: string, iterable: Expression, body: Statement) => <const>{ type: 'for-of-statement', identifier, iterable, body }
+export const returnStatement = (expression: Expression): ReturnStatement => ({ expression, type: 'return-statement' })
 
-export const arrowExpression = (async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody) => <const>{ type: 'arrow-expression', async, params, body }
+export const root = (statements: ReadonlyArray<RootConstStatement>): Root => ({ statements, type: 'root' })
 
-export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement) => <const>{ type: 'if-statement', condition, thenStatement, elseStatement }
+export const rootConstStatement = (name: string, value: ArrowExpression): RootConstStatement => ({ name, type: 'root-const-statement', value })
 
-export const basicForStatement = (init: Option<VarDeclaration>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement) => <const>{ type: 'basic-for-statement', init, condition, update, body }
+export const whileStatement = (condition: Expression, body: Statement): WhileStatement => ({ body, condition, type: 'while-statement' })
 
-// SECTION Predicates
-
-export const isRoot = (term: Term): term is Root => term.type === 'root'
-
-export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
-
-export const isOrExpression = (term: Term): term is OrExpression => term.type === 'or-expression'
-
-export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
-
-export const isRefExpression = (term: Term): term is RefExpression => term.type === 'ref-expression'
+// SECTION Basic predicates
 
 export const isAndExpression = (term: Term): term is AndExpression => term.type === 'and-expression'
 
-export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
-
-export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
-
-export const isWhileStatement = (term: Term): term is WhileStatement => term.type === 'while-statement'
-
-export const isForOfStatement = (term: Term): term is ForOfStatement => term.type === 'for-of-statement'
-
 export const isArrowExpression = (term: Term): term is ArrowExpression => term.type === 'arrow-expression'
-
-export const isReturnStatement = (term: Term): term is ReturnStatement => term.type === 'return-statement'
-
-export const isAwaitExpression = (term: Term): term is AwaitExpression => term.type === 'await-expression'
-
-export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
-
-export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
-
-export const isNegationExpression = (term: Term): term is NegationExpression => term.type === 'negation-expression'
-
-export const isRootConstStatement = (term: Term): term is RootConstStatement => term.type === 'root-const-statement'
 
 export const isAssignmentStatement = (term: Term): term is AssignmentStatement => term.type === 'assignment-statement'
 
-export const isExpressionStatement = (term: Term): term is ExpressionStatement => term.type === 'expression-statement'
+export const isAwaitExpression = (term: Term): term is AwaitExpression => term.type === 'await-expression'
+
+export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
+
+export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
+
+export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
+
+export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
 
 export const isEmptyReturnStatement = (term: Term): term is EmptyReturnStatement => term.type === 'empty-return-statement'
 
+export const isExpressionStatement = (term: Term): term is ExpressionStatement => term.type === 'expression-statement'
+
+export const isForOfStatement = (term: Term): term is ForOfStatement => term.type === 'for-of-statement'
+
 export const isFunctionCallExpression = (term: Term): term is FunctionCallExpression => term.type === 'function-call-expression'
+
+export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
+
+export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
+
+export const isNegationExpression = (term: Term): term is NegationExpression => term.type === 'negation-expression'
+
+export const isOrExpression = (term: Term): term is OrExpression => term.type === 'or-expression'
 
 export const isParameterDeclaration = (term: Term): term is ParameterDeclaration => term.type === 'regular-parameter-declaration'
 
+export const isRefExpression = (term: Term): term is RefExpression => term.type === 'ref-expression'
+
 export const isRegularParameterDeclaration = (term: Term): term is RegularParameterDeclaration => term.type === 'regular-parameter-declaration'
+
+export const isReturnStatement = (term: Term): term is ReturnStatement => term.type === 'return-statement'
+
+export const isRoot = (term: Term): term is Root => term.type === 'root'
+
+export const isRootConstStatement = (term: Term): term is RootConstStatement => term.type === 'root-const-statement'
+
+export const isWhileStatement = (term: Term): term is WhileStatement => term.type === 'while-statement'
+
+// SECTION Composite predicates
 
 export const isExpression = (term: Term): term is Expression =>
   isFunctionCallExpression(term) ||
@@ -224,8 +230,8 @@ export const isStatement = (term: Term): term is Statement =>
   isLetStatement(term) ||
   isIfStatement(term)
 
+export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoot(term)
+
 export const isVarDeclaration = (term: Term): term is VarDeclaration =>
   isConstStatement(term) ||
   isLetStatement(term)
-
-export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoot(term)

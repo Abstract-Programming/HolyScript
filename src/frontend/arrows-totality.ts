@@ -1,10 +1,10 @@
-import { isBlockStatement, ArrowExpression, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
+import { ArrowExpression, isBlockStatement, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Types
 
-export type ArrowTotality = 'total' | 'partial' | 'empty'
+export type ArrowTotality = 'empty' | 'partial' | 'total'
 
 type TraverseState = {
   readonly arrowsTotalities: Map<ArrowExpression, ArrowTotality>
@@ -19,10 +19,10 @@ export const getArrowsTotalities = (term: RootConstStatement) => {
   const arrowsTotalities = new Map<ArrowExpression, ArrowTotality>()
 
   traverseTerm({
+    arrowsTotalities,
     emptyReturnContainingStatements: new Set(),
     returnContainingStatements: new Set(),
     returningStatements: new Set(),
-    arrowsTotalities,
   }, term)
 
   return arrowsTotalities
@@ -30,28 +30,38 @@ export const getArrowsTotalities = (term: RootConstStatement) => {
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'regular-parameter-declaration': {
-      F.never()
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+
+      break
     }
 
-    case 'function-call-expression': {
-      traverseTerm(state, term.func)
+    case 'arrow-expression': {
+      traverseTerm(state, term.body)
 
-      for (const arg of term.args) {
-        traverseTerm(state, arg)
+      if (!isBlockStatement(term.body)) {
+        state.arrowsTotalities.set(term, 'total')
+
+        break
       }
 
-      break
-    }
+      if (!state.returnContainingStatements.has(term.body)) {
+        state.arrowsTotalities.set(term, 'empty')
 
-    case 'empty-return-statement': {
-      state.emptyReturnContainingStatements.add(term)
+        break
+      }
 
-      break
-    }
+      const hasEmptyReturns = state.emptyReturnContainingStatements.has(term.body)
+      const returningBody = state.returningStatements.has(term.body)
 
-    case 'expression-statement': {
-      traverseTerm(state, term.expression)
+      if (hasEmptyReturns || !returningBody) {
+        state.arrowsTotalities.set(term, 'partial')
+
+        break
+      }
+
+      state.arrowsTotalities.set(term, 'total')
 
       break
     }
@@ -62,8 +72,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'root-const-statement': {
-      traverseTerm(state, term.value)
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
 
       break
     }
@@ -98,6 +108,32 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'block-statement': {
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
+
+      if (term.statements.some((statement) => state.emptyReturnContainingStatements.has(statement))) {
+        state.emptyReturnContainingStatements.add(term)
+      }
+
+      if (term.statements.some((statement) => state.returnContainingStatements.has(statement))) {
+        state.returnContainingStatements.add(term)
+      }
+
+      if (term.statements.some((statement) => state.returningStatements.has(statement))) {
+        state.returningStatements.add(term)
+      }
+
+      break
+    }
+
+    case 'const-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
     case 'do-while-statement': {
       traverseTerm(state, term.condition)
       traverseTerm(state, term.body)
@@ -117,33 +153,82 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'arrow-expression': {
-      traverseTerm(state, term.body)
-
-      if (!isBlockStatement(term.body)) {
-        state.arrowsTotalities.set(term, 'total')
-
-        break
-      }
-
-      if (!state.returnContainingStatements.has(term.body)) {
-        state.arrowsTotalities.set(term, 'empty')
-
-        break
-      }
-
-      const hasEmptyReturns = state.emptyReturnContainingStatements.has(term.body)
-      const returningBody = state.returningStatements.has(term.body)
-
-      if (hasEmptyReturns || !returningBody) {
-        state.arrowsTotalities.set(term, 'partial')
-
-        break
-      }
-
-      state.arrowsTotalities.set(term, 'total')
+    case 'empty-return-statement': {
+      state.emptyReturnContainingStatements.add(term)
 
       break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'for-of-statement': {
+      return F.never(term)
+    }
+
+    case 'function-call-expression': {
+      traverseTerm(state, term.func)
+
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
+      }
+
+      break
+    }
+
+    case 'if-statement': {
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.thenStatement)
+
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
+      const statements = O.isSome(term.elseStatement) ? [term.thenStatement, term.elseStatement] : [term.thenStatement]
+
+      if (statements.some((statement) => state.emptyReturnContainingStatements.has(statement))) {
+        state.emptyReturnContainingStatements.add(term)
+      }
+
+      if (statements.some((statement) => state.returnContainingStatements.has(statement))) {
+        state.returnContainingStatements.add(term)
+      }
+
+      if (O.isSome(term.elseStatement) && statements.every((statement) => state.returningStatements.has(statement))) {
+        state.returningStatements.add(term)
+      }
+
+      break
+    }
+
+    case 'let-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'or-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
+
+      break
+    }
+
+    case 'ref-expression': {
+      break
+    }
+
+    case 'regular-parameter-declaration': {
+      return F.never()
     }
 
     case 'return-statement': {
@@ -155,28 +240,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'const-statement': {
+    case 'root-const-statement': {
       traverseTerm(state, term.value)
-
-      break
-    }
-
-    case 'block-statement': {
-      for (const statement of term.statements) {
-        traverseTerm(state, statement)
-      }
-
-      if (term.statements.some(statement => state.emptyReturnContainingStatements.has(statement))) {
-        state.emptyReturnContainingStatements.add(term)
-      }
-
-      if (term.statements.some(statement => state.returnContainingStatements.has(statement))) {
-        state.returnContainingStatements.add(term)
-      }
-
-      if (term.statements.some(statement => state.returningStatements.has(statement))) {
-        state.returningStatements.add(term)
-      }
 
       break
     }
@@ -196,67 +261,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       if (state.returningStatements.has(term.body)) {
         state.returningStatements.add(term)
       }
-
-      break
-    }
-
-    case 'ref-expression': {
-      break
-    }
-
-    case 'let-statement': {
-      traverseTerm(state, term.value)
-
-      break
-    }
-
-    case 'if-statement': {
-      traverseTerm(state, term.condition)
-      traverseTerm(state, term.thenStatement)
-
-      if (O.isSome(term.elseStatement)) {
-        traverseTerm(state, term.elseStatement)
-      }
-
-      const statements = O.isSome(term.elseStatement) ? [term.thenStatement, term.elseStatement] : [term.thenStatement]
-
-      if (statements.some(statement => state.emptyReturnContainingStatements.has(statement))) {
-        state.emptyReturnContainingStatements.add(term)
-      }
-
-      if (statements.some(statement => state.returnContainingStatements.has(statement))) {
-        state.returnContainingStatements.add(term)
-      }
-
-      if (O.isSome(term.elseStatement) && statements.every(statement => state.returningStatements.has(statement))) {
-        state.returningStatements.add(term)
-      }
-
-      break
-    }
-
-    case 'negation-expression': {
-      traverseTerm(state, term.expression)
-
-      break
-    }
-
-    case 'and-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
-
-      break
-    }
-
-    case 'or-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
-
-      break
-    }
-
-    case 'await-expression': {
-      traverseTerm(state, term.expression)
 
       break
     }

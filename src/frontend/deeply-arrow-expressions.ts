@@ -10,30 +10,30 @@ import assert from 'node:assert'
 type TraverseState = {
   readonly arrowsToHandle: Set<ArrowExpression>
   readonly deeplyArrowExpressions: Set<Expression>
-  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>
 }
 
 // SECTION Methods
 
-export const getDeeplyArrowExpressions = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, term: RootConstStatement) => {
+export const getDeeplyArrowExpressions = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>, term: RootConstStatement) => {
   const deeplyArrowExpressions = new Set<Expression>()
   const arrowsToHandle = new Set<ArrowExpression>()
 
   traverseTerm({
+    arrowsToHandle,
     deeplyArrowExpressions,
     refsDeclarations,
-    arrowsToHandle,
   }, term)
 
-  while (arrowsToHandle.size !== 0) {
+  while (arrowsToHandle.size > 0) {
     const [arrow] = arrowsToHandle.values()
 
     arrowsToHandle.delete(arrow)
 
     traverseTerm({
+      arrowsToHandle,
       deeplyArrowExpressions,
       refsDeclarations,
-      arrowsToHandle,
     }, arrow.body)
   }
 
@@ -42,26 +42,16 @@ export const getDeeplyArrowExpressions = (refsDeclarations: ReadonlyMap<RefExpre
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'regular-parameter-declaration': {
-      F.never()
-    }
-
-    case 'function-call-expression': {
-      traverseTerm(state, term.func)
-
-      for (const arg of term.args) {
-        traverseTerm(state, arg)
-      }
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
 
       break
     }
 
-    case 'empty-return-statement': {
-      break
-    }
-
-    case 'expression-statement': {
-      traverseTerm(state, term.expression)
+    case 'arrow-expression': {
+      state.deeplyArrowExpressions.add(term)
+      state.arrowsToHandle.add(term)
 
       break
     }
@@ -73,8 +63,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'root-const-statement': {
-      traverseTerm(state, term.value)
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
 
       break
     }
@@ -97,22 +87,10 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'do-while-statement': {
-      traverseTerm(state, term.condition)
-      traverseTerm(state, term.body)
-
-      break
-    }
-
-    case 'arrow-expression': {
-      state.deeplyArrowExpressions.add(term)
-      state.arrowsToHandle.add(term)
-
-      break
-    }
-
-    case 'return-statement': {
-      traverseTerm(state, term.expression)
+    case 'block-statement': {
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
 
       break
     }
@@ -123,17 +101,63 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'block-statement': {
-      for (const statement of term.statements) {
-        traverseTerm(state, statement)
+    case 'do-while-statement': {
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
+
+      break
+    }
+
+    case 'empty-return-statement': {
+      break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'for-of-statement': {
+      return F.absurd(term)
+    }
+
+    case 'function-call-expression': {
+      traverseTerm(state, term.func)
+
+      for (const arg of term.args) {
+        traverseTerm(state, arg)
       }
 
       break
     }
 
-    case 'while-statement': {
+    case 'if-statement': {
       traverseTerm(state, term.condition)
-      traverseTerm(state, term.body)
+      traverseTerm(state, term.thenStatement)
+
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
+      break
+    }
+
+    case 'let-statement': {
+      traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'negation-expression': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'or-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
 
       break
     }
@@ -158,51 +182,31 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'let-statement': {
+    case 'regular-parameter-declaration': {
+      return F.never()
+    }
+
+    case 'return-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'root-const-statement': {
       traverseTerm(state, term.value)
 
       break
     }
 
-    case 'if-statement': {
+    case 'while-statement': {
       traverseTerm(state, term.condition)
-      traverseTerm(state, term.thenStatement)
-
-      if (O.isSome(term.elseStatement)) {
-        traverseTerm(state, term.elseStatement)
-      }
-
-      break
-    }
-
-    case 'negation-expression': {
-      traverseTerm(state, term.expression)
-
-      break
-    }
-
-    case 'and-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
-
-      break
-    }
-
-    case 'or-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
-
-      break
-    }
-
-    case 'await-expression': {
-      traverseTerm(state, term.expression)
+      traverseTerm(state, term.body)
 
       break
     }
 
     default: {
-      F.absurd(term)
+      return F.absurd(term)
     }
   }
 }

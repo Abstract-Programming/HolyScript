@@ -1,29 +1,28 @@
-import { allTokens, arrowToken, commaToken, constToken, letToken, doToken, equalsToken, identifierToken, leftCurlyToken, leftParenToken, rightCurlyToken, returnToken, rightParenToken, semicolonToken, ifToken, elseToken, whileToken, forToken, negationToken, andToken, orToken, asyncToken, awaitToken, ofToken } from './tokens.ts'
+import { allTokens, andToken, arrowToken, asyncToken, awaitToken, commaToken, constToken, doToken, elseToken, equalsToken, forToken, identifierToken, ifToken, leftCurlyToken, leftParenToken, letToken, negationToken, ofToken, orToken, returnToken, rightCurlyToken, rightParenToken, semicolonToken, whileToken } from './tokens.ts'
 import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
 
 // SECTION Types
 
-export type RootCstNode = CstNode & {
-  name: 'root'
+export type RootCstNode = {
   children: {
     'root-const-statement': Array<RootConstStatementCstNode>
   }
-}
+  name: 'root'
+} & CstNode
 
-export type RootConstStatementCstNode = CstNode & {
-  name: 'root-const-statement'
+export type RootConstStatementCstNode = {
   children: {
-    'identifier': [IdentifierCstNode]
     'arrow-function': [ArrowFunctionCstNode]
+    'identifier': [IdentifierCstNode]
   }
-}
+  name: 'root-const-statement'
+} & CstNode
 
-export type IdentifierCstNode = TokenType & { tokenType: { name: 'identifier' }, image: string }
+export type IdentifierCstNode = { image: string, tokenType: { name: 'identifier' } } & TokenType
 
-export type InnerArrowFunctionCstNode = CstNode & {
-  name: 'inner-arrow-function'
+export type InnerArrowFunctionCstNode = {
   children: {
     'async'?: [IToken]
     'parameter-list': [ParameterListCstNode]
@@ -35,24 +34,24 @@ export type InnerArrowFunctionCstNode = CstNode & {
       'expression-2': [Expression2CstNode]
     }
   )
-}
+  name: 'inner-arrow-function'
+} & CstNode
 
-export type ArrowFunctionCstNode = CstNode & {
-  name: 'arrow-function'
+export type ArrowFunctionCstNode = {
   children: {
     'inner-arrow-function': [InnerArrowFunctionCstNode]
   }
-}
+  name: 'arrow-function'
+} & CstNode
 
-export type ParameterListCstNode = CstNode & {
-  name: 'parameter-list'
+export type ParameterListCstNode = {
   children: {
-    'identifier': Array<IdentifierCstNode>
+    'identifier'?: Array<IdentifierCstNode>
   }
-}
+  name: 'parameter-list'
+} & CstNode
 
-export type Expression1CstNode = CstNode & {
-  name: 'expression-1'
+export type Expression1CstNode = {
   children: (
     | {
       'arrow-function': [ArrowFunctionCstNode]
@@ -61,129 +60,129 @@ export type Expression1CstNode = CstNode & {
       'identifier': [IdentifierCstNode]
     }
   )
-}
+  name: 'expression-1'
+} & CstNode
 
-export type ExpressionCallCstNode = CstNode & {
-  name: 'expression-call'
+export type ExpressionCallCstNode = {
   children: {
-    'expression-1': [Expression1CstNode]
     'argument-list': Array<ArgumentListCstNode>
+    'expression-1': [Expression1CstNode]
   }
-}
+  name: 'expression-call'
+} & CstNode
 
-export type UnaryOperatorCstNode = CstNode & {
-  name: 'unary-operator'
+export type UnaryOperatorCstNode = {
   children: (
-    | { 'negation': [IToken] }
     | { 'await': [IToken] }
+    | { 'negation': [IToken] }
   )
-}
+  name: 'unary-operator'
+} & CstNode
 
-export type ExpressionUnaryCstNode = CstNode & {
-  name: 'expression-unary'
+export type ExpressionUnaryCstNode = {
   children: {
-    'unary-operator'?: Array<UnaryOperatorCstNode>
     'expression-call': [ExpressionCallCstNode]
+    'unary-operator'?: Array<UnaryOperatorCstNode>
   }
-}
+  name: 'expression-unary'
+} & CstNode
 
-export type ExpressionAndCstNode = CstNode & {
-  name: 'expression-and'
+export type ExpressionAndCstNode = {
   children: {
     'expression-unary': Array<ExpressionUnaryCstNode>
   }
-}
+  name: 'expression-and'
+} & CstNode
 
-export type ExpressionOrCstNode = CstNode & {
-  name: 'expression-or'
+export type ExpressionOrCstNode = {
   children: {
     'expression-and': Array<ExpressionAndCstNode>
   }
-}
+  name: 'expression-or'
+} & CstNode
 
-export type Expression2CstNode = CstNode & {
-  name: 'expression-2'
+export type Expression2CstNode = {
   children: {
     'expression-or': [ExpressionOrCstNode]
   }
-}
+  name: 'expression-2'
+} & CstNode
 
-export type BlockStatementCstNode = CstNode & {
-  name: 'block-statement'
+export type BlockStatementCstNode = {
   children: {
-    'statement': Array<StatementCstNode>
+    'statement'?: Array<StatementCstNode>
   }
-}
+  name: 'block-statement'
+} & CstNode
 
-export type StatementCstNode = CstNode & {
-  name: 'statement'
+export type StatementCstNode = {
   children: (
     | {
-      'expression-statement': [ExpressionStatementCstNode]
-    }
-    | {
-      'return-statement': [ReturnStatementCstNode]
-    }
-    | {
-      'block-statement': [BlockStatementCstNode]
-    }
-    | {
-      'var-declaration-statement': [VarDeclarationStatementCstNode]
-    }
-    | {
       'assignment-statement': [AssignmentStatementCstNode]
-    }
-    | {
-      'if-statement': [IfStatementCstNode]
-    }
-    | {
-      'while-statement': [WhileStatementCstNode]
-    }
-    | {
-      'do-while-statement': [DoWhileStatementCstNode]
     }
     | {
       'basic-for-statement': [BasicForStatementCstNode]
     }
     | {
+      'block-statement': [BlockStatementCstNode]
+    }
+    | {
+      'do-while-statement': [DoWhileStatementCstNode]
+    }
+    | {
+      'expression-statement': [ExpressionStatementCstNode]
+    }
+    | {
       'for-of-statement': [ForOfStatementCstNode]
     }
+    | {
+      'if-statement': [IfStatementCstNode]
+    }
+    | {
+      'return-statement': [ReturnStatementCstNode]
+    }
+    | {
+      'var-declaration-statement': [VarDeclarationStatementCstNode]
+    }
+    | {
+      'while-statement': [WhileStatementCstNode]
+    }
   )
-}
+  name: 'statement'
+} & CstNode
 
-export type ReturnStatementCstNode = CstNode & {
-  name: 'return-statement'
+export type ReturnStatementCstNode = {
   children: {
     'expression-2'?: [Expression2CstNode]
   }
-}
+  name: 'return-statement'
+} & CstNode
 
-export type ConstStatementCstNode = CstNode & {
+export type ConstStatementCstNode = {
+  children: {
+    'expression-2': [Expression2CstNode]
+    'identifier': [IdentifierCstNode]
+  }
   name: 'const-statement'
-  children: {
-    'identifier': [IdentifierCstNode]
-    'expression-2': [Expression2CstNode]
-  }
-}
+} & CstNode
 
-export type LetStatementCstNode = CstNode & {
+export type LetStatementCstNode = {
+  children: {
+    'expression-2': [Expression2CstNode]
+    'identifier': [IdentifierCstNode]
+  }
   name: 'let-statement'
-  children: {
-    'identifier': [IdentifierCstNode]
-    'expression-2': [Expression2CstNode]
-  }
-}
+} & CstNode
 
-export type AssignmentStatementCstNode = CstNode & {
+export type AssignmentStatementCstNode = {
+  children: {
+    'expression-2': [Expression2CstNode]
+    'identifier': [IdentifierCstNode]
+  }
   name: 'assignment-statement'
-  children: {
-    'identifier': [IdentifierCstNode]
-    'expression-2': [Expression2CstNode]
-  }
-}
+} & CstNode
 
-export type VarDeclarationStatementCstNode = CstNode & {
-  name: 'var-declaration-statement'
+export type VarDeclarationStatementCstNode = {
   children: (
     | {
       'const-statement': [ConstStatementCstNode]
@@ -192,51 +191,51 @@ export type VarDeclarationStatementCstNode = CstNode & {
       'let-statement': [LetStatementCstNode]
     }
   )
-}
+  name: 'var-declaration-statement'
+} & CstNode
 
-export type ArgumentListCstNode = CstNode & {
-  name: 'argument-list'
+export type ArgumentListCstNode = {
   children: {
-    'expression-2': Array<Expression2CstNode>
+    'expression-2'?: Array<Expression2CstNode>
   }
-}
+  name: 'argument-list'
+} & CstNode
 
-export type IfStatementCstNode = CstNode & {
-  name: 'if-statement'
+export type IfStatementCstNode = {
   children: {
     'expression-2': [Expression2CstNode]
-    'statement': [StatementCstNode] | [StatementCstNode, StatementCstNode]
+    'statement': [StatementCstNode, StatementCstNode] | [StatementCstNode]
   }
-}
+  name: 'if-statement'
+} & CstNode
 
-export type WhileStatementCstNode = CstNode & {
-  name: 'while-statement'
+export type WhileStatementCstNode = {
   children: {
     'expression-2': [Expression2CstNode]
     'statement': [StatementCstNode]
   }
-}
+  name: 'while-statement'
+} & CstNode
 
-export type DoWhileStatementCstNode = CstNode & {
-  name: 'do-while-statement'
+export type DoWhileStatementCstNode = {
   children: {
     'block-statement': [BlockStatementCstNode]
     'expression-2': [Expression2CstNode]
   }
-}
+  name: 'do-while-statement'
+} & CstNode
 
-export type BasicForStatementCstNode = CstNode & {
-  name: 'basic-for-statement'
+export type BasicForStatementCstNode = {
   children: {
-    'var-declaration-statement'?: [VarDeclarationStatementCstNode]
     'basic-for-statement-update'?: [BasicForStatementUpdateCstNode]
     'expression-2'?: [Expression2CstNode]
+    'let-statement'?: [LetStatementCstNode]
     'statement': [StatementCstNode]
   }
-}
+  name: 'basic-for-statement'
+} & CstNode
 
-export type BasicForStatementUpdateCstNode = CstNode & {
-  name: 'basic-for-statement-update'
+export type BasicForStatementUpdateCstNode = {
   children: (
     | {
       'assignment-statement': [AssignmentStatementCstNode]
@@ -245,28 +244,29 @@ export type BasicForStatementUpdateCstNode = CstNode & {
       'expression-statement': [ExpressionStatementCstNode]
     }
   )
-}
+  name: 'basic-for-statement-update'
+} & CstNode
 
-export type ForOfStatementCstNode = CstNode & {
-  name: 'for-of-statement'
+export type ForOfStatementCstNode = {
   children: {
-    'identifier': [IdentifierCstNode]
     'expression-2': [Expression2CstNode]
+    'identifier': [IdentifierCstNode]
     'statement': [StatementCstNode]
   }
-}
+  name: 'for-of-statement'
+} & CstNode
 
-export type ExpressionStatementCstNode = CstNode & {
-  name: 'expression-statement'
+export type ExpressionStatementCstNode = {
   children: {
     'expression-2': [Expression2CstNode]
   }
-}
+  name: 'expression-statement'
+} & CstNode
 
 // SECTION Constants
 
 class HolyScriptCstParser extends CstParser {
-  constructor() {
+  public constructor() {
     super(allTokens)
 
     this.RULE('root', () => {
@@ -290,8 +290,8 @@ class HolyScriptCstParser extends CstParser {
             this.CONSUME(leftParenToken)
             this.SUBRULE2(innerArrowFunction)
             this.CONSUME(rightParenToken)
-          }
-        }
+          },
+        },
       ])
     })
 
@@ -385,7 +385,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
-        { GATE: this.BACKTRACK(forOfStatement), ALT: () => this.SUBRULE(forOfStatement) },
+        { ALT: () => this.SUBRULE(forOfStatement), GATE: this.BACKTRACK(forOfStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(varDeclarationStatement) },
@@ -487,7 +487,7 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(forToken)
       this.CONSUME(leftParenToken)
       this.OPTION(() => {
-        this.SUBRULE(varDeclarationStatement)
+        this.SUBRULE(letStatement)
       })
       this.CONSUME(semicolonToken)
       this.OPTION2(() => {
@@ -520,7 +520,7 @@ export const parseCst = (tokens: Array<IToken>): Either<Array<IRecognitionExcept
   parser.input = tokens
 
   // @ts-ignore
-  const cst = parser.root()
+  const cst = parser.root() as RootCstNode
 
   if (parser.errors.length === 0) {
     return E.right(cst)
