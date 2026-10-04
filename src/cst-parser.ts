@@ -209,23 +209,18 @@ class HolyScriptCstParser extends CstParser {
     })
 
     // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
-    const onNewLine = () => {
-      const next = this.LA(1)
-
-      if (next.tokenType === EOF) {
-        return false
-      }
-
+    const hasLineBreakBefore = () => {
       const previous = this.LA(0)
 
       if (O.isNone(previous) || previous.tokenType === EOF) {
         return true
       }
 
-      return (next.startLine ?? 0) > (previous.endLine ?? 0)
+      return (this.LA(1).startLine ?? 0) > (previous.endLine ?? 0)
     }
 
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
+    const onNewLine = () => this.LA(1).tokenType !== EOF && hasLineBreakBefore()
+
     const canStartStatement = () => {
       const next = this.LA(1)
 
@@ -235,15 +230,7 @@ class HolyScriptCstParser extends CstParser {
 
       const previous = this.LA(0)
 
-      if (O.isNone(previous) || previous.tokenType === EOF) {
-        return true
-      }
-
-      if (previous.tokenType === leftCurlyToken || previous.tokenType === semicolonToken || previous.tokenType === rightCurlyToken) {
-        return true
-      }
-
-      return (next.startLine ?? 0) > (previous.endLine ?? 0)
+      return (O.isSome(previous) && (previous.tokenType === leftCurlyToken || previous.tokenType === semicolonToken || previous.tokenType === rightCurlyToken)) || hasLineBreakBefore()
     }
 
     this.RULE('root', () => {

@@ -61,7 +61,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       traverseTerm(state, term.value)
 
       if (state.deeplyArrowExpressions.has(term.value)) {
-        state.deeplyArrowExpressions.add(term.value)
+        state.deeplyArrowExpressions.add(term)
       }
 
       break
