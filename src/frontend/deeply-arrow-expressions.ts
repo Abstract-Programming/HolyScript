@@ -56,9 +56,13 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.target)
       traverseTerm(state, term.value)
+
+      if (state.deeplyArrowExpressions.has(term.value)) {
+        state.deeplyArrowExpressions.add(term.value)
+      }
 
       break
     }

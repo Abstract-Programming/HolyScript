@@ -1,4 +1,4 @@
-import { AssignmentStatement, isLetStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { AssignmentExpression, isLetStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
@@ -8,14 +8,14 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  readonly nonLetAssignments: Array<AssignmentStatement>
+  readonly nonLetAssignments: Array<AssignmentExpression>
   readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>
 }
 
 // SECTION Methods
 
 export const findNonLetAssignments = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>, term: RootConstStatement) => {
-  const nonLetAssignments: Array<AssignmentStatement> = []
+  const nonLetAssignments: Array<AssignmentExpression> = []
 
   traverseTerm({ nonLetAssignments, refsDeclarations }, term)
 
@@ -37,7 +37,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.value)
 
       const declaration = state.refsDeclarations.get(term.target)

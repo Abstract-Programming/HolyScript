@@ -1,278 +1,259 @@
 import { allTokens, andToken, arrowToken, asyncToken, awaitToken, commaToken, constToken, doToken, elseToken, equalsToken, forToken, identifierToken, ifToken, leftCurlyToken, leftParenToken, letToken, negationToken, ofToken, orToken, returnToken, rightCurlyToken, rightParenToken, semicolonToken, whileToken } from './tokens.ts'
-import { CstNode, CstParser, IRecognitionException, IToken, TokenType } from 'chevrotain'
+import { CstNode, CstParser, EOF, IRecognitionException, IToken, TokenType } from 'chevrotain'
 import type { Either } from '@awerlogus/data-types/lib/either.js'
+import type { Option } from '@awerlogus/data-types/lib/option.js'
 import * as E from '@awerlogus/data-types/lib/either.js'
+import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Types
 
-export type RootCstNode = {
-  children: {
-    'root-const-statement': Array<RootConstStatementCstNode>
-  }
-  name: 'root'
-} & CstNode
+type Cst<Name extends string, Children> = { children: Children, name: Name } & Omit<CstNode, 'children'>
 
-export type RootConstStatementCstNode = {
-  children: {
-    'arrow-function': [ArrowFunctionCstNode]
-    'identifier': [IdentifierCstNode]
-  }
-  name: 'root-const-statement'
-} & CstNode
+export type RootCstNode = Cst<'root', {
+  'root-const-statement': Array<RootConstStatementCstNode>
+}>
+
+export type RootConstStatementCstNode = Cst<'root-const-statement', {
+  'arrow-function': [ArrowFunctionCstNode]
+  'identifier': [IdentifierCstNode]
+}>
 
 export type IdentifierCstNode = { image: string, tokenType: { name: 'identifier' } } & TokenType
 
-export type InnerArrowFunctionCstNode = {
-  children: {
-    'async'?: [IToken]
-    'parameter-list': [ParameterListCstNode]
-  } & (
-    | {
-      'block-statement': [BlockStatementCstNode]
-    }
-    | {
-      'expression-2': [Expression2CstNode]
-    }
-  )
-  name: 'inner-arrow-function'
-} & CstNode
-
-export type ArrowFunctionCstNode = {
-  children: {
-    'inner-arrow-function': [InnerArrowFunctionCstNode]
-  }
-  name: 'arrow-function'
-} & CstNode
-
-export type ParameterListCstNode = {
-  children: {
-    'identifier'?: Array<IdentifierCstNode>
-  }
-  name: 'parameter-list'
-} & CstNode
-
-export type Expression1CstNode = {
-  children: (
-    | {
-      'arrow-function': [ArrowFunctionCstNode]
-    }
-    | {
-      'identifier': [IdentifierCstNode]
-    }
-  )
-  name: 'expression-1'
-} & CstNode
-
-export type ExpressionCallCstNode = {
-  children: {
-    'argument-list': Array<ArgumentListCstNode>
-    'expression-1': [Expression1CstNode]
-  }
-  name: 'expression-call'
-} & CstNode
-
-export type UnaryOperatorCstNode = {
-  children: (
-    | { 'await': [IToken] }
-    | { 'negation': [IToken] }
-  )
-  name: 'unary-operator'
-} & CstNode
-
-export type ExpressionUnaryCstNode = {
-  children: {
-    'expression-call': [ExpressionCallCstNode]
-    'unary-operator'?: Array<UnaryOperatorCstNode>
-  }
-  name: 'expression-unary'
-} & CstNode
-
-export type ExpressionAndCstNode = {
-  children: {
-    'expression-unary': Array<ExpressionUnaryCstNode>
-  }
-  name: 'expression-and'
-} & CstNode
-
-export type ExpressionOrCstNode = {
-  children: {
-    'expression-and': Array<ExpressionAndCstNode>
-  }
-  name: 'expression-or'
-} & CstNode
-
-export type Expression2CstNode = {
-  children: {
-    'expression-or': [ExpressionOrCstNode]
-  }
-  name: 'expression-2'
-} & CstNode
-
-export type BlockStatementCstNode = {
-  children: {
-    'statement'?: Array<StatementCstNode>
-  }
-  name: 'block-statement'
-} & CstNode
-
-export type StatementCstNode = {
-  children: (
-    | {
-      'assignment-statement': [AssignmentStatementCstNode]
-    }
-    | {
-      'basic-for-statement': [BasicForStatementCstNode]
-    }
-    | {
-      'block-statement': [BlockStatementCstNode]
-    }
-    | {
-      'do-while-statement': [DoWhileStatementCstNode]
-    }
-    | {
-      'expression-statement': [ExpressionStatementCstNode]
-    }
-    | {
-      'for-of-statement': [ForOfStatementCstNode]
-    }
-    | {
-      'if-statement': [IfStatementCstNode]
-    }
-    | {
-      'return-statement': [ReturnStatementCstNode]
-    }
-    | {
-      'var-declaration-statement': [VarDeclarationStatementCstNode]
-    }
-    | {
-      'while-statement': [WhileStatementCstNode]
-    }
-  )
-  name: 'statement'
-} & CstNode
-
-export type ReturnStatementCstNode = {
-  children: {
-    'expression-2'?: [Expression2CstNode]
-  }
-  name: 'return-statement'
-} & CstNode
-
-export type ConstStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
-    'identifier': [IdentifierCstNode]
-  }
-  name: 'const-statement'
-} & CstNode
-
-export type LetStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
-    'identifier': [IdentifierCstNode]
-  }
-  name: 'let-statement'
-} & CstNode
-
-export type AssignmentStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
-    'identifier': [IdentifierCstNode]
-  }
-  name: 'assignment-statement'
-} & CstNode
-
-export type VarDeclarationStatementCstNode = {
-  children: (
-    | {
-      'const-statement': [ConstStatementCstNode]
-    }
-    | {
-      'let-statement': [LetStatementCstNode]
-    }
-  )
-  name: 'var-declaration-statement'
-} & CstNode
-
-export type ArgumentListCstNode = {
-  children: {
-    'expression-2'?: Array<Expression2CstNode>
-  }
-  name: 'argument-list'
-} & CstNode
-
-export type IfStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
-    'statement': [StatementCstNode, StatementCstNode] | [StatementCstNode]
-  }
-  name: 'if-statement'
-} & CstNode
-
-export type WhileStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
-    'statement': [StatementCstNode]
-  }
-  name: 'while-statement'
-} & CstNode
-
-export type DoWhileStatementCstNode = {
-  children: {
+export type ArrowFunctionCstNode = Cst<'arrow-function', {
+  'async'?: [IToken]
+  'parameter-list': [ParameterListCstNode]
+} & (
+  | {
     'block-statement': [BlockStatementCstNode]
-    'expression-2': [Expression2CstNode]
   }
-  name: 'do-while-statement'
-} & CstNode
-
-export type BasicForStatementCstNode = {
-  children: {
-    'basic-for-statement-update'?: [BasicForStatementUpdateCstNode]
-    'expression-2'?: [Expression2CstNode]
-    'let-statement'?: [LetStatementCstNode]
-    'statement': [StatementCstNode]
+  | {
+    'expression': [ExpressionCstNode]
   }
-  name: 'basic-for-statement'
-} & CstNode
+)>
 
-export type BasicForStatementUpdateCstNode = {
-  children: (
-    | {
-      'assignment-statement': [AssignmentStatementCstNode]
-    }
-    | {
-      'expression-statement': [ExpressionStatementCstNode]
-    }
-  )
-  name: 'basic-for-statement-update'
-} & CstNode
+export type ParameterListCstNode = Cst<'parameter-list', {
+  'identifier'?: Array<IdentifierCstNode>
+}>
 
-export type ForOfStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
+export type PrimaryExpressionCstNode = Cst<'primary-expression', (
+  | {
+    'arrow-function': [ArrowFunctionCstNode]
+  }
+  | {
     'identifier': [IdentifierCstNode]
-    'statement': [StatementCstNode]
   }
-  name: 'for-of-statement'
-} & CstNode
+  | {
+    'parenthesized-expression': [ParenthesizedExpressionCstNode]
+  }
+)>
 
-export type ExpressionStatementCstNode = {
-  children: {
-    'expression-2': [Expression2CstNode]
+export type ParenthesizedExpressionCstNode = Cst<'parenthesized-expression', {
+  'expression': [ExpressionCstNode]
+}>
+
+export type CallExpressionCstNode = Cst<'call-expression', {
+  'argument-list': Array<ArgumentListCstNode>
+  'primary-expression': [PrimaryExpressionCstNode]
+}>
+
+export type UnaryOperatorCstNode = Cst<'unary-operator', (
+  | { 'await': [IToken] }
+  | { 'negation': [IToken] }
+)>
+
+export type UnaryExpressionCstNode = Cst<'unary-expression', {
+  'call-expression': [CallExpressionCstNode]
+  'unary-operator'?: Array<UnaryOperatorCstNode>
+}>
+
+export type AndExpressionCstNode = Cst<'and-expression', {
+  'unary-expression': Array<UnaryExpressionCstNode>
+}>
+
+export type OrExpressionCstNode = Cst<'or-expression', {
+  'and-expression': Array<AndExpressionCstNode>
+}>
+
+export type ExpressionCstNode = Cst<'expression', {
+  'assignment-expression': [AssignmentExpressionCstNode]
+}>
+
+export type BlockStatementCstNode = Cst<'block-statement', {
+  'statement'?: Array<StatementCstNode>
+}>
+
+export type StatementCstNode = Cst<'statement', (
+  | {
+    'basic-for-statement': [BasicForStatementCstNode]
   }
-  name: 'expression-statement'
-} & CstNode
+  | {
+    'block-statement': [BlockStatementCstNode]
+  }
+  | {
+    'do-while-statement': [DoWhileStatementCstNode]
+  }
+  | {
+    'expression-statement': [ExpressionStatementCstNode]
+  }
+  | {
+    'for-of-statement': [ForOfStatementCstNode]
+  }
+  | {
+    'if-statement': [IfStatementCstNode]
+  }
+  | {
+    'return-statement': [ReturnStatementCstNode]
+  }
+  | {
+    'var-declaration-statement': [VarDeclarationStatementCstNode]
+  }
+  | {
+    'while-statement': [WhileStatementCstNode]
+  }
+)>
+
+export type ReturnStatementCstNode = Cst<'return-statement', {
+  'expression'?: [ExpressionCstNode]
+}>
+
+export type ConstStatementCstNode = Cst<'const-statement', {
+  'expression': [ExpressionCstNode]
+  'identifier': [IdentifierCstNode]
+}>
+
+export type LetStatementCstNode = Cst<'let-statement', {
+  'expression': [ExpressionCstNode]
+  'identifier': [IdentifierCstNode]
+}>
+
+export type AssignmentExpressionCstNode = Cst<'assignment-expression', (
+  | {
+    'assignment-expression': [AssignmentExpressionCstNode]
+    'identifier': [IdentifierCstNode]
+  }
+  | {
+    'or-expression': [OrExpressionCstNode]
+  }
+)>
+
+export type VarDeclarationStatementCstNode = Cst<'var-declaration-statement', (
+  | {
+    'const-statement': [ConstStatementCstNode]
+  }
+  | {
+    'let-statement': [LetStatementCstNode]
+  }
+)>
+
+export type ArgumentListCstNode = Cst<'argument-list', {
+  'expression'?: Array<ExpressionCstNode>
+}>
+
+export type IfStatementCstNode = Cst<'if-statement', {
+  'expression': [ExpressionCstNode]
+  'statement': [StatementCstNode, StatementCstNode] | [StatementCstNode]
+}>
+
+export type WhileStatementCstNode = Cst<'while-statement', {
+  'expression': [ExpressionCstNode]
+  'statement': [StatementCstNode]
+}>
+
+export type DoWhileStatementCstNode = Cst<'do-while-statement', {
+  'block-statement': [BlockStatementCstNode]
+  'expression': [ExpressionCstNode]
+}>
+
+export type BasicForStatementCstNode = Cst<'basic-for-statement', {
+  'expression'?: [ExpressionCstNode]
+  'expression-statement'?: [ExpressionStatementCstNode]
+  'let-statement'?: [LetStatementCstNode]
+  'statement': [StatementCstNode]
+}>
+
+export type ForOfStatementCstNode = Cst<'for-of-statement', {
+  'expression': [ExpressionCstNode]
+  'identifier': [IdentifierCstNode]
+  'statement': [StatementCstNode]
+}>
+
+export type ExpressionStatementCstNode = Cst<'expression-statement', {
+  'expression': [ExpressionCstNode]
+}>
 
 // SECTION Constants
 
 class HolyScriptCstParser extends CstParser {
   public constructor() {
-    super(allTokens)
+    super(allTokens, { maxLookahead: 5 })
+
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
+    const commaSeparatedParens = (name: string, first: () => void, rest: () => void) => this.RULE(name, () => {
+      this.CONSUME(leftParenToken)
+      this.OPTION(() => {
+        first()
+        this.MANY(() => {
+          this.CONSUME(commaToken)
+          rest()
+        })
+      })
+      this.CONSUME(rightParenToken)
+    })
+
+    const varDeclaration = (name: string, token: typeof constToken) => this.RULE(name, () => {
+      this.CONSUME(token)
+      this.CONSUME(identifierToken)
+      this.CONSUME(equalsToken)
+      this.SUBRULE(expression)
+    })
+
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
+    const onNewLine = () => {
+      const next = this.LA(1)
+
+      if (next.tokenType === EOF) {
+        return false
+      }
+
+      const previous = this.LA(0)
+
+      if (O.isNone(previous) || previous.tokenType === EOF) {
+        return true
+      }
+
+      return (next.startLine ?? 0) > (previous.endLine ?? 0)
+    }
+
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
+    const canStartStatement = () => {
+      const next = this.LA(1)
+
+      if (next.tokenType === EOF || next.tokenType === rightCurlyToken) {
+        return false
+      }
+
+      const previous = this.LA(0)
+
+      if (O.isNone(previous) || previous.tokenType === EOF) {
+        return true
+      }
+
+      if (previous.tokenType === leftCurlyToken || previous.tokenType === semicolonToken || previous.tokenType === rightCurlyToken) {
+        return true
+      }
+
+      return (next.startLine ?? 0) > (previous.endLine ?? 0)
+    }
 
     this.RULE('root', () => {
-      this.MANY(() => {
-        this.SUBRULE(rootConstStatement)
+      this.MANY({
+        DEF: () => {
+          this.SUBRULE(rootConstStatement)
+        },
+        GATE: onNewLine,
       })
+      this.CONSUME(EOF)
     })
 
     const rootConstStatement = this.RULE('root-const-statement', () => {
@@ -283,51 +264,41 @@ class HolyScriptCstParser extends CstParser {
     })
 
     const arrowFunction = this.RULE('arrow-function', () => {
-      this.OR([
-        { ALT: () => this.SUBRULE(innerArrowFunction) },
-        {
-          ALT: () => {
-            this.CONSUME(leftParenToken)
-            this.SUBRULE2(innerArrowFunction)
-            this.CONSUME(rightParenToken)
-          },
-        },
-      ])
-    })
-
-    const innerArrowFunction = this.RULE('inner-arrow-function', () => {
       this.OPTION(() => {
         this.CONSUME(asyncToken)
       })
       this.SUBRULE(parameterList)
       this.CONSUME(arrowToken)
       this.OR([
-        { ALT: () => this.SUBRULE(expression2) },
         { ALT: () => this.SUBRULE(blockStatement) },
+        { ALT: () => this.SUBRULE(expression) },
       ])
     })
 
-    const parameterList = this.RULE('parameter-list', () => {
-      this.CONSUME(leftParenToken)
-      this.OPTION(() => {
-        this.CONSUME(identifierToken)
-        this.MANY(() => {
-          this.CONSUME(commaToken)
-          this.CONSUME2(identifierToken)
-        })
-      })
-      this.CONSUME(rightParenToken)
-    })
+    const parameterList = commaSeparatedParens('parameter-list',
+      () => this.CONSUME(identifierToken),
+      () => this.CONSUME2(identifierToken))
 
-    const expression1 = this.RULE('expression-1', () => {
+    const primaryExpression = this.RULE('primary-expression', () => {
       this.OR([
         { ALT: () => this.SUBRULE(arrowFunction) },
+        { ALT: () => this.SUBRULE(parenthesizedExpression) },
         { ALT: () => this.CONSUME(identifierToken) },
       ])
     })
 
-    const expressionCall = this.RULE('expression-call', () => {
-      this.SUBRULE(expression1)
+    const parenthesizedExpression = this.RULE('parenthesized-expression', () => {
+      this.CONSUME(leftParenToken)
+      this.SUBRULE(expression)
+      this.CONSUME(rightParenToken)
+    })
+
+    const argumentList = commaSeparatedParens('argument-list',
+      () => this.SUBRULE(expression),
+      () => this.SUBRULE2(expression))
+
+    const callExpression = this.RULE('call-expression', () => {
+      this.SUBRULE(primaryExpression)
       this.MANY(() => {
         this.SUBRULE(argumentList)
       })
@@ -340,43 +311,59 @@ class HolyScriptCstParser extends CstParser {
       ])
     })
 
-    const expressionUnary = this.RULE('expression-unary', () => {
+    const unaryExpression = this.RULE('unary-expression', () => {
       this.MANY(() => {
         this.SUBRULE(unaryOperator)
       })
-      this.SUBRULE(expressionCall)
+      this.SUBRULE(callExpression)
     })
 
-    const expressionAnd = this.RULE('expression-and', () => {
-      this.SUBRULE(expressionUnary)
+    const andExpression = this.RULE('and-expression', () => {
+      this.SUBRULE(unaryExpression)
       this.MANY(() => {
         this.CONSUME(andToken)
-        this.SUBRULE2(expressionUnary)
+        this.SUBRULE2(unaryExpression)
       })
     })
 
-    const expressionOr = this.RULE('expression-or', () => {
-      this.SUBRULE(expressionAnd)
+    const orExpression = this.RULE('or-expression', () => {
+      this.SUBRULE(andExpression)
       this.MANY(() => {
         this.CONSUME(orToken)
-        this.SUBRULE2(expressionAnd)
+        this.SUBRULE2(andExpression)
       })
     })
 
-    const expression2 = this.RULE('expression-2', () => {
-      this.SUBRULE(expressionOr)
+    const assignmentExpression = this.RULE('assignment-expression', () => {
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(identifierToken)
+            this.CONSUME(equalsToken)
+            this.SUBRULE(assignmentExpression)
+          },
+        },
+        { ALT: () => this.SUBRULE(orExpression) },
+      ])
+    })
+
+    const expression = this.RULE('expression', () => {
+      this.SUBRULE(assignmentExpression)
     })
 
     const blockStatement = this.RULE('block-statement', () => {
       this.CONSUME(leftCurlyToken)
-      this.MANY(() => {
-        this.SUBRULE(statement)
+      this.MANY({
+        DEF: () => {
+          this.SUBRULE(statement)
+        },
+        GATE: canStartStatement,
       })
       this.CONSUME(rightCurlyToken)
     })
 
     const expressionStatement = this.RULE('expression-statement', () => {
-      this.SUBRULE(expression2)
+      this.SUBRULE(expression)
     })
 
     const statement = this.RULE('statement', () => {
@@ -385,11 +372,10 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
-        { ALT: () => this.SUBRULE(forOfStatement), GATE: this.BACKTRACK(forOfStatement) },
+        { ALT: () => this.SUBRULE(forOfStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
         { ALT: () => this.SUBRULE(varDeclarationStatement) },
-        { ALT: () => this.SUBRULE(assignmentStatement) },
         { ALT: () => this.SUBRULE(expressionStatement) },
       ])
       this.MANY(() => {
@@ -397,37 +383,9 @@ class HolyScriptCstParser extends CstParser {
       })
     })
 
-    const argumentList = this.RULE('argument-list', () => {
-      this.CONSUME(leftParenToken)
-      this.OPTION(() => {
-        this.SUBRULE(expression2)
-        this.MANY(() => {
-          this.CONSUME(commaToken)
-          this.SUBRULE2(expression2)
-        })
-      })
-      this.CONSUME(rightParenToken)
-    })
+    const constStatement = varDeclaration('const-statement', constToken)
 
-    const constStatement = this.RULE('const-statement', () => {
-      this.CONSUME(constToken)
-      this.CONSUME(identifierToken)
-      this.CONSUME(equalsToken)
-      this.SUBRULE(expression2)
-    })
-
-    const letStatement = this.RULE('let-statement', () => {
-      this.CONSUME(letToken)
-      this.CONSUME(identifierToken)
-      this.CONSUME(equalsToken)
-      this.SUBRULE(expression2)
-    })
-
-    const assignmentStatement = this.RULE('assignment-statement', () => {
-      this.CONSUME(identifierToken)
-      this.CONSUME(equalsToken)
-      this.SUBRULE(expression2)
-    })
+    const letStatement = varDeclaration('let-statement', letToken)
 
     const varDeclarationStatement = this.RULE('var-declaration-statement', () => {
       this.OR([
@@ -438,15 +396,26 @@ class HolyScriptCstParser extends CstParser {
 
     const returnStatement = this.RULE('return-statement', () => {
       this.CONSUME(returnToken)
-      this.OPTION(() => {
-        this.SUBRULE(expression2)
+      this.OPTION({
+        DEF: () => {
+          this.SUBRULE(expression)
+        },
+        GATE: () => {
+          const next = this.LA(1)
+          const previous = this.LA(0) as Option<IToken>
+
+          return next.tokenType !== EOF
+            && next.tokenType !== rightCurlyToken
+            && next.tokenType !== semicolonToken
+            && (next.startLine ?? 0) === (previous?.endLine ?? 0)
+        },
       })
     })
 
     const ifStatement = this.RULE('if-statement', () => {
       this.CONSUME(ifToken)
       this.CONSUME(leftParenToken)
-      this.SUBRULE(expression2)
+      this.SUBRULE(expression)
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)
       this.OPTION(() => {
@@ -458,7 +427,7 @@ class HolyScriptCstParser extends CstParser {
     const whileStatement = this.RULE('while-statement', () => {
       this.CONSUME(whileToken)
       this.CONSUME(leftParenToken)
-      this.SUBRULE(expression2)
+      this.SUBRULE(expression)
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)
     })
@@ -468,7 +437,7 @@ class HolyScriptCstParser extends CstParser {
       this.SUBRULE(blockStatement)
       this.CONSUME(whileToken)
       this.CONSUME(leftParenToken)
-      this.SUBRULE(expression2)
+      this.SUBRULE(expression)
       this.CONSUME(rightParenToken)
     })
 
@@ -478,7 +447,7 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(constToken)
       this.CONSUME(identifierToken)
       this.CONSUME(ofToken)
-      this.SUBRULE(expression2)
+      this.SUBRULE(expression)
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)
     })
@@ -491,21 +460,14 @@ class HolyScriptCstParser extends CstParser {
       })
       this.CONSUME(semicolonToken)
       this.OPTION2(() => {
-        this.SUBRULE(expression2)
+        this.SUBRULE(expression)
       })
       this.CONSUME2(semicolonToken)
       this.OPTION3(() => {
-        this.SUBRULE(basicForStatementUpdate)
+        this.SUBRULE(expressionStatement)
       })
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)
-    })
-
-    const basicForStatementUpdate = this.RULE('basic-for-statement-update', () => {
-      this.OR([
-        { ALT: () => this.SUBRULE(assignmentStatement) },
-        { ALT: () => this.SUBRULE(expressionStatement) },
-      ])
     })
 
     this.performSelfAnalysis()

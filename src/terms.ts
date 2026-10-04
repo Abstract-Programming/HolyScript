@@ -8,11 +8,11 @@ export type AndExpression = Readonly<{ left: Expression, right: Expression, type
 
 export type ArrowExpression = Readonly<{ async: boolean, body: ArrowBody, params: ReadonlyArray<ParameterDeclaration>, type: 'arrow-expression' }>
 
-export type AssignmentStatement = Readonly<{ target: RefExpression, type: 'assignment-statement', value: Expression }>
+export type AssignmentExpression = Readonly<{ target: RefExpression, type: 'assignment-expression', value: Expression }>
 
 export type AwaitExpression = Readonly<{ expression: Expression, type: 'await-expression' }>
 
-export type BasicForStatement = Readonly<{ body: Statement, condition: Option<Expression>, init: Option<VarDeclaration>, type: 'basic-for-statement', update: Option<AssignmentStatement | ExpressionStatement> }>
+export type BasicForStatement = Readonly<{ body: Statement, condition: Option<Expression>, init: Option<VarDeclaration>, type: 'basic-for-statement', update: Option<ExpressionStatement> }>
 
 export type BlockStatement = Readonly<{ statements: ReadonlyArray<Statement>, type: 'block-statement' }>
 
@@ -57,6 +57,7 @@ export type ArrowBody =
 export type Expression =
   | AndExpression
   | ArrowExpression
+  | AssignmentExpression
   | AwaitExpression
   | FunctionCallExpression
   | NegationExpression
@@ -67,7 +68,6 @@ export type ParameterDeclaration =
   | RegularParameterDeclaration
 
 export type Statement =
-  | AssignmentStatement
   | BasicForStatement
   | BlockStatement
   | ConstStatement
@@ -87,7 +87,7 @@ export type Term =
 export type TraversableTerm =
   | AndExpression
   | ArrowExpression
-  | AssignmentStatement
+  | AssignmentExpression
   | AwaitExpression
   | BasicForStatement
   | BlockStatement
@@ -117,11 +117,11 @@ export const andExpression = (left: Expression, right: Expression): AndExpressio
 
 export const arrowExpression = (async: boolean, params: ReadonlyArray<ParameterDeclaration>, body: ArrowBody): ArrowExpression => ({ async, body, params, type: 'arrow-expression' })
 
-export const assignmentStatement = (target: RefExpression, value: Expression): AssignmentStatement => ({ target, type: 'assignment-statement', value })
+export const assignmentExpression = (target: RefExpression, value: Expression): AssignmentExpression => ({ target, type: 'assignment-expression', value })
 
 export const awaitExpression = (expression: Expression): AwaitExpression => ({ expression, type: 'await-expression' })
 
-export const basicForStatement = (init: Option<LetStatement>, condition: Option<Expression>, update: Option<AssignmentStatement | ExpressionStatement>, body: Statement): BasicForStatement => ({ body, condition, init, type: 'basic-for-statement', update })
+export const basicForStatement = (init: Option<LetStatement>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement): BasicForStatement => ({ body, condition, init, type: 'basic-for-statement', update })
 
 export const blockStatement = (statements: ReadonlyArray<Statement>): BlockStatement => ({ statements, type: 'block-statement' })
 
@@ -163,7 +163,7 @@ export const isAndExpression = (term: Term): term is AndExpression => term.type 
 
 export const isArrowExpression = (term: Term): term is ArrowExpression => term.type === 'arrow-expression'
 
-export const isAssignmentStatement = (term: Term): term is AssignmentStatement => term.type === 'assignment-statement'
+export const isAssignmentExpression = (term: Term): term is AssignmentExpression => term.type === 'assignment-expression'
 
 export const isAwaitExpression = (term: Term): term is AwaitExpression => term.type === 'await-expression'
 
@@ -209,6 +209,7 @@ export const isWhileStatement = (term: Term): term is WhileStatement => term.typ
 
 export const isExpression = (term: Term): term is Expression =>
   isFunctionCallExpression(term) ||
+  isAssignmentExpression(term) ||
   isNegationExpression(term) ||
   isAwaitExpression(term) ||
   isArrowExpression(term) ||
@@ -219,7 +220,6 @@ export const isExpression = (term: Term): term is Expression =>
 export const isStatement = (term: Term): term is Statement =>
   isEmptyReturnStatement(term) ||
   isExpressionStatement(term) ||
-  isAssignmentStatement(term) ||
   isBasicForStatement(term) ||
   isDoWhileStatement(term) ||
   isReturnStatement(term) ||

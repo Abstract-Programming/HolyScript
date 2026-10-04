@@ -3,6 +3,17 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import assert from 'node:assert'
 
+// Detects function calls whose argument is an arrow expression or ref to an arrow expression and the callee is declared deeper than that arrow expression.
+//
+// Example:
+//
+// const a = () => {
+//   const b = () => {} // b.depth = 2
+//   const c = (d) => { d(b) } // d.depth = 3 -> 2 < 3 -> error
+// }
+//
+// This must be prohibited to support rank-1 inference only
+
 // SECTION Types
 
 type TraverseState = {
@@ -40,7 +51,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.value)
 
       break

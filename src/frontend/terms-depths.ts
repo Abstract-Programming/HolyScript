@@ -65,9 +65,15 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.target)
       traverseTerm(state, term.value)
+
+      const valueDepth = state.termsDepths.get(term.value)
+
+      assert(O.isSome(valueDepth))
+
+      state.termsDepths.set(term, valueDepth)
 
       break
     }

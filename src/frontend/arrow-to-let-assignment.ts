@@ -1,18 +1,18 @@
-import type { AssignmentStatement, Expression, LetStatement, RootConstStatement, TraversableTerm } from '../terms.ts'
+import type { AssignmentExpression, Expression, LetStatement, RootConstStatement, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Types
 
 type TraverseState = {
-  readonly arrowToLetAssignments: Array<AssignmentStatement | LetStatement>
+  readonly arrowToLetAssignments: Array<AssignmentExpression | LetStatement>
   readonly deeplyArrowExpressions: ReadonlySet<Expression>
 }
 
 // SECTION Methods
 
 export const getArrowToLetAssignments = (deeplyArrowExpressions: ReadonlySet<Expression>, term: RootConstStatement) => {
-  const arrowToLetAssignments: Array<AssignmentStatement> = []
+  const arrowToLetAssignments: Array<AssignmentExpression> = []
 
   traverseTerm({
     arrowToLetAssignments,
@@ -37,7 +37,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.value)
 
       if (state.deeplyArrowExpressions.has(term.value)) {

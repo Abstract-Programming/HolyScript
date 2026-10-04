@@ -1,5 +1,5 @@
-import type { ArrowFunctionCstNode, AssignmentStatementCstNode, BasicForStatementCstNode, BasicForStatementUpdateCstNode, BlockStatementCstNode, ConstStatementCstNode, DoWhileStatementCstNode, Expression1CstNode, Expression2CstNode, ExpressionAndCstNode, ExpressionCallCstNode, ExpressionOrCstNode, ExpressionStatementCstNode, ExpressionUnaryCstNode, ForOfStatementCstNode, IfStatementCstNode, InnerArrowFunctionCstNode, LetStatementCstNode, ParameterListCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
-import { andExpression, arrowExpression, assignmentStatement, awaitExpression, basicForStatement, blockStatement, constStatement, doWhileStatement, emptyReturnStatement, Expression, expressionStatementCstNode, forOfStatement, functionCallExpression, ifStatement, letStatement, negationExpression, orExpression, refExpression, regularParameterDeclaration, returnStatement, root, rootConstStatement, Statement, whileStatement } from './terms.ts'
+import type { AndExpressionCstNode, ArrowFunctionCstNode, AssignmentExpressionCstNode, BasicForStatementCstNode, BlockStatementCstNode, CallExpressionCstNode, ConstStatementCstNode, DoWhileStatementCstNode, ExpressionCstNode, ExpressionStatementCstNode, ForOfStatementCstNode, IfStatementCstNode, LetStatementCstNode, OrExpressionCstNode, ParameterListCstNode, ParenthesizedExpressionCstNode, PrimaryExpressionCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryExpressionCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, WhileStatementCstNode } from './cst-parser.ts'
+import { andExpression, arrowExpression, assignmentExpression, awaitExpression, basicForStatement, blockStatement, constStatement, doWhileStatement, emptyReturnStatement, Expression, expressionStatementCstNode, forOfStatement, functionCallExpression, ifStatement, letStatement, negationExpression, orExpression, refExpression, regularParameterDeclaration, returnStatement, root, rootConstStatement, Statement, whileStatement } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -11,98 +11,69 @@ export const parseRootCstNode = (node: RootCstNode) => root(node.children['root-
 
 const parseRootConstCstNode = (node: RootConstStatementCstNode) => rootConstStatement(node.children.identifier[0].image, parseArrowFunctionCstNode(node.children['arrow-function'][0]))
 
-const parseInnerArrowFunctionCstNode = (node: InnerArrowFunctionCstNode) => arrowExpression(O.isSome(node.children.async), parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
+const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => arrowExpression(O.isSome(node.children.async), parseParameterListCstNode(node.children['parameter-list'][0]), (() => {
   if ('block-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseBlockStatementCstNode(node.children['block-statement'][0])
   }
 
-  if ('expression-2' in node.children) {
-    return parseExpression2CstNode(node.children['expression-2'][0])
+  if ('expression' in node.children) {
+    return parseExpressionCstNode(node.children.expression[0])
   }
 
-  F.absurd(node.children)
+  return F.absurd(node.children)
 })())
-
-const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => parseInnerArrowFunctionCstNode(node.children['inner-arrow-function'][0])
 
 const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map((identifier) => regularParameterDeclaration(identifier.image)) ?? []
 
 const parseBlockStatementCstNode = (node: BlockStatementCstNode) => blockStatement(node.children.statement?.map(parseStatementCstNode) ?? [])
 
-const parseIfStatementCstNode = (node: IfStatementCstNode) => ifStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]), O.map(node.children.statement[1], parseStatementCstNode))
+const parseIfStatementCstNode = (node: IfStatementCstNode) => ifStatement(parseExpressionCstNode(node.children.expression[0]), parseStatementCstNode(node.children.statement[0]), O.map(node.children.statement[1], parseStatementCstNode))
 
-const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStatement(parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]))
+const parseWhileStatementCstNode = (node: WhileStatementCstNode) => whileStatement(parseExpressionCstNode(node.children.expression[0]), parseStatementCstNode(node.children.statement[0]))
 
-const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileStatement(parseBlockStatementCstNode(node.children['block-statement'][0]), parseExpression2CstNode(node.children['expression-2'][0]))
+const parseDoWhileStatementCstNode = (node: DoWhileStatementCstNode) => doWhileStatement(parseBlockStatementCstNode(node.children['block-statement'][0]), parseExpressionCstNode(node.children.expression[0]))
 
 const parseBasicForStatementCstNode = (node: BasicForStatementCstNode) => basicForStatement(
   O.map(node.children['let-statement']?.[0], parseLetStatementCstNode),
-  O.map(node.children['expression-2']?.[0], parseExpression2CstNode),
-  O.map(node.children['basic-for-statement-update']?.[0], parseBasicForStatementUpdateCstNode),
+  O.map(node.children.expression?.[0], parseExpressionCstNode),
+  O.map(node.children['expression-statement']?.[0], parseExpressionStatementCstNode),
   parseStatementCstNode(node.children.statement[0]),
 )
 
-const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]), parseStatementCstNode(node.children.statement[0]))
+const parseForOfStatementCstNode = (node: ForOfStatementCstNode) => forOfStatement(node.children.identifier[0].image, parseExpressionCstNode(node.children.expression[0]), parseStatementCstNode(node.children.statement[0]))
 
-const parseBasicForStatementUpdateCstNode = (node: BasicForStatementUpdateCstNode) => {
-  if ('expression-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
-    return parseExpressionStatementCstNode(node.children['expression-statement'][0])
-  }
-
-  if ('assignment-statement' in node.children) {
-    return parseAssignmentStatementCstNode(node.children['assignment-statement'][0])
-  }
-
-  F.absurd(node.children)
-}
-
-const parseExpressionStatementCstNode = (node: ExpressionStatementCstNode) => expressionStatementCstNode(parseExpression2CstNode(node.children['expression-2'][0]))
+const parseExpressionStatementCstNode = (node: ExpressionStatementCstNode) => expressionStatementCstNode(parseExpressionCstNode(node.children.expression[0]))
 
 const parseStatementCstNode = (node: StatementCstNode): Statement => {
   if ('expression-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseExpressionStatementCstNode(node.children['expression-statement'][0])
   }
 
   if ('return-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseReturnStatementCstNode(node.children['return-statement'][0])
   }
 
   if ('block-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseBlockStatementCstNode(node.children['block-statement'][0])
   }
 
   if ('var-declaration-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseVarDeclarationStatementCstNode(node.children['var-declaration-statement'][0])
   }
 
-  if ('assignment-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
-    return parseAssignmentStatementCstNode(node.children['assignment-statement'][0])
-  }
-
   if ('if-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseIfStatementCstNode(node.children['if-statement'][0])
   }
 
   if ('while-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseWhileStatementCstNode(node.children['while-statement'][0])
   }
 
   if ('do-while-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseDoWhileStatementCstNode(node.children['do-while-statement'][0])
   }
 
   if ('basic-for-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseBasicForStatementCstNode(node.children['basic-for-statement'][0])
   }
 
@@ -110,31 +81,36 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
     return parseForOfStatementCstNode(node.children['for-of-statement'][0])
   }
 
-  F.absurd(node.children)
+  return F.absurd(node.children)
 }
 
-const parseExpression1CstNode = (node: Expression1CstNode) => {
+const parsePrimaryExpressionCstNode = (node: PrimaryExpressionCstNode): Expression => {
   if ('arrow-function' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseArrowFunctionCstNode(node.children['arrow-function'][0])
+  }
+
+  if ('parenthesized-expression' in node.children) {
+    return parseParenthesizedExpressionCstNode(node.children['parenthesized-expression'][0])
   }
 
   if ('identifier' in node.children) {
     return refExpression(node.children.identifier[0].image)
   }
 
-  F.absurd(node.children)
+  return F.absurd(node.children)
 }
 
-const parseExpressionCallCstNode = (node: ExpressionCallCstNode): Expression => {
-  let result: Expression = parseExpression1CstNode(node.children['expression-1'][0])
+const parseParenthesizedExpressionCstNode = (node: ParenthesizedExpressionCstNode): Expression => parseExpressionCstNode(node.children.expression[0])
+
+const parseCallExpressionCstNode = (node: CallExpressionCstNode): Expression => {
+  let result: Expression = parsePrimaryExpressionCstNode(node.children['primary-expression'][0])
 
   if (O.isNone(node.children['argument-list'])) {
     return result
   }
 
   for (const argumentListNode of node.children['argument-list']) {
-    result = functionCallExpression(result, argumentListNode.children['expression-2']?.map(parseExpression2CstNode) ?? [])
+    result = functionCallExpression(result, argumentListNode.children.expression?.map(parseExpressionCstNode) ?? [])
   }
 
   return result
@@ -149,11 +125,11 @@ const parseUnaryOperator = (expression: Expression, unary: UnaryOperatorCstNode)
     return awaitExpression(expression)
   }
 
-  F.absurd(unary.children)
+  return F.absurd(unary.children)
 }
 
-const parseExpressionUnaryCstNode = (node: ExpressionUnaryCstNode): Expression => {
-  const inner = parseExpressionCallCstNode(node.children['expression-call'][0])
+const parseUnaryExpressionCstNode = (node: UnaryExpressionCstNode): Expression => {
+  const inner = parseCallExpressionCstNode(node.children['call-expression'][0])
   const unaries = node.children['unary-operator']
 
   if (O.isNone(unaries)) {
@@ -163,31 +139,40 @@ const parseExpressionUnaryCstNode = (node: ExpressionUnaryCstNode): Expression =
   return unaries.reduce(parseUnaryOperator, inner)
 }
 
-const parseExpressionAndCstNode = (node: ExpressionAndCstNode): Expression => node.children['expression-unary'].map(parseExpressionUnaryCstNode).reduce(andExpression)
+const parseAndExpressionCstNode = (node: AndExpressionCstNode): Expression => node.children['unary-expression'].map(parseUnaryExpressionCstNode).reduce(andExpression)
 
-const parseExpressionOrCstNode = (node: ExpressionOrCstNode): Expression => node.children['expression-and'].map(parseExpressionAndCstNode).reduce(orExpression)
+const parseOrExpressionCstNode = (node: OrExpressionCstNode): Expression => node.children['and-expression'].map(parseAndExpressionCstNode).reduce(orExpression)
 
-const parseExpression2CstNode = (node: Expression2CstNode): Expression => parseExpressionOrCstNode(node.children['expression-or'][0])
+const parseExpressionCstNode = (node: ExpressionCstNode): Expression => parseAssignmentExpressionCstNode(node.children['assignment-expression'][0])
+
+const parseAssignmentExpressionCstNode = (node: AssignmentExpressionCstNode): Expression => {
+  if ('assignment-expression' in node.children) {
+    return assignmentExpression(refExpression(node.children.identifier[0].image), parseAssignmentExpressionCstNode(node.children['assignment-expression'][0]))
+  }
+
+  if ('or-expression' in node.children) {
+    return parseOrExpressionCstNode(node.children['or-expression'][0])
+  }
+
+  return F.absurd(node.children)
+}
 
 const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
-  const expression = node.children['expression-2']
+  const { expression } = node.children
 
   if (O.isSome(expression)) {
-    return returnStatement(parseExpression2CstNode(expression[0]))
+    return returnStatement(parseExpressionCstNode(expression[0]))
   }
 
   return emptyReturnStatement
 }
 
-const parseConstStatementCstNode = (node: ConstStatementCstNode) => constStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
+const parseConstStatementCstNode = (node: ConstStatementCstNode) => constStatement(node.children.identifier[0].image, parseExpressionCstNode(node.children.expression[0]))
 
-const parseLetStatementCstNode = (node: LetStatementCstNode) => letStatement(node.children.identifier[0].image, parseExpression2CstNode(node.children['expression-2'][0]))
-
-const parseAssignmentStatementCstNode = (node: AssignmentStatementCstNode) => assignmentStatement(refExpression(node.children.identifier[0].image), parseExpression2CstNode(node.children['expression-2'][0]))
+const parseLetStatementCstNode = (node: LetStatementCstNode) => letStatement(node.children.identifier[0].image, parseExpressionCstNode(node.children.expression[0]))
 
 const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNode) => {
   if ('const-statement' in node.children) {
-    // @ts-ignore Buggy TypeScript
     return parseConstStatementCstNode(node.children['const-statement'][0])
   }
 
@@ -195,5 +180,5 @@ const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNod
     return parseLetStatementCstNode(node.children['let-statement'][0])
   }
 
-  F.absurd(node.children)
+  return F.absurd(node.children)
 }

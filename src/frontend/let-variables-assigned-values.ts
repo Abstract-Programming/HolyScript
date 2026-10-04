@@ -38,7 +38,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.value)
 
       const declaration = state.refsDeclarations.get(term.target)

@@ -50,9 +50,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
-      assert(O.isNone(state.declarationTerm))
-
+    case 'assignment-expression': {
+      traverseTerm(state, term.target)
       traverseTerm(state, term.value)
 
       break
