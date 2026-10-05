@@ -23,7 +23,7 @@
 - Separate value imports and type-only imports into distinct import statements
 - Always use curly braces for control statements (`if`, `else`, `for`, `while`, `do`, `switch`) — include braces even for single-line bodies to reduce mistakes
 - For switch statements, always use curly braces for each case block, even for single-line cases
-- To assert unreachable branches, use `F.absurd(value)` from `@awerlogus/data-types/lib/function.js`
+- To assert unreachable branches, use `value satisfies never`
   - Example: `import * as F from '@awerlogus/data-types/lib/function.js'`
   - Use this after exhaustive handling of union variants to ensure added variants are detected during review
 - Always put an empty line after the last const/let statement in a consecutive group

@@ -197,7 +197,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     default: {
-      term satisfies never
+      return term satisfies never
     }
   }
 }

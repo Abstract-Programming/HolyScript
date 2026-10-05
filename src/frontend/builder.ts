@@ -1,12 +1,13 @@
 import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, PromiseType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../types.ts'
-import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
 import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
-import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
+import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
+import { isArray } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Traverser
@@ -14,15 +15,15 @@ import assert from 'node:assert'
 // SECTION Types
 
 type TraverseState = {
-  nextTypeId: number
-  readonly traversedPairs: Set<string>
-  readonly globalsTypes: Map<string, TypeVar>
-  readonly arrowsToHandle: Set<ArrowExpression>
-  readonly termsTypes: Map<TraversableTerm, TypeVar>
-  readonly termsDepths: ReadonlyMap<TraversableTerm, number>
-  readonly arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>
   readonly arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>
-  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>
+  readonly arrowsToHandle: Set<ArrowExpression>
+  readonly arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>
+  readonly globalsTypes: Map<string, TypeVar>
+  nextTypeId: number
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>
+  readonly termsDepths: ReadonlyMap<TraversableTerm, number>
+  readonly termsTypes: Map<TraversableTerm, TypeVar>
+  readonly traversedPairs: Set<string>
 }
 
 // SECTION Utils
@@ -77,7 +78,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
   if (isArrowType(type)) {
     const flipped = flipPolarity(polarity)
 
-    const newParams = type.params.map(param => extrudeBound(state, param, targetDepth, flipped))
+    const newParams = type.params.map((param) => extrudeBound(state, param, targetDepth, flipped))
     const newResult = extrudeBound(state, type.result, targetDepth, polarity)
 
     if (newParams.every((param, i) => param === type.params[i]) && newResult === type.result) {
@@ -97,43 +98,43 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     return type
   }
 
-  F.absurd(type)
+  return type satisfies never
 }
 
-const addUpperBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
-  if (typeVar.upperBounds.some(b => typesEqual(b, bound))) {
+const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type) => {
+  if (typeVariable.upperBounds.some((b) => typesEqual(b, bound))) {
     return
   }
 
-  typeVar.upperBounds.push(bound)
+  typeVariable.upperBounds.push(bound)
 
-  for (const lower of typeVar.lowerBounds) {
+  for (const lower of typeVariable.lowerBounds) {
     constrain(state, lower, bound)
   }
 
-  if (isTypeVar(bound) && bound.depth < typeVar.depth) {
-    for (const other of typeVar.upperBounds) {
-      if (other !== bound && !isTypeVar(other)) {
-        addUpperBound(state, bound, other)
-      }
-    }
-  } else if (!isTypeVar(bound)) {
-    for (const other of typeVar.upperBounds) {
-      if (isTypeVar(other) && other.depth < typeVar.depth) {
-        addUpperBound(state, other, bound)
-      }
-    }
-  }
+  // if (isTypeVar(bound) && bound.depth < typeVariable.depth) {
+  //   for (const other of typeVariable.upperBounds) {
+  //     if (other !== bound && !isTypeVar(other)) {
+  //       constrain(state, bound, other)
+  //     }
+  //   }
+  // } else if (!isTypeVar(bound)) {
+  //   for (const other of typeVariable.upperBounds) {
+  //     if (isTypeVar(other) && other.depth < typeVariable.depth) {
+  //       constrain(state, other, bound)
+  //     }
+  //   }
+  // }
 }
 
-const addLowerBound = (state: TraverseState, typeVar: TypeVar, bound: Type) => {
-  if (typeVar.lowerBounds.some(b => typesEqual(b, bound))) {
+const addLowerBound = (state: TraverseState, typeVariable: TypeVar, bound: Type) => {
+  if (typeVariable.lowerBounds.some((b) => typesEqual(b, bound))) {
     return
   }
 
-  typeVar.lowerBounds.push(bound)
+  typeVariable.lowerBounds.push(bound)
 
-  for (const upper of typeVar.upperBounds) {
+  for (const upper of typeVariable.upperBounds) {
     constrain(state, bound, upper)
   }
 }
@@ -208,27 +209,27 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   throw new Error(`Incompatible types: ${lhs.kind} <: ${rhs.kind}`)
 }
 
-export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<VarDeclaration | ParameterDeclaration>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, term: RootConstStatement) => {
+export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>, termsDepths: ReadonlyMap<TraversableTerm, number>, arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>, arrowsReturnedExpressions: ReadonlyMap<ArrowExpression, Array<Expression>>, term: RootConstStatement) => {
   const termsTypes = new Map<TraversableTerm, TypeVar>()
   const arrowsToHandle = new Set<ArrowExpression>()
   const globalsTypes = new Map<string, TypeVar>()
-  const traversedPairs = new Set<string>
+  const traversedPairs = new Set<string>()
 
   const state: TraverseState = {
     arrowsReturnedExpressions,
-    arrowsTotalities,
-    refsDeclarations,
-    traversedPairs,
     arrowsToHandle,
-    nextTypeId: 1,
+    arrowsTotalities,
     globalsTypes,
+    nextTypeId: 1,
+    refsDeclarations,
     termsDepths,
     termsTypes,
+    traversedPairs,
   }
 
   traverseTerm(state, term)
 
-  while (arrowsToHandle.size !== 0) {
+  while (arrowsToHandle.size > 0) {
     const [arrow] = arrowsToHandle.values()
 
     arrowsToHandle.delete(arrow)
@@ -254,20 +255,140 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
         constrain(state, returnedType, returnType)
       }
     } else {
-      const resultType = arrow.async ? promiseType(voidType) : voidType
-
-      constrain(state, returnType, resultType)
+      constrain(state, returnType, arrow.async ? promiseType(voidType) : voidType)
     }
   }
 
-  return { termsTypes, globalsTypes, nextTypeId: state.nextTypeId }
+  return { globalsTypes, nextTypeId: state.nextTypeId, termsTypes }
 }
 
 const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   switch (term.type) {
-    case 'regular-parameter-declaration': {
+    case 'and-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
       setTermNewType(state, term, true)
 
+      const leftType = getTermTypeU(state, term.left)
+      const rightType = getTermTypeU(state, term.right)
+      const type = getTermTypeU(state, term)
+
+      constrain(state, leftType, booleanType)
+      constrain(state, rightType, booleanType)
+      constrain(state, type, booleanType)
+
+      break
+    }
+
+    case 'arrow-expression': {
+      setTermNewType(state, term, true)
+
+      state.arrowsToHandle.add(term)
+
+      break
+    }
+
+    case 'assignment-expression': {
+      traverseTerm(state, term.target)
+      traverseTerm(state, term.value)
+
+      const targetType = getTermTypeU(state, term.target)
+      const valueType = getTermTypeU(state, term.value)
+
+      constrain(state, valueType, targetType)
+
+      break
+    }
+
+    case 'await-expression': {
+      traverseTerm(state, term.expression)
+      setTermNewType(state, term, true)
+
+      const exprType = getTermTypeU(state, term.expression)
+      const type = getTermTypeU(state, term)
+
+      constrain(state, exprType, promiseType(type))
+
+      break
+    }
+
+    case 'basic-for-statement': {
+      if (O.isSome(term.init)) {
+        if (isArray(term.init)) {
+          for (const expression of term.init) {
+            traverseTerm(state, expression)
+          }
+        } else {
+          traverseTerm(state, term.init)
+        }
+      }
+
+      if (O.isSome(term.condition)) {
+        traverseTerm(state, term.condition)
+
+        const conditionType = getTermTypeU(state, term.condition)
+
+        constrain(state, conditionType, booleanType)
+      }
+
+      for (const expression of term.update) {
+        traverseTerm(state, expression)
+      }
+
+      traverseTerm(state, term.body)
+
+      break
+    }
+
+    case 'block-statement': {
+      for (const statement of term.statements) {
+        traverseTerm(state, statement)
+      }
+
+      break
+    }
+
+    case 'const-declarator': {
+      traverseTerm(state, term.value)
+
+      const valueType = getTermTypeU(state, term.value)
+
+      state.termsTypes.set(term, valueType)
+
+      break
+    }
+
+    case 'const-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
+
+      break
+    }
+
+    case 'do-while-statement': {
+      traverseTerm(state, term.condition)
+      traverseTerm(state, term.body)
+
+      const conditionType = getTermTypeU(state, term.condition)
+
+      constrain(state, conditionType, booleanType)
+
+      break
+    }
+
+    case 'empty-return-statement': {
+      break
+    }
+
+    case 'expression-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'for-of-statement': {
+      // TODO: Implement
       break
     }
 
@@ -284,7 +405,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const funcType = getTermTypeU(state, term.func)
       const resultType = getTermTypeU(state, term)
 
-      const paramTypes = argsTypes.map(argType => {
+      const paramTypes = argsTypes.map((argType) => {
         const paramType = newTypeVar(state, funcType.depth, true)
 
         constrain(state, argType, paramType)
@@ -297,30 +418,36 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'empty-return-statement': {
+    case 'if-statement': {
+      traverseTerm(state, term.condition)
+
+      const conditionRef = getTermTypeU(state, term.condition)
+
+      constrain(state, conditionRef, booleanType)
+
+      traverseTerm(state, term.thenStatement)
+
+      if (O.isSome(term.elseStatement)) {
+        traverseTerm(state, term.elseStatement)
+      }
+
       break
     }
 
-    case 'expression-statement': {
-      traverseTerm(state, term.expression)
-
-      break
-    }
-
-    case 'assignment-statement': {
-      traverseTerm(state, term.target)
+    case 'let-declarator': {
       traverseTerm(state, term.value)
 
-      const targetType = getTermTypeU(state, term.target)
       const valueType = getTermTypeU(state, term.value)
 
-      constrain(state, valueType, targetType)
+      state.termsTypes.set(term, valueType)
 
       break
     }
 
-    case 'root-const-statement': {
-      traverseTerm(state, term.value)
+    case 'let-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -338,97 +465,19 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'basic-for-statement': {
-      if (O.isSome(term.init)) {
-        traverseTerm(state, term.init)
-      }
-
-      if (O.isSome(term.condition)) {
-        traverseTerm(state, term.condition)
-
-        const conditionType = getTermTypeU(state, term.condition)
-
-        constrain(state, conditionType, booleanType)
-      }
-
-      if (O.isSome(term.update)) {
-        traverseTerm(state, term.update)
-      }
-
-      traverseTerm(state, term.body)
-
-      break
-    }
-
-    case 'do-while-statement': {
-      traverseTerm(state, term.condition)
-      traverseTerm(state, term.body)
-
-      const conditionType = getTermTypeU(state, term.condition)
-
-      constrain(state, conditionType, booleanType)
-
-      break
-    }
-
-    case 'await-expression': {
-      traverseTerm(state, term.expression)
+    case 'or-expression': {
+      traverseTerm(state, term.left)
+      traverseTerm(state, term.right)
       setTermNewType(state, term, true)
 
-      const exprType = getTermTypeU(state, term.expression)
+      const leftType = getTermTypeU(state, term.left)
+      const rightType = getTermTypeU(state, term.right)
       const type = getTermTypeU(state, term)
 
-      constrain(state, exprType, promiseType(type))
+      constrain(state, leftType, booleanType)
+      constrain(state, rightType, booleanType)
+      constrain(state, type, booleanType)
 
-      break
-    }
-
-    case 'arrow-expression': {
-      setTermNewType(state, term, true)
-
-      state.arrowsToHandle.add(term)
-
-      break
-    }
-
-    case 'return-statement': {
-      traverseTerm(state, term.expression)
-
-      break
-    }
-
-    case 'const-statement': {
-      traverseTerm(state, term.value)
-
-      const valueType = getTermTypeU(state, term.value)
-
-      state.termsTypes.set(term, valueType)
-
-      break
-    }
-
-    case 'block-statement': {
-      for (const statement of term.statements) {
-        traverseTerm(state, statement)
-      }
-
-      break
-    }
-
-    case 'while-statement': {
-      traverseTerm(state, term.condition)
-
-      const conditionType = getTermTypeU(state, term.condition)
-
-      constrain(state, conditionType, booleanType)
-
-      traverseTerm(state, term.body)
-
-      break
-    }
-
-    case 'for-of-statement': {
-      // TODO: Implement
       break
     }
 
@@ -458,68 +507,38 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'and-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
+    case 'regular-parameter-declaration': {
       setTermNewType(state, term, true)
-
-      const leftType = getTermTypeU(state, term.left)
-      const rightType = getTermTypeU(state, term.right)
-      const type = getTermTypeU(state, term)
-
-      constrain(state, leftType, booleanType)
-      constrain(state, rightType, booleanType)
-      constrain(state, type, booleanType)
 
       break
     }
 
-    case 'let-statement': {
+    case 'return-statement': {
+      traverseTerm(state, term.expression)
+
+      break
+    }
+
+    case 'root-const-statement': {
       traverseTerm(state, term.value)
-      setTermNewType(state, term, false)
-
-      const valueType = getTermTypeU(state, term.value)
-      const termType = getTermTypeU(state, term)
-
-      constrain(state, valueType, termType)
 
       break
     }
 
-    case 'or-expression': {
-      traverseTerm(state, term.left)
-      traverseTerm(state, term.right)
-      setTermNewType(state, term, true)
-
-      const leftType = getTermTypeU(state, term.left)
-      const rightType = getTermTypeU(state, term.right)
-      const type = getTermTypeU(state, term)
-
-      constrain(state, leftType, booleanType)
-      constrain(state, rightType, booleanType)
-      constrain(state, type, booleanType)
-
-      break
-    }
-
-    case 'if-statement': {
+    case 'while-statement': {
       traverseTerm(state, term.condition)
 
-      const conditionRef = getTermTypeU(state, term.condition)
+      const conditionType = getTermTypeU(state, term.condition)
 
-      constrain(state, conditionRef, booleanType)
+      constrain(state, conditionType, booleanType)
 
-      traverseTerm(state, term.thenStatement)
-
-      if (O.isSome(term.elseStatement)) {
-        traverseTerm(state, term.elseStatement)
-      }
+      traverseTerm(state, term.body)
 
       break
     }
 
     default: {
-      F.absurd(term)
+      return term satisfies never
     }
   }
 }
