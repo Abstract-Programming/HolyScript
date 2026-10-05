@@ -35,6 +35,10 @@ Deno.test('return-statements', () => {
     'const a = (b) => { return\n c(b) }',
     'const a = (b) => { return; }',
     'const a = (b) => { return b = b }',
+    'const a = (b) => { return (c) => c }',
+    'const a = (b) => { return c() }',
+    'const a = (b) => { return await c() }',
+    'const a = (b) => { if (b) { return c } }',
   ])
 })
 
@@ -106,8 +110,10 @@ Deno.test('arrow-functions', () => {
     'const a = async (b) => { c(await b) }',
     'const a = async (b) => b',
     'const a = async (b) => await b',
+    'const a = async () => b',
     'const a = (b) => b',
     'const a = (b) => b = b',
+    'const a = (b) => (c) => c',
     'const a = () => { b }',
     'const a = (b, b) => { b }',
   ])
@@ -127,6 +133,15 @@ Deno.test('control-flow-statements', () => {
     'const a = (b) => { for (const c of d(b)) { c() } }',
     'const a = (b) => { for (const c of (d)) { c() } }',
     'const a = (b) => { for (let c = b; c; c = c) { c() } }',
+    'const a = (b) => { for (let c = b, d = b; c; c = c, d = d) { c() } }',
+    'const a = (b) => { for (c = b, d = b; c; c = c, d = d) { c() } }',
+    'const a = (b) => { for (c = b, d(b); c; c = c) { c() } }',
+    'const a = (b) => { for (c(b); b; c(b)) { c() } }',
+    'const a = (b) => { for (let c = b; c; c = c, d = d) { c() } }',
+    'const a = (b) => { for (const c of b) c() }',
+    'const a = async (b) => { for (const c of b) { await c(c) } }',
+    'const a = (b) => { for (let c = b, d = b; c; c = c, d = d) { } }',
+    'const a = (b) => { for (let c = b, d = b; c; c = c) { let e = c; e = e } }',
     'const a = (b) => { for (;;) { c() } }',
     'const a = (b) => { for (;;) c = c }',
     'const a = (b) => { for (let c = b; c; c = c) { let d = c; d = d } }',
@@ -152,6 +167,13 @@ Deno.test('variable-declarations', () => {
   expectValidCases([
     'const a = (b) => { let c = b }',
     'const a = (b) => { let c = b; c = c }',
+    'const a = (b) => { let c = b, d = b }',
+    'const a = (b) => { let c = b, d = b; c = d }',
+    'const a = (b) => { const c = b, d = b }',
+    'const a = (b) => { const c = b, d = b; c = d }',
+    'const a = (b) => { let c = b = b }',
+    'const a = (b) => { const c = d(b) }',
+    'const a = (b) => { let c = b, d = c }',
     'const a = (b) => { b; ; }',
   ])
 })
@@ -176,6 +198,16 @@ Deno.test('invalid-syntax', () => {
     'const a = (b) => { for (const c = b; c; c = c) { c() } }',
     'const a = (b) => { for (let c of b) { c() } }',
     'const a = (b) => { let c }',
+    'const a = (b) => { for (const c = b; c; c = c) { c() } }',
+    'const a = (b) => { for (let c = b, d(b); c; c = c) { c() } }',
+    'const a = (b) => { let c = b, }',
+    'const a = (b) => { let c = b, d }',
+    'const a = (b) => { const c = b, d }',
+    'const a = (b) => { { ; } }',
+    'const a = (b) => { for (let c = b, d = b,) { } }',
+    'const a = (b) => { for (let c = b; c) { } }',
+    'const a = (b) => { for (; b; c() d()) { } }',
+    'const a = (b) => { for (c = b, d = b,) { } }',
     'const a = (of) => of',
     'const a = (if) => b',
     'const a = (b) => { (async b) => b }',
@@ -200,6 +232,7 @@ Deno.test('invalid-root', () => {
     'const a = (b) => { b } const c = (d) => { d }',
     'const a = (b) => { b }; const c = (d) => { d }',
     'const a = (b) => { b };',
+    'const a = (b) => { b }, c = (d) => { d }',
     'const a = (b) => { do c() while (b) }',
   ])
 })

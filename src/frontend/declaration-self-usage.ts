@@ -1,27 +1,28 @@
-import type { Expression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import type { Expression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import type { Option } from '@awerlogus/data-types/lib/option.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { isArray } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Declaration in itself usage check
 
 // SECTION Types
 
-export type SelfUsage = [VarDeclaration, Expression]
+export type SelfUsage = [VarDeclarator, Expression]
 
 type TraverseState = {
-  readonly declarationTerm: Option<VarDeclaration>
+  readonly declarationTerm: Option<VarDeclarator>
   readonly selfUsages: Array<SelfUsage>
 }
 
 // SECTION Library
 
-const selfUsage = (declaration: VarDeclaration, usage: Expression) => [declaration, usage] satisfies SelfUsage
+const selfUsage = (declaration: VarDeclarator, usage: Expression) => [declaration, usage] satisfies SelfUsage
 
 // SECTION Utils
 
-const withDeclarationTerm = (state: TraverseState, declarationTerm: Option<VarDeclaration>) => ({ ...state, declarationTerm })
+const withDeclarationTerm = (state: TraverseState, declarationTerm: Option<VarDeclarator>) => ({ ...state, declarationTerm })
 
 // SECTION Methods
 
@@ -67,15 +68,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       assert(O.isNone(state.declarationTerm))
 
       if (O.isSome(term.init)) {
-        traverseTerm(state, term.init)
+        if (isArray(term.init)) {
+          for (const statement of term.init) {
+            traverseTerm(state, statement)
+          }
+        } else {
+          traverseTerm(state, term.init)
+        }
       }
 
       if (O.isSome(term.condition)) {
         traverseTerm(state, term.condition)
       }
 
-      if (O.isSome(term.update)) {
-        traverseTerm(state, term.update)
+      for (const statement of term.update) {
+        traverseTerm(state, statement)
       }
 
       traverseTerm(state, term.body)
@@ -93,10 +100,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'const-declarator': {
+      traverseTerm(withDeclarationTerm(state, term), term.value)
+
+      break
+    }
+
     case 'const-statement': {
       assert(O.isNone(state.declarationTerm))
 
-      traverseTerm(withDeclarationTerm(state, term), term.value)
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -151,10 +166,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'let-declarator': {
+      traverseTerm(withDeclarationTerm(state, term), term.value)
+
+      break
+    }
+
     case 'let-statement': {
       assert(O.isNone(state.declarationTerm))
 
-      traverseTerm(withDeclarationTerm(state, term), term.value)
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }

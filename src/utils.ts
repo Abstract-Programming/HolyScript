@@ -4,6 +4,8 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Library
 
+export const isArray = (array: unknown): array is ReadonlyArray<unknown> => Array.isArray(array)
+
 export const zipArrays = <T1, T2, R>(array1: ReadonlyArray<T1>, array2: ReadonlyArray<T2>, zipper: (a: T1, b: T2) => R): Array<R> => {
   const result: Array<R> = []
 
@@ -16,7 +18,7 @@ export const zipArrays = <T1, T2, R>(array1: ReadonlyArray<T1>, array2: Readonly
   return result
 }
 
-export const memoizeW = <P extends Record<string, any>, R>(func: (arg: P) => R) => {
+export const memoizeW = <P extends Record<string, unknown>, R>(func: (arg: P) => R) => {
   const cache = new WeakMap<P, R>()
 
   return (arg: P) => {

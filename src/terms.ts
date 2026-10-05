@@ -12,11 +12,13 @@ export type AssignmentExpression = Readonly<{ target: RefExpression, type: 'assi
 
 export type AwaitExpression = Readonly<{ expression: Expression, type: 'await-expression' }>
 
-export type BasicForStatement = Readonly<{ body: Statement, condition: Option<Expression>, init: Option<VarDeclaration>, type: 'basic-for-statement', update: Option<ExpressionStatement> }>
+export type BasicForStatement = Readonly<{ body: Statement, condition: Option<Expression>, init: Option<LetStatement | ReadonlyArray<ExpressionStatement>>, type: 'basic-for-statement', update: ReadonlyArray<ExpressionStatement> }>
 
 export type BlockStatement = Readonly<{ statements: ReadonlyArray<Statement>, type: 'block-statement' }>
 
-export type ConstStatement = Readonly<{ name: string, type: 'const-statement', value: Expression }>
+export type ConstDeclarator = Readonly<{ name: string, type: 'const-declarator', value: Expression }>
+
+export type ConstStatement = Readonly<{ declarators: ReadonlyArray<ConstDeclarator>, type: 'const-statement' }>
 
 export type DoWhileStatement = Readonly<{ body: BlockStatement, condition: Expression, type: 'do-while-statement' }>
 
@@ -30,7 +32,9 @@ export type FunctionCallExpression = Readonly<{ args: ReadonlyArray<Expression>,
 
 export type IfStatement = Readonly<{ condition: Expression, elseStatement?: Statement, thenStatement: Statement, type: 'if-statement' }>
 
-export type LetStatement = Readonly<{ name: string, type: 'let-statement', value: Expression }>
+export type LetDeclarator = Readonly<{ name: string, type: 'let-declarator', value: Expression }>
+
+export type LetStatement = Readonly<{ declarators: ReadonlyArray<LetDeclarator>, type: 'let-statement' }>
 
 export type NegationExpression = Readonly<{ expression: Expression, type: 'negation-expression' }>
 
@@ -91,6 +95,7 @@ export type TraversableTerm =
   | AwaitExpression
   | BasicForStatement
   | BlockStatement
+  | ConstDeclarator
   | ConstStatement
   | DoWhileStatement
   | EmptyReturnStatement
@@ -98,6 +103,7 @@ export type TraversableTerm =
   | ForOfStatement
   | FunctionCallExpression
   | IfStatement
+  | LetDeclarator
   | LetStatement
   | NegationExpression
   | OrExpression
@@ -111,6 +117,10 @@ export type VarDeclaration =
   | ConstStatement
   | LetStatement
 
+export type VarDeclarator =
+  | ConstDeclarator
+  | LetDeclarator
+
 // SECTION Constructors
 
 export const andExpression = (left: Expression, right: Expression): AndExpression => ({ left, right, type: 'and-expression' })
@@ -121,11 +131,13 @@ export const assignmentExpression = (target: RefExpression, value: Expression): 
 
 export const awaitExpression = (expression: Expression): AwaitExpression => ({ expression, type: 'await-expression' })
 
-export const basicForStatement = (init: Option<LetStatement>, condition: Option<Expression>, update: Option<ExpressionStatement>, body: Statement): BasicForStatement => ({ body, condition, init, type: 'basic-for-statement', update })
+export const basicForStatement = (init: Option<LetStatement | ReadonlyArray<ExpressionStatement>>, condition: Option<Expression>, update: ReadonlyArray<ExpressionStatement>, body: Statement): BasicForStatement => ({ body, condition, init, type: 'basic-for-statement', update })
 
 export const blockStatement = (statements: ReadonlyArray<Statement>): BlockStatement => ({ statements, type: 'block-statement' })
 
-export const constStatement = (name: string, value: Expression): ConstStatement => ({ name, type: 'const-statement', value })
+export const constDeclarator = (name: string, value: Expression): ConstDeclarator => ({ name, type: 'const-declarator', value })
+
+export const constStatement = (declarators: ReadonlyArray<ConstDeclarator>): ConstStatement => ({ declarators, type: 'const-statement' })
 
 export const doWhileStatement = (body: BlockStatement, condition: Expression): DoWhileStatement => ({ body, condition, type: 'do-while-statement' })
 
@@ -139,7 +151,9 @@ export const functionCallExpression = (func: Expression, args: ReadonlyArray<Exp
 
 export const ifStatement = (condition: Expression, thenStatement: Statement, elseStatement?: Statement): IfStatement => ({ condition, elseStatement, thenStatement, type: 'if-statement' })
 
-export const letStatement = (name: string, value: Expression): LetStatement => ({ name, type: 'let-statement', value })
+export const letDeclarator = (name: string, value: Expression): LetDeclarator => ({ name, type: 'let-declarator', value })
+
+export const letStatement = (declarators: ReadonlyArray<LetDeclarator>): LetStatement => ({ declarators, type: 'let-statement' })
 
 export const negationExpression = (expression: Expression): NegationExpression => ({ expression, type: 'negation-expression' })
 
@@ -171,6 +185,8 @@ export const isBasicForStatement = (term: Term): term is BasicForStatement => te
 
 export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
 
+export const isConstDeclarator = (term: Term): term is ConstDeclarator => term.type === 'const-declarator'
+
 export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
 
 export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
@@ -184,6 +200,8 @@ export const isForOfStatement = (term: Term): term is ForOfStatement => term.typ
 export const isFunctionCallExpression = (term: Term): term is FunctionCallExpression => term.type === 'function-call-expression'
 
 export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
+
+export const isLetDeclarator = (term: Term): term is LetDeclarator => term.type === 'let-declarator'
 
 export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
 
@@ -235,3 +253,7 @@ export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoo
 export const isVarDeclaration = (term: Term): term is VarDeclaration =>
   isConstStatement(term) ||
   isLetStatement(term)
+
+export const isVarDeclarator = (term: Term): term is VarDeclarator =>
+  isConstDeclarator(term) ||
+  isLetDeclarator(term)

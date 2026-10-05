@@ -1,30 +1,31 @@
-import type { ArrowExpression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import type { ArrowExpression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { isArray } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Namespaces frontend
 
 // SECTION Types
 
-type Namespace = Map<string, ParameterDeclaration | VarDeclaration>
+type Namespace = Map<string, ParameterDeclaration | VarDeclarator>
 
 type TraverseState = {
   readonly arrowsNamespaces: Map<ArrowExpression, ReadonlyArray<Namespace>>
   readonly namespaces: ReadonlyArray<Namespace>
-  readonly refsDeclarations: Map<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>
+  readonly refsDeclarations: Map<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>
 }
 
 // SECTION Utils
 
 const withNamespaces = (state: TraverseState, namespaces: ReadonlyArray<Namespace>) => ({ ...state, namespaces })
 
-const newNamespace = () => new Map<string, ParameterDeclaration | VarDeclaration>()
+const newNamespace = () => new Map<string, ParameterDeclaration | VarDeclarator>()
 
 const addNewNamespace = (namespaces: ReadonlyArray<Namespace>) => [...namespaces, newNamespace()]
 
-const addNamespaceEntry = (namespaces: ReadonlyArray<Namespace>, name: string, declaration: ParameterDeclaration | VarDeclaration) => {
+const addNamespaceEntry = (namespaces: ReadonlyArray<Namespace>, name: string, declaration: ParameterDeclaration | VarDeclarator) => {
   const namespace = namespaces.at(-1)
 
   assert(O.isSome(namespace))
@@ -50,7 +51,7 @@ const getNameEntry = (namespaces: ReadonlyArray<Namespace>, name: string) => {
 
 export const getRefsDeclarations = (term: RootConstStatement) => {
   const arrowsNamespaces = new Map<ArrowExpression, Array<Namespace>>()
-  const refsDeclarations = new Map<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>()
+  const refsDeclarations = new Map<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>()
 
   traverseTerm({
     arrowsNamespaces,
@@ -94,7 +95,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'assignment-statement': {
+    case 'assignment-expression': {
       traverseTerm(state, term.target)
       traverseTerm(state, term.value)
 
@@ -112,15 +113,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const newState = withNamespaces(state, newNamespaces)
 
       if (O.isSome(term.init)) {
-        traverseTerm(newState, term.init)
+        if (isArray(term.init)) {
+          for (const statement of term.init) {
+            traverseTerm(newState, statement)
+          }
+        } else {
+          traverseTerm(newState, term.init)
+        }
       }
 
       if (O.isSome(term.condition)) {
         traverseTerm(newState, term.condition)
       }
 
-      if (O.isSome(term.update)) {
-        traverseTerm(newState, term.update)
+      for (const statement of term.update) {
+        traverseTerm(newState, statement)
       }
 
       traverseTerm(newState, term.body)
@@ -139,10 +146,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'const-statement': {
+    case 'const-declarator': {
       addNamespaceEntry(state.namespaces, term.name, term)
 
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'const-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -189,10 +204,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'let-statement': {
+    case 'let-declarator': {
       addNamespaceEntry(state.namespaces, term.name, term)
 
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'let-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }

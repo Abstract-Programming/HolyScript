@@ -1,8 +1,9 @@
-import { ArrowExpression, Expression, isConstStatement, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclaration } from '../terms.ts'
+import { ArrowExpression, Expression, isConstDeclarator, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { isArray } from '../utils.ts'
 import assert from 'node:assert'
 
 // SECTION Types
@@ -10,12 +11,12 @@ import assert from 'node:assert'
 type TraverseState = {
   readonly arrowsToHandle: Set<ArrowExpression>
   readonly deeplyArrowExpressions: Set<Expression>
-  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>
+  readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>
 }
 
 // SECTION Methods
 
-export const getDeeplyArrowExpressions = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclaration>>, term: RootConstStatement) => {
+export const getDeeplyArrowExpressions = (refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>, term: RootConstStatement) => {
   const deeplyArrowExpressions = new Set<Expression>()
   const arrowsToHandle = new Set<ArrowExpression>()
 
@@ -75,15 +76,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'basic-for-statement': {
       if (O.isSome(term.init)) {
-        traverseTerm(state, term.init)
+        if (isArray(term.init)) {
+          for (const statement of term.init) {
+            traverseTerm(state, statement)
+          }
+        } else {
+          traverseTerm(state, term.init)
+        }
       }
 
       if (O.isSome(term.condition)) {
         traverseTerm(state, term.condition)
       }
 
-      if (O.isSome(term.update)) {
-        traverseTerm(state, term.update)
+      for (const statement of term.update) {
+        traverseTerm(state, statement)
       }
 
       traverseTerm(state, term.body)
@@ -99,8 +106,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'const-statement': {
+    case 'const-declarator': {
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'const-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -147,8 +162,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'let-statement': {
+    case 'let-declarator': {
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'let-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -175,7 +198,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
         break
       }
 
-      if (!isConstStatement(declaration)) {
+      if (!isConstDeclarator(declaration)) {
         break
       }
 

@@ -117,14 +117,17 @@ export type ReturnStatementCstNode = Cst<'return-statement', {
   'expression'?: [ExpressionCstNode]
 }>
 
-export type ConstStatementCstNode = Cst<'const-statement', {
+export type VarDeclaratorCstNode = Cst<'var-declarator', {
   'expression': [ExpressionCstNode]
   'identifier': [IdentifierCstNode]
 }>
 
+export type ConstStatementCstNode = Cst<'const-statement', {
+  'var-declarator': Array<VarDeclaratorCstNode>
+}>
+
 export type LetStatementCstNode = Cst<'let-statement', {
-  'expression': [ExpressionCstNode]
-  'identifier': [IdentifierCstNode]
+  'var-declarator': Array<VarDeclaratorCstNode>
 }>
 
 export type AssignmentExpressionCstNode = Cst<'assignment-expression', (
@@ -165,9 +168,18 @@ export type DoWhileStatementCstNode = Cst<'do-while-statement', {
   'expression': [ExpressionCstNode]
 }>
 
+export type ForInitStatementsCstNode = Cst<'for-init-statements', {
+  'expression-statement': Array<ExpressionStatementCstNode>
+}>
+
+export type ForUpdateStatementsCstNode = Cst<'for-update-statements', {
+  'expression-statement': Array<ExpressionStatementCstNode>
+}>
+
 export type BasicForStatementCstNode = Cst<'basic-for-statement', {
   'expression'?: [ExpressionCstNode]
-  'expression-statement'?: [ExpressionStatementCstNode]
+  'for-init-statements'?: [ForInitStatementsCstNode]
+  'for-update-statements'?: [ForUpdateStatementsCstNode]
   'let-statement'?: [LetStatementCstNode]
   'statement': [StatementCstNode]
 }>
@@ -203,9 +215,11 @@ class HolyScriptCstParser extends CstParser {
 
     const varDeclaration = (name: string, token: typeof constToken) => this.RULE(name, () => {
       this.CONSUME(token)
-      this.CONSUME(identifierToken)
-      this.CONSUME(equalsToken)
-      this.SUBRULE(expression)
+      this.SUBRULE(varDeclarator)
+      this.MANY(() => {
+        this.CONSUME(commaToken)
+        this.SUBRULE2(varDeclarator)
+      })
     })
 
     // eslint-disable-next-line unicorn/consistent-function-scoping -- Using this
@@ -370,6 +384,12 @@ class HolyScriptCstParser extends CstParser {
       })
     })
 
+    const varDeclarator = this.RULE('var-declarator', () => {
+      this.CONSUME(identifierToken)
+      this.CONSUME(equalsToken)
+      this.SUBRULE(expression)
+    })
+
     const constStatement = varDeclaration('const-statement', constToken)
 
     const letStatement = varDeclaration('let-statement', letToken)
@@ -439,11 +459,26 @@ class HolyScriptCstParser extends CstParser {
       this.SUBRULE(statement)
     })
 
+    const expressionStatementList = (name: string) => this.RULE(name, () => {
+      this.SUBRULE(expressionStatement)
+      this.MANY(() => {
+        this.CONSUME(commaToken)
+        this.SUBRULE2(expressionStatement)
+      })
+    })
+
+    const forInitStatements = expressionStatementList('for-init-statements')
+
+    const forUpdateStatements = expressionStatementList('for-update-statements')
+
     const basicForStatement = this.RULE('basic-for-statement', () => {
       this.CONSUME(forToken)
       this.CONSUME(leftParenToken)
       this.OPTION(() => {
-        this.SUBRULE(letStatement)
+        this.OR([
+          { ALT: () => this.SUBRULE(letStatement) },
+          { ALT: () => this.SUBRULE(forInitStatements) },
+        ])
       })
       this.CONSUME(semicolonToken)
       this.OPTION2(() => {
@@ -451,7 +486,7 @@ class HolyScriptCstParser extends CstParser {
       })
       this.CONSUME2(semicolonToken)
       this.OPTION3(() => {
-        this.SUBRULE(expressionStatement)
+        this.SUBRULE(forUpdateStatements)
       })
       this.CONSUME(rightParenToken)
       this.SUBRULE(statement)

@@ -1,6 +1,7 @@
 import { ArrowExpression, isBlockStatement, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import { isArray } from '../utils.ts'
 
 // SECTION Types
 
@@ -80,15 +81,21 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'basic-for-statement': {
       if (O.isSome(term.init)) {
-        traverseTerm(state, term.init)
+        if (isArray(term.init)) {
+          for (const statement of term.init) {
+            traverseTerm(state, statement)
+          }
+        } else {
+          traverseTerm(state, term.init)
+        }
       }
 
       if (O.isSome(term.condition)) {
         traverseTerm(state, term.condition)
       }
 
-      if (O.isSome(term.update)) {
-        traverseTerm(state, term.update)
+      for (const statement of term.update) {
+        traverseTerm(state, statement)
       }
 
       traverseTerm(state, term.body)
@@ -128,8 +135,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'const-statement': {
+    case 'const-declarator': {
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'const-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
@@ -204,8 +219,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
-    case 'let-statement': {
+    case 'let-declarator': {
       traverseTerm(state, term.value)
+
+      break
+    }
+
+    case 'let-statement': {
+      for (const declarator of term.declarators) {
+        traverseTerm(state, declarator)
+      }
 
       break
     }
