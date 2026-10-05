@@ -5,41 +5,55 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Types
 
-export type PosPolarity = '+' | '-'
+export type PosPolarity = '-' | '+'
 
 // SECTION Constants
 
-export const positivePolarity = '+'
-
 export const negativePolarity = '-'
+
+export const positivePolarity = '+'
 
 // SECTION Library
 
-export const isPositivePolarity = (posPolarity: PosPolarity) => posPolarity === positivePolarity
-
 export const isNegativePolarity = (posPolarity: PosPolarity) => posPolarity === negativePolarity
 
-export const flipPolarity = (posPolarity: PosPolarity) => posPolarity === positivePolarity ? negativePolarity : positivePolarity
+export const isPositivePolarity = (posPolarity: PosPolarity) => posPolarity === positivePolarity
+
+export const flipPolarity = (posPolarity: PosPolarity) => {
+  switch (posPolarity) {
+    case negativePolarity: {
+      return positivePolarity
+    }
+
+    case positivePolarity: {
+      return negativePolarity
+    }
+
+    default: {
+      return posPolarity satisfies never
+    }
+  }
+}
 
 // MODULE Variable polarity
 
 // SECTION Types
 
-export type VarPolarity = 'positive' | 'negative' | 'bipolar'
+export type VarPolarity = 'bipolar' | 'negative' | 'positive'
 
 // SECTION Constants
 
-export const positive = 'positive'
-
 export const negative = 'negative'
+
+export const positive = 'positive'
 
 export const bipolar = 'bipolar'
 
 // SECTION predicates
 
-export const isPositive = (varPolarity: VarPolarity) => varPolarity === positive
-
 export const isNegative = (varPolarity: VarPolarity) => varPolarity === negative
+
+export const isPositive = (varPolarity: VarPolarity) => varPolarity === positive
 
 export const isBipolar = (varPolarity: VarPolarity) => varPolarity === bipolar
 

@@ -1,7 +1,6 @@
 import type { AndExpressionCstNode, ArrowFunctionCstNode, AssignmentExpressionCstNode, BasicForStatementCstNode, BlockStatementCstNode, CallExpressionCstNode, ConstStatementCstNode, DoWhileStatementCstNode, ExpressionCstNode, ExpressionStatementCstNode, ForInitStatementsCstNode, ForOfStatementCstNode, ForUpdateStatementsCstNode, IfStatementCstNode, LetStatementCstNode, OrExpressionCstNode, ParameterListCstNode, ParenthesizedExpressionCstNode, PrimaryExpressionCstNode, ReturnStatementCstNode, RootConstStatementCstNode, RootCstNode, StatementCstNode, UnaryExpressionCstNode, UnaryOperatorCstNode, VarDeclarationStatementCstNode, VarDeclaratorCstNode, WhileStatementCstNode } from './cst-parser.ts'
 import { andExpression, arrowExpression, assignmentExpression, awaitExpression, basicForStatement, blockStatement, constDeclarator, constStatement, doWhileStatement, emptyReturnStatement, Expression, expressionStatementCstNode, forOfStatement, functionCallExpression, ifStatement, letDeclarator, letStatement, negationExpression, orExpression, refExpression, regularParameterDeclaration, returnStatement, root, rootConstStatement, Statement, whileStatement } from './terms.ts'
 import type { Option } from '@awerlogus/data-types/lib/option.js'
-import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
 // MODULE Parser
@@ -21,7 +20,7 @@ const parseArrowFunctionCstNode = (node: ArrowFunctionCstNode) => arrowExpressio
     return parseExpressionCstNode(node.children.expression[0])
   }
 
-  return F.absurd(node.children)
+  return node.children satisfies never
 })())
 
 const parseParameterListCstNode = (node: ParameterListCstNode) => node.children.identifier?.map((identifier) => regularParameterDeclaration(identifier.image)) ?? []
@@ -85,7 +84,7 @@ const parseStatementCstNode = (node: StatementCstNode): Statement => {
     return parseForOfStatementCstNode(node.children['for-of-statement'][0])
   }
 
-  return F.absurd(node.children)
+  return node.children satisfies never
 }
 
 const parsePrimaryExpressionCstNode = (node: PrimaryExpressionCstNode): Expression => {
@@ -101,7 +100,7 @@ const parsePrimaryExpressionCstNode = (node: PrimaryExpressionCstNode): Expressi
     return refExpression(node.children.identifier[0].image)
   }
 
-  return F.absurd(node.children)
+  return node.children satisfies never
 }
 
 const parseParenthesizedExpressionCstNode = (node: ParenthesizedExpressionCstNode): Expression => parseExpressionCstNode(node.children.expression[0])
@@ -129,7 +128,7 @@ const parseUnaryOperator = (expression: Expression, unary: UnaryOperatorCstNode)
     return awaitExpression(expression)
   }
 
-  return F.absurd(unary.children)
+  return unary.children satisfies never
 }
 
 const parseUnaryExpressionCstNode = (node: UnaryExpressionCstNode): Expression => {
@@ -158,7 +157,7 @@ const parseAssignmentExpressionCstNode = (node: AssignmentExpressionCstNode): Ex
     return parseOrExpressionCstNode(node.children['or-expression'][0])
   }
 
-  return F.absurd(node.children)
+  return node.children satisfies never
 }
 
 const parseReturnStatementCstNode = (node: ReturnStatementCstNode) => {
@@ -188,5 +187,5 @@ const parseVarDeclarationStatementCstNode = (node: VarDeclarationStatementCstNod
     return parseLetStatementCstNode(node.children['let-statement'][0])
   }
 
-  return F.absurd(node.children)
+  return node.children satisfies never
 }

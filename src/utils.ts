@@ -21,7 +21,7 @@ export const zipArrays = <T1, T2, R>(array1: ReadonlyArray<T1>, array2: Readonly
 export const memoizeW = <P extends Record<string, unknown>, R>(func: (arg: P) => R) => {
   const cache = new WeakMap<P, R>()
 
-  return (arg: P) => {
+  return (arg: P): R => {
     const cached = cache.get(arg)
 
     if (O.isSome(cached)) {

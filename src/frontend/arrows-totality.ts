@@ -289,7 +289,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     default: {
-      F.absurd(term)
+      term satisfies never
     }
   }
 }

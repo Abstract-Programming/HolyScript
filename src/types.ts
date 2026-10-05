@@ -1,4 +1,3 @@
-import * as F from '@awerlogus/data-types/lib/function.js'
 import { memoizeW } from './utils.ts'
 
 // MODULE Type variables
@@ -6,18 +5,18 @@ import { memoizeW } from './utils.ts'
 // SECTION Types
 
 export type TypeVar = {
+  readonly depth: number
   readonly id: number
   readonly kind: 'var'
-  readonly depth: number
   lowerBounds: Array<Type>
-  upperBounds: Array<Type>
   readonly materialized: boolean
+  upperBounds: Array<Type>
 }
 
 export type ArrowType = {
-  readonly result: Type
   readonly kind: 'arrow'
   readonly params: ReadonlyArray<Type>
+  readonly result: Type
 }
 
 export type PromiseType = {
@@ -33,28 +32,28 @@ export type BooleanType = {
   readonly kind: 'boolean'
 }
 
-export type Type = TypeVar | ArrowType | PromiseType | VoidType | BooleanType
+export type Type = ArrowType | BooleanType | PromiseType | TypeVar | VoidType
 
 // SECTION Constructors
 
 export const typeVar = (id: number, depth: number, materialized: boolean): TypeVar => ({
-  lowerBounds: [],
-  upperBounds: [],
-  materialized,
-  kind: 'var',
   depth,
   id,
+  kind: 'var',
+  lowerBounds: [],
+  materialized,
+  upperBounds: [],
 })
 
-export const arrowType = (params: ReadonlyArray<Type>, result: Type) => <const>({ kind: 'arrow', params, result })
+export const arrowType = (params: ReadonlyArray<Type>, result: Type): ArrowType => ({ kind: 'arrow', params, result })
 
 export const promiseType = (inner: Type) => isPromiseType(inner) ? inner : _promiseType(inner)
 
-const _promiseType = (inner: Type) => <const>({ kind: 'promise', inner })
+const _promiseType = (inner: Type): PromiseType => ({ inner, kind: 'promise' })
 
-export const booleanType = <const>{ kind: 'boolean' }
+export const booleanType: BooleanType = { kind: 'boolean' }
 
-export const voidType = <const>{ kind: 'void' }
+export const voidType: VoidType = { kind: 'void' }
 
 // SECTION Predicates
 
@@ -88,12 +87,29 @@ const serializeVoidType = (_type: VoidType) => 'void'
 
 const _serializeType = (type: Type): string => {
   switch (type.kind) {
-    case 'boolean': return serializeBooleanType(type)
-    case 'var': return serializeTypeVar(type)
-    case 'arrow': return serializeArrowType(type)
-    case 'promise': return serializePromiseType(type)
-    case 'void': return serializeVoidType(type)
-    default: F.absurd(type)
+    case 'arrow': {
+      return serializeArrowType(type)
+    }
+
+    case 'boolean': {
+      return serializeBooleanType(type)
+    }
+
+    case 'promise': {
+      return serializePromiseType(type)
+    }
+
+    case 'var': {
+      return serializeTypeVar(type)
+    }
+
+    case 'void': {
+      return serializeVoidType(type)
+    }
+
+    default: {
+      return type satisfies never
+    }
   }
 }
 
@@ -101,10 +117,10 @@ export const serializeType = memoizeW(_serializeType)
 
 // SECTION Library
 
-export const uniqueTypes = <T extends Type>(types: ReadonlyArray<T>) => {
+export const uniqueTypes = <T extends Type>(types: ReadonlyArray<T>): Array<T> => {
   const added = new Set<string>()
 
-  return types.filter(type => {
+  return types.filter((type) => {
     const serialized = serializeType(type)
 
     if (added.has(serialized)) {

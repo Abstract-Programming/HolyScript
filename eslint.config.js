@@ -310,7 +310,7 @@ export default ts.config(
       'sonarjs/xpath': 'error',
       'sonarjs/no-associative-arrays': 'error',
       'sonarjs/no-nested-functions': 'off',
-      'sonarjs/no-nested-conditional': 'error',
+      'sonarjs/no-nested-conditional': 'off',
       'sonarjs/non-number-in-arithmetic-expression': 'error',
       'sonarjs/argument-type': 'error',
       'sonarjs/operation-returning-nan': 'error',
@@ -441,6 +441,7 @@ export default ts.config(
       'unicorn/throw-new-error': 'error',
       'unicorn/no-await-expression-member': 'error',
       "unicorn/prevent-abbreviations": "off",
+      "unicorn/no-nested-ternary": "off",
     }
   },
   // ─── No-use-extend-native ────────────────────────────────
@@ -879,7 +880,7 @@ export default ts.config(
       'no-multi-assign': 'error',
       'no-multi-str': 'error',
       'no-negated-condition': 'error',
-      'no-nested-ternary': 'error',
+      'no-nested-ternary': 'off',
       'no-new': 'error',
       'no-new-func': 'error',
       'no-new-wrappers': 'error',
@@ -979,16 +980,7 @@ export default ts.config(
       'no-throw-literal': 'off', // handled by @typescript-eslint
       'no-undef-init': 'error',
       'no-undefined': 'error',
-      'no-underscore-dangle': [
-        'error',
-        {
-          enforceInMethodNames: true,
-          enforceInClassFields: true,
-          allowFunctionParams: true,
-          allowInArrayDestructuring: true,
-          allowInObjectDestructuring: true,
-        },
-      ],
+      'no-underscore-dangle': 'off',
       'no-unneeded-ternary': ['error', { defaultAssignment: false }],
       'no-unused-expressions': 'off', // handled by @typescript-eslint
       'no-unused-labels': 'error',

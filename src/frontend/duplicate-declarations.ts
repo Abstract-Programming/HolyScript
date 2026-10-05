@@ -141,7 +141,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'for-of-statement': {
-      return F.absurd(term)
+      return term satisfies never
     }
 
     case 'function-call-expression': {
@@ -219,7 +219,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     default: {
-      return F.absurd(term)
+      return term satisfies never
     }
   }
 }

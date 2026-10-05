@@ -173,59 +173,59 @@ export const whileStatement = (condition: Expression, body: Statement): WhileSta
 
 // SECTION Basic predicates
 
-export const isAndExpression = (term: Term): term is AndExpression => term.type === 'and-expression'
+export const isAndExpression = (term: Term) => term.type === 'and-expression'
 
-export const isArrowExpression = (term: Term): term is ArrowExpression => term.type === 'arrow-expression'
+export const isArrowExpression = (term: Term) => term.type === 'arrow-expression'
 
-export const isAssignmentExpression = (term: Term): term is AssignmentExpression => term.type === 'assignment-expression'
+export const isAssignmentExpression = (term: Term) => term.type === 'assignment-expression'
 
-export const isAwaitExpression = (term: Term): term is AwaitExpression => term.type === 'await-expression'
+export const isAwaitExpression = (term: Term) => term.type === 'await-expression'
 
-export const isBasicForStatement = (term: Term): term is BasicForStatement => term.type === 'basic-for-statement'
+export const isBasicForStatement = (term: Term) => term.type === 'basic-for-statement'
 
-export const isBlockStatement = (term: Term): term is BlockStatement => term.type === 'block-statement'
+export const isBlockStatement = (term: Term) => term.type === 'block-statement'
 
-export const isConstDeclarator = (term: Term): term is ConstDeclarator => term.type === 'const-declarator'
+export const isConstDeclarator = (term: Term) => term.type === 'const-declarator'
 
-export const isConstStatement = (term: Term): term is ConstStatement => term.type === 'const-statement'
+export const isConstStatement = (term: Term) => term.type === 'const-statement'
 
-export const isDoWhileStatement = (term: Term): term is DoWhileStatement => term.type === 'do-while-statement'
+export const isDoWhileStatement = (term: Term) => term.type === 'do-while-statement'
 
-export const isEmptyReturnStatement = (term: Term): term is EmptyReturnStatement => term.type === 'empty-return-statement'
+export const isEmptyReturnStatement = (term: Term) => term.type === 'empty-return-statement'
 
-export const isExpressionStatement = (term: Term): term is ExpressionStatement => term.type === 'expression-statement'
+export const isExpressionStatement = (term: Term) => term.type === 'expression-statement'
 
-export const isForOfStatement = (term: Term): term is ForOfStatement => term.type === 'for-of-statement'
+export const isForOfStatement = (term: Term) => term.type === 'for-of-statement'
 
-export const isFunctionCallExpression = (term: Term): term is FunctionCallExpression => term.type === 'function-call-expression'
+export const isFunctionCallExpression = (term: Term) => term.type === 'function-call-expression'
 
-export const isIfStatement = (term: Term): term is IfStatement => term.type === 'if-statement'
+export const isIfStatement = (term: Term) => term.type === 'if-statement'
 
-export const isLetDeclarator = (term: Term): term is LetDeclarator => term.type === 'let-declarator'
+export const isLetDeclarator = (term: Term) => term.type === 'let-declarator'
 
-export const isLetStatement = (term: Term): term is LetStatement => term.type === 'let-statement'
+export const isLetStatement = (term: Term) => term.type === 'let-statement'
 
-export const isNegationExpression = (term: Term): term is NegationExpression => term.type === 'negation-expression'
+export const isNegationExpression = (term: Term) => term.type === 'negation-expression'
 
-export const isOrExpression = (term: Term): term is OrExpression => term.type === 'or-expression'
+export const isOrExpression = (term: Term) => term.type === 'or-expression'
 
-export const isParameterDeclaration = (term: Term): term is ParameterDeclaration => term.type === 'regular-parameter-declaration'
+export const isParameterDeclaration = (term: Term) => term.type === 'regular-parameter-declaration'
 
-export const isRefExpression = (term: Term): term is RefExpression => term.type === 'ref-expression'
+export const isRefExpression = (term: Term) => term.type === 'ref-expression'
 
-export const isRegularParameterDeclaration = (term: Term): term is RegularParameterDeclaration => term.type === 'regular-parameter-declaration'
+export const isRegularParameterDeclaration = (term: Term) => term.type === 'regular-parameter-declaration'
 
-export const isReturnStatement = (term: Term): term is ReturnStatement => term.type === 'return-statement'
+export const isReturnStatement = (term: Term) => term.type === 'return-statement'
 
-export const isRoot = (term: Term): term is Root => term.type === 'root'
+export const isRoot = (term: Term) => term.type === 'root'
 
-export const isRootConstStatement = (term: Term): term is RootConstStatement => term.type === 'root-const-statement'
+export const isRootConstStatement = (term: Term) => term.type === 'root-const-statement'
 
-export const isWhileStatement = (term: Term): term is WhileStatement => term.type === 'while-statement'
+export const isWhileStatement = (term: Term) => term.type === 'while-statement'
 
 // SECTION Composite predicates
 
-export const isExpression = (term: Term): term is Expression =>
+export const isExpression = (term: Term) =>
   isFunctionCallExpression(term) ||
   isAssignmentExpression(term) ||
   isNegationExpression(term) ||
@@ -235,7 +235,7 @@ export const isExpression = (term: Term): term is Expression =>
   isAndExpression(term) ||
   isOrExpression(term)
 
-export const isStatement = (term: Term): term is Statement =>
+export const isStatement = (term: Term) =>
   isEmptyReturnStatement(term) ||
   isExpressionStatement(term) ||
   isBasicForStatement(term) ||
@@ -248,12 +248,12 @@ export const isStatement = (term: Term): term is Statement =>
   isLetStatement(term) ||
   isIfStatement(term)
 
-export const isTraversableTerm = (term: Term): term is TraversableTerm => !isRoot(term)
+export const isTraversableTerm = (term: Term) => !isRoot(term)
 
-export const isVarDeclaration = (term: Term): term is VarDeclaration =>
+export const isVarDeclaration = (term: Term) =>
   isConstStatement(term) ||
   isLetStatement(term)
 
-export const isVarDeclarator = (term: Term): term is VarDeclarator =>
+export const isVarDeclarator = (term: Term) =>
   isConstDeclarator(term) ||
   isLetDeclarator(term)

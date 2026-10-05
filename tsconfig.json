@@ -6,6 +6,7 @@
       "noImplicitAny": true,
       "noFallthroughCasesInSwitch": true,
       "downlevelIteration": true,
+      "ignoreDeprecations": "6.0",
       "allowUnreachableCode": false,
       "module": "nodenext",
       "moduleResolution": "nodenext",
