@@ -1,6 +1,5 @@
 import { ArrowExpression, isArrowExpression, isLetStatement, RefExpression } from './terms.ts'
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
-import { getLetStatementsAssignedValues } from './frontend/let-variables-assigned-values.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
@@ -11,8 +10,6 @@ import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { buildTermsTypes, computePolarities } from './frontend/builder.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
-import { getDeclarationUsages } from './frontend/declaration-usages.ts'
-import { getLetVariableCalls } from './frontend/let-variable-calls.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
@@ -24,11 +21,12 @@ import { codegen, CodegenData } from './codegen.ts'
 import { arrowType, voidType } from './types.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
+import { dumpDebug } from './debug.ts'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
 
-  if (lexerResult.errors.length !== 0) {
+  if (lexerResult.errors.length > 0) {
     console.log('Lexer errors', lexerResult.errors)
 
     throw new Error('Lexer errors')
@@ -46,37 +44,37 @@ export const compileSourceCode = (sourceCode: string) => {
 
   const duplicateRootConstants = findDuplicateRootConstants(root)
 
-  if (duplicateRootConstants.length !== 0) {
+  if (duplicateRootConstants.length > 0) {
     throw new Error('Duplicate root constants')
-    throw duplicateRootConstants
+    // throw duplicateRootConstants
   }
 
-  const a = root.statements.map(term => {
-    const duplicateDeclarations = findDuplicateDeclarations(term)
+  const a = root.statements.map((rootConst) => {
+    const duplicateDeclarations = findDuplicateDeclarations(rootConst)
 
-    if (duplicateDeclarations.length !== 0) {
+    if (duplicateDeclarations.length > 0) {
       throw new Error('Duplicate declarations')
-      throw duplicateDeclarations
+      // throw duplicateDeclarations
     }
 
-    const selfUsages = findDeclarationSelfUsages(term)
+    const selfUsages = findDeclarationSelfUsages(rootConst)
 
-    if (selfUsages.length !== 0) {
+    if (selfUsages.length > 0) {
       throw new Error('Declaration self usages')
-      throw selfUsages
+      // throw selfUsages
     }
 
-    const refsDeclarations = getRefsDeclarations(term)
-    const declarationUsages = getDeclarationUsages(refsDeclarations)
+    const refsDeclarations = getRefsDeclarations(rootConst)
+    // const declarationUsages = getDeclarationUsages(refsDeclarations)
 
-    const nonLetAssignments = findNonLetAssignments(refsDeclarations, term)
+    const nonLetAssignments = findNonLetAssignments(refsDeclarations, rootConst)
 
-    if (nonLetAssignments.length !== 0) {
+    if (nonLetAssignments.length > 0) {
       throw new Error('Non let assignments')
-      throw nonLetAssignments
+      // throw nonLetAssignments
     }
 
-    const arrowsTotalities = getArrowsTotalities(term)
+    const arrowsTotalities = getArrowsTotalities(rootConst)
 
     const partialArrows = new Set<ArrowExpression>()
 
@@ -86,52 +84,50 @@ export const compileSourceCode = (sourceCode: string) => {
       }
     }
 
-    if (partialArrows.size !== 0) {
+    if (partialArrows.size > 0) {
       throw new Error('Arrow must be total or return nothing')
     }
 
-    const deeplyArrowExpressions = getDeeplyArrowExpressions(refsDeclarations, term)
+    const deeplyArrowExpressions = getDeeplyArrowExpressions(refsDeclarations, rootConst)
 
-    const arrowCalls = getArrowCalls(deeplyArrowExpressions, term)
+    const arrowCalls = getArrowCalls(deeplyArrowExpressions, rootConst)
 
-    if (arrowCalls.length !== 0) {
+    if (arrowCalls.length > 0) {
       throw new Error('Arrow calls')
-      throw arrowCalls
+      // throw arrowCalls
     }
 
-    const arrowToLetAssignments = getArrowToLetAssignments(deeplyArrowExpressions, term)
+    const arrowToLetAssignments = getArrowToLetAssignments(deeplyArrowExpressions, rootConst)
 
-    if (arrowToLetAssignments.length !== 0) {
+    if (arrowToLetAssignments.length > 0) {
       throw new Error('Arrow to let assignments')
-      throw arrowToLetAssignments
+      // throw arrowToLetAssignments
     }
 
-    const arrowAwaitingExpressions = getArrowAwaitingExpressions(deeplyArrowExpressions, term)
+    const arrowAwaitingExpressions = getArrowAwaitingExpressions(deeplyArrowExpressions, rootConst)
 
-    if (arrowAwaitingExpressions.length !== 0) {
+    if (arrowAwaitingExpressions.length > 0) {
       throw new Error('Awaiting arrow expression')
-      throw arrowAwaitingExpressions
+      // throw arrowAwaitingExpressions
     }
 
-    const nonAsyncArrowAwaits = getNonAsyncArrowAwaits(term)
+    const nonAsyncArrowAwaits = getNonAsyncArrowAwaits(rootConst)
 
-    if (nonAsyncArrowAwaits.size !== 0) {
+    if (nonAsyncArrowAwaits.size > 0) {
       throw new Error('Non async arrow awaits')
-      throw nonAsyncArrowAwaits
+      // throw nonAsyncArrowAwaits
     }
 
-    const arrowsReturnedExpressions = getArrowsReturnedExpressions(term)
+    const arrowsReturnedExpressions = getArrowsReturnedExpressions(rootConst)
 
-    const letVariablesAssignedValues = getLetStatementsAssignedValues(refsDeclarations, term)
+    const termsDepths = getTermsDepths(refsDeclarations, rootConst)
 
-    const termsDepths = getTermsDepths(refsDeclarations, term)
+    const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, rootConst)
 
-    const arrowsAsLowerDepthArguments = getArrowsAsLowerDepthArguments(termsDepths, deeplyArrowExpressions, term)
-
-    // if (arrowsAsLowerDepthArguments.length !== 0) {
-    //   throw new Error('Arrow is passed to higher depth function')
-    //   throw arrowsAsLowerDepthArguments
-    // }
+    if (arrowsAsLowerDepthArguments.length > 0) {
+      throw new Error('Arrow is passed to higher depth function')
+      // throw arrowsAsLowerDepthArguments
+    }
 
     const arrowsIsTotal = new Map<ArrowExpression, boolean>()
 
@@ -139,25 +135,22 @@ export const compileSourceCode = (sourceCode: string) => {
       arrowsIsTotal.set(arrow, totality === 'total')
     }
 
-    const letVariableCalls = getLetVariableCalls(refsDeclarations, term)
-
-    if (letVariableCalls.length !== 0) {
-      throw new Error('Let variable call')
-      throw letVariableCalls
-    }
-
-    const { termsTypes, globalsTypes } = buildTermsTypes(
-      refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, term
+    const { globalsTypes, termsTypes } = buildTermsTypes(
+      refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, rootConst,
     )
 
-    const polarityCalculateTypes = Array.from(termsTypes.entries())
-      .filter(([term, _type]) => isArrowExpression(term) || isLetStatement(term))
-      .map(([_term, type]) => type)
+    console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
-    const polarities = computePolarities([
+    const polarityCalculateTypes = [
       arrowType(Array.from(globalsTypes.values()), voidType),
-      ...polarityCalculateTypes,
-    ])
+      ...Array.from(termsTypes.entries())
+        .filter(([term, _type]) => isArrowExpression(term) || isLetStatement(term))
+        .map(([_term, type]) => type),
+    ]
+
+    const polarities = computePolarities(polarityCalculateTypes)
+
+    console.log(polarities)
 
     const refsToGlobal = new Set<RefExpression>()
 
@@ -168,16 +161,15 @@ export const compileSourceCode = (sourceCode: string) => {
     }
 
     const codegenData: CodegenData = {
+      globalsTypes,
       instantiatedGenericIds: new Map(),
-      inlinedGenerics: new Set(),
-      globalsTypes: globalsTypes,
-      termsTypes: termsTypes,
-      refsToGlobal,
+      nextId: 1,
       polarities,
-      nextId: 1
+      refsToGlobal,
+      termsTypes,
     }
 
-    return E.right(<const>[term, codegenData])
+    return E.right(([rootConst, codegenData] as const))
   })
 
   return codegen(new Map(a.filter(E.isRight).map(E.get)))

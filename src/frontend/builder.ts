@@ -1,6 +1,6 @@
 import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, PromiseType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../types.ts'
+import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
 import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
-import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
 import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -608,8 +608,8 @@ export const computePolarities = (types: ReadonlyArray<Type>): Map<number, VarPo
 // SECTION Utils
 
 const emitBounds = (bounds: Array<Type>, polarities: ReadonlyMap<number, VarPolarity>) => bounds
-  .filter(type => !isTypeVar(type) || isMaterialized(type))
-  .map(type => emitType(type, polarities))
+  .filter((type) => !isTypeVar(type) || isMaterialized(type))
+  .map((type) => emitType(type, polarities))
 
 // SECTION Methods
 
@@ -666,7 +666,7 @@ const emitTypeVar = (type: TypeVar, polarities: ReadonlyMap<number, VarPolarity>
 }
 
 const emitArrow = (arrow: ArrowType, polarities: ReadonlyMap<number, VarPolarity>): ResolvedType => {
-  const params = arrow.params.map(param => emitType(param, polarities))
+  const params = arrow.params.map((param) => emitType(param, polarities))
   const result = emitType(arrow.result, polarities)
 
   return resolvedArrow(params, result)
