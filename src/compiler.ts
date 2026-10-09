@@ -142,15 +142,15 @@ export const compileSourceCode = (sourceCode: string) => {
 
     console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
-    const polarityCalculateTypes = new Map<Type, Polarity>()
+    const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
 
     for (const globalType of globalsTypes.values()) {
-      polarityCalculateTypes.set(globalType, negativePolarity)
+      polarityCalculateTypes.set(globalType, { depth: 0, polarity: negativePolarity })
     }
 
     for (const [term, type] of termsTypes.entries()) {
       if (isArrowExpression(term)) {
-        polarityCalculateTypes.set(type, positivePolarity)
+        polarityCalculateTypes.set(type, { depth: termsDepths.get(term) ?? 0, polarity: positivePolarity })
       }
     }
 

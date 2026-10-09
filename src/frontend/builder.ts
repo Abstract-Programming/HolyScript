@@ -650,11 +650,82 @@ export const compact = (type: Type, polarity: Polarity) => compactType({ depth: 
 /** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `v${id}` | `p${prim}`. */
 type Cooccurrences = Map<string, Set<string>>
 
-type Root = { compact: Compact, polarity: Polarity, type: Type }
+type Root = {
+  compact: Compact
+  /** глубина арроу-терма из вашей Map; у глобалов 0 */
+  depth: number
+  polarity: Polarity
+  type: Type
+}
+
+/** id переменной → корень (стрелка), который объявляет для неё generic */
+type Owners = ReadonlyMap<number, Root>
 
 // SECTION Library
 
-const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
+const collectVars = (c: Compact, into: Set<number>): Set<number> => {
+  for (const v of c.vars) {
+    into.add(v)
+  }
+
+  if (O.isSome(c.func)) {
+    for (const param of c.func.params) {
+      collectVars(param, into)
+    }
+
+    collectVars(c.func.result, into)
+  }
+
+  if (O.isSome(c.promise)) {
+    collectVars(c.promise, into)
+  }
+
+  return into
+}
+
+const collectResultVars = (c: Compact, into: Set<number>) => {
+  for (const v of c.vars) {
+    into.add(v)
+  }
+
+  if (O.isSome(c.promise)) {
+    collectResultVars(c.promise, into)
+  }
+}
+
+const collectOwnVars = (root: Compact): Set<number> => {
+  const own = new Set<number>(root.vars)
+
+  if (O.isSome(root.func)) {
+    for (const param of root.func.params) {
+      collectVars(param, own)
+    }
+
+    collectResultVars(root.func.result, own)
+  }
+
+  return own
+}
+
+export const computeOwners = (roots: ReadonlyArray<Root>): Owners => {
+  const owners = new Map<number, Root>()
+
+  for (const root of roots) {
+    for (const id of collectOwnVars(root.compact)) {
+      const current = owners.get(id)
+
+      if (O.isNone(current) || root.depth < current.depth) {
+        owners.set(id, root)
+      }
+    }
+  }
+
+  return owners
+}
+
+const rankOf = (owners: Owners) => (id: number): number => owners.get(id)?.depth ?? -1
+
+export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
   const cooccurrences: Cooccurrences = new Map()
 
   const visit = (c: Compact, polarity: Polarity) => {
@@ -702,7 +773,7 @@ type Substitution =
 
 // SECTION Library
 
-const decide = (cooccurrences: Cooccurrences): Map<number, Substitution> => {
+const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map<number, Substitution> => {
   const substitutions = new Map<number, Substitution>()
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).sort((a, b) => a - b)
 
@@ -738,7 +809,7 @@ const decide = (cooccurrences: Cooccurrences): Map<number, Substitution> => {
 
       const w = Number(atom.slice(1))
 
-      if (w === id || substitutions.has(w)) {
+      if (w === id || substitutions.has(w) || rank(w) > rank(id)) {
         continue
       }
 
@@ -799,59 +870,215 @@ export const simplify = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
   let current = roots
 
   for (; ;) {
-    const subst = decide(analyze(current))
+    const substitutions = decide(analyze(current), rankOf(computeOwners(current)))
 
-    if (subst.size === 0) {
+    if (substitutions.size === 0) {
       return current
     }
 
-    current = current.map((root) => ({ ...root, compact: applySubstitutions(root.compact, subst) }))
+    current = current.map((root) => ({ ...root, compact: applySubstitutions(root.compact, substitutions) }))
   }
+}
+
+// MODULE Union collapse
+
+// SECTION Library
+
+export const collapseUnions = (roots: ReadonlyArray<Root>, owners: Owners): Map<number, Substitution> => {
+  const substitutions = new Map<number, Substitution>()
+
+  const representative = (id: number): number => {
+    const s = resolve(id, substitutions)
+
+    return s.kind === 'var' ? s.id : id
+  }
+
+  const collapse = (group: Compact) => {
+    const byOwner = new Map<Root, Array<number>>()
+
+    for (const id of group.vars) {
+      const owner = owners.get(id)
+
+      if (O.isSome(owner)) {
+        byOwner.set(owner, [...(byOwner.get(owner) ?? []), id])
+      }
+    }
+
+    for (const ids of byOwner.values()) {
+      const [head, ...tail] = Array.from(ids).sort((a, b) => a - b)
+
+      for (const id of tail) {
+        const from = representative(id)
+        const to = representative(head)
+
+        if (from !== to) {
+          substitutions.set(from, { id: to, kind: 'var' })
+        }
+      }
+    }
+  }
+
+  const visit = (c: Compact, polarity: Polarity) => {
+    if (O.isSome(c.func)) {
+      for (const param of c.func.params) {
+        if (!isPositivePolarity(polarity)) {
+          collapse(param)
+        }
+
+        visit(param, flipPolarity(polarity))
+      }
+
+      visit(c.func.result, polarity)
+    }
+
+    if (O.isSome(c.promise)) {
+      visit(c.promise, polarity)
+    }
+  }
+
+  for (const root of roots) {
+    visit(root.compact, root.polarity)
+  }
+
+  return substitutions
+}
+
+// MODULE Bounds
+
+// SECTION Library
+
+export const computeBounds = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map<number, ReadonlyArray<string>> => {
+  const bounds = new Map<number, ReadonlyArray<string>>()
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1)))))
+
+  for (const id of ids) {
+    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+
+    if (O.isNone(negative)) {
+      continue
+    }
+
+    const atoms = Array.from(negative).filter((atom) => {
+      if (atom === `v${id}`) {
+        return false
+      }
+
+      if (atom.startsWith('p')) {
+        return true
+      }
+
+      const w = Number(atom.slice(1))
+
+      return rank(w) < rank(id) || (rank(w) === rank(id) && w < id)
+    })
+
+    if (atoms.length > 0) {
+      bounds.set(id, atoms)
+    }
+  }
+
+  return bounds
 }
 
 // MODULE Emit
 
 // SECTION Types
 
+export type Generic = { id: number, upperBound: ResolvedType }
+
 export type EmittedSignature = {
-  generics: ReadonlyArray<number>
+  /** только generic'и этой стрелки; внешние (объявленные выше) сюда не попадают */
+  generics: ReadonlyArray<Generic>
   type: ResolvedType
 }
 
+type EmitState = {
+  bounds: ReadonlyMap<number, ReadonlyArray<string>>
+  generics: Map<number, ResolvedType>
+  owners: Owners
+  root: Root
+}
+
 // SECTION Library
+const emitAtom = (state: EmitState, atom: string): ResolvedType => {
+  if (atom.startsWith('p')) {
+    return atom === 'pboolean' ? resolvedBoolean : resolvedVoid
+  }
 
-const emitCompactGroup = (c: Compact, polarity: Polarity, generics: Set<number>): ResolvedType => {
-  const vars = Array.from(c.vars, (id) => {
-    generics.add(id)
+  return emitVar(state, Number(atom.slice(1)))
+}
 
-    return resolvedGeneric(id, resolvedUnknown)
-  })
+const emitVar = (state: EmitState, id: number): ResolvedType => {
+  // объявляем только то, что принадлежит этой стрелке; иначе это ссылка на generic внешней стрелки
+  if (state.owners.get(id) === state.root && !state.generics.has(id)) {
+    state.generics.set(id, resolvedUnknown)
 
-  const prims = Array.from(c.prims, (p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
+    // eslint-disable-next-line sonarjs/no-element-overwrite -- used in computation
+    state.generics.set(id, resolvedIntersection((state.bounds.get(id) ?? []).map((atom) => emitAtom(state, atom))))
+  }
+
+  return resolvedGeneric(id, resolvedUnknown)
+}
+
+const emitGroup = (state: EmitState, c: Compact, polarity: Polarity): ResolvedType => {
+  // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем
+  const implied = new Set<string>()
+
+  if (!isPositivePolarity(polarity)) {
+    for (const id of c.vars) {
+      for (const atom of state.bounds.get(id) ?? []) {
+        implied.add(atom)
+      }
+    }
+  }
+
+  const vars = Array.from(c.vars).filter((id) => !implied.has(`v${id}`)).map((id) => emitVar(state, id))
+
+  const prims = Array.from(c.prims)
+    .filter((p) => !implied.has(`p${p}`))
+    .map((p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
 
   const func = O.toArray(O.map(c.func, (f) => resolvedArrow(
-    f.params.map((param) => emitCompactGroup(param, flipPolarity(polarity), generics)),
-    emitCompactGroup(f.result, polarity, generics),
+    f.params.map((param) => emitGroup(state, param, flipPolarity(polarity))),
+    emitGroup(state, f.result, polarity),
   )))
 
-  const promise = O.toArray(O.map(c.promise, (p) => resolvedPromise(emitCompactGroup(p, polarity, generics))))
+  const promise = O.toArray(O.map(c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
 
   const members: Array<ResolvedType> = [...vars, ...prims, ...func, ...promise]
 
-  // NB: пустой ⊔ должен давать never (⊥), а не void; _resolvedUnion не должен выкидывать настоящий void.
   return isPositivePolarity(polarity) ? resolvedUnion(members) : resolvedIntersection(members)
 }
 
-export const emitCompact = (root: Compact, polarity: Polarity): EmittedSignature => {
-  const generics = new Set<number>()
+/** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
+export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<string>>): EmittedSignature => {
+  const state: EmitState = { bounds, generics: new Map(), owners, root }
 
-  const type = emitCompactGroup(root, polarity, generics)
+  const type = emitGroup(state, root.compact, root.polarity)
 
-  return { generics: Array.from(generics).sort((a, b) => a - b), type }
+  const generics = Array.from(state.generics, ([id, upperBound]) => ({ id, upperBound })).sort((a, b) => a.id - b.id)
+
+  return { generics, type }
 }
 
-export const emitSignatures = (types: ReadonlyMap<Type, Polarity>): Map<Type, EmittedSignature> => {
-  const roots = Array.from(types, ([type, polarity]) => ({ compact: compact(type, polarity), polarity, type }))
+export const emitSignatures = (types: ReadonlyMap<Type, { depth: number, polarity: Polarity }>): Map<Type, EmittedSignature> => {
+  let roots: ReadonlyArray<Root> = Array.from(types, ([type, { depth, polarity }]) => ({
+    compact: compact(type, polarity),
+    depth,
+    polarity,
+    type,
+  }))
 
-  return new Map(simplify(roots).map((root) => [root.type, emitCompact(root.compact, root.polarity)]))
+  roots = simplify(roots)
+
+  const collapsed = collapseUnions(roots, computeOwners(roots))
+
+  if (collapsed.size > 0) {
+    roots = simplify(roots.map((root) => ({ ...root, compact: applySubstitutions(root.compact, collapsed) })))
+  }
+
+  const owners = computeOwners(roots)
+  const bounds = computeBounds(analyze(roots), rankOf(owners))
+
+  return new Map(roots.map((root) => [root.type, emitRoot(root, owners, bounds)]))
 }
