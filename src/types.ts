@@ -9,7 +9,6 @@ export type TypeVar = {
   readonly id: number
   readonly kind: 'var'
   lowerBounds: Array<Type>
-  readonly materialized: boolean
   upperBounds: Array<Type>
 }
 
@@ -36,12 +35,11 @@ export type Type = ArrowType | BooleanType | PromiseType | TypeVar | VoidType
 
 // SECTION Constructors
 
-export const typeVar = (id: number, depth: number, materialized: boolean): TypeVar => ({
+export const typeVar = (id: number, depth: number): TypeVar => ({
   depth,
   id,
   kind: 'var',
   lowerBounds: [],
-  materialized,
   upperBounds: [],
 })
 
@@ -68,8 +66,6 @@ export const isBooleanType = (type: Type) => type.kind === 'boolean'
 export const isVoidType = (type: Type) => type.kind === 'void'
 
 export const isPrimitiveType = (type: Type) => isBooleanType(type) || isVoidType(type)
-
-export const isMaterialized = (type: TypeVar) => type.materialized
 
 export const typesEqual = (type1: Type, type2: Type) => serializeType(type1) === serializeType(type2)
 

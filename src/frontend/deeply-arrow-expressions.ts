@@ -1,4 +1,4 @@
-import { ArrowExpression, Expression, isConstDeclarator, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
+import { type ArrowExpression, type Expression, isConstDeclarator, type ParameterDeclaration, type RefExpression, type RootConstStatement, type TraversableTerm, type VarDeclarator } from '../terms.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'

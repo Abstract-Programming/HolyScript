@@ -1,10 +1,10 @@
-import { getResolvedTypeGenerics, getUniqueResolvedTypeGenerics, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid, uniqueResolvedTypes } from './resolved-types.ts'
+import { getResolvedTypeGenerics, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid, uniqueResolvedTypes } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { emitType } from './frontend/builder.ts'
+import { emitSignatures } from './frontend/builder.ts'
+import { isArray, zipArrays } from './utils.ts'
 import { VarPolarity } from './polarity.ts'
-import { zipArrays } from './utils.ts'
 import { TypeVar } from './types.ts'
 import assert from 'node:assert'
 
@@ -13,12 +13,12 @@ import assert from 'node:assert'
 // SECTION Types
 
 export type CodegenData = {
-  polarities: ReadonlyMap<number, VarPolarity>
-  instantiatedGenericIds: Map<number, number>
   globalsTypes: ReadonlyMap<string, TypeVar>
+  instantiatedGenericIds: Map<number, number>
+  nextId: number
+  polarities: ReadonlyMap<number, VarPolarity>
   refsToGlobal: ReadonlySet<RefExpression>
   termsTypes: ReadonlyMap<Term, TypeVar>
-  nextId: number
 }
 
 // SECTION Library
@@ -29,12 +29,12 @@ const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenDat
 
 const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
-const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map(type => serializeResolvedTypeToCode(type, state)).join(' | ')
+const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
-const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map(type => {
-  const serialized = serializeResolvedTypeToCode(type, state)
+const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map((member) => {
+  const serialized = serializeResolvedTypeToCode(member, state)
 
-  return isResolvedUnion(type) ? `(${serialized})` : serialized
+  return isResolvedUnion(member) ? `(${serialized})` : serialized
 }).join(' & ')
 
 const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
@@ -47,15 +47,41 @@ const serializeResolvedPromiseToCode = (type: ResolvedPromise, state: CodegenDat
 
 export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenData): string => {
   switch (type.kind) {
-    case 'generic': return serializeResolvedGenericToCode(type, state)
-    case 'arrow': return serializeResolvedArrowToCode(type, state)
-    case 'union': return serializeResolvedUnionToCode(type, state)
-    case 'intersection': return serializeResolvedIntersectionToCode(type, state)
-    case 'void': return serializeResolvedVoidToCode(type)
-    case 'boolean': return serializeResolvedBooleanToCode(type)
-    case 'unknown': return serializeResolvedUnknownToCode(type)
-    case 'promise': return serializeResolvedPromiseToCode(type, state)
-    default: F.absurd(type)
+    case 'arrow': {
+      return serializeResolvedArrowToCode(type, state)
+    }
+
+    case 'boolean': {
+      return serializeResolvedBooleanToCode(type)
+    }
+
+    case 'generic': {
+      return serializeResolvedGenericToCode(type, state)
+    }
+
+    case 'intersection': {
+      return serializeResolvedIntersectionToCode(type, state)
+    }
+
+    case 'promise': {
+      return serializeResolvedPromiseToCode(type, state)
+    }
+
+    case 'union': {
+      return serializeResolvedUnionToCode(type, state)
+    }
+
+    case 'unknown': {
+      return serializeResolvedUnknownToCode(type)
+    }
+
+    case 'void': {
+      return serializeResolvedVoidToCode(type)
+    }
+
+    default: {
+      return type satisfies never
+    }
   }
 }
 
@@ -76,7 +102,7 @@ const getInstantiatedGenericId = (type: ResolvedGeneric, state: CodegenData) => 
 
 // SECTION Methods
 
-export const codegen = (nodes: Map<RootConstStatement, CodegenData>) => Array.from(nodes.entries()).map(([statement, state]) => codegenStatement(statement, state)).join('\n\n')
+export const codegen = (nodes: Map<RootConstStatement, CodegenData>) => Array.from(nodes.entries(), ([statement, state]) => codegenStatement(statement, state)).join('\n\n')
 
 const codegenStatement = (statement: RootConstStatement, state: CodegenData) => {
   if (state.globalsTypes.size === 0) {
@@ -87,23 +113,23 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted().map(([_, type]) => emitType(type, state.polarities))
+  const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted((x, y) => x[0].localeCompare(y[0])).map(([_, type]) => emitType(type, state.polarities))
   const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
 
   for (const type of globalGenerics) {
     getInstantiatedGenericId(type, state)
   }
 
-  const types = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+  const types = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
     const typeBase = serializeResolvedTypeToCode(type, state)
 
     return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
   })
 
-  const angleRefs = types.length !== 0 ? `<${types.join(', ')}>` : ''
+  const angleRefs = types.length === 0 ? '' : `<${types.join(', ')}>`
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${Array.from(zipArrays(Array.from(state.globalsTypes.keys()).toSorted(), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)},`)).join('\n')}
+${Array.from(zipArrays(Array.from(state.globalsTypes.keys()).toSorted((x, y) => x[0].localeCompare(y[0])), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)}`)).join('\n')}
 }`
 }
 
@@ -115,37 +141,13 @@ const shouldPutSemicolonAfterExpression = (expression: Expression): boolean => e
 
 const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number): string => {
   switch (term.type) {
-    case 'root-const-statement': {
-      const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted().map(([_, type]) => emitType(type, state.polarities))
-      const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
-
-      for (const type of globalGenerics) {
-        getInstantiatedGenericId(type, state)
-      }
-
-      const angleTypes = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
-        const typeBase = serializeResolvedTypeToCode(type, state)
-
-        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
-      })
-
-      const refs = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => serializeResolvedTypeToCode(type, state))
-
-      const context = state.globalsTypes.size !== 0
-        ? angleTypes.length !== 0 ? `<${angleTypes.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => `
-          : `($: $${capitalize(term.name)}) => `
-        : ''
-
-      return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
-    }
-
-    case 'regular-parameter-declaration': {
-      F.never()
+    case 'and-expression': {
+      return `(${codegenNode(term.left, state, offset)} && ${codegenNode(term.right, state, offset)})`
     }
 
     case 'arrow-expression': {
-      const paramTypes = term.params.map(term => {
-        const paramType = state.termsTypes.get(term)
+      const paramTypes = term.params.map((param) => {
+        const paramType = state.termsTypes.get(param)
 
         assert(O.isSome(paramType))
 
@@ -153,61 +155,57 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       })
 
       const rawGenerics = uniqueResolvedTypes(paramTypes.flatMap(getResolvedTypeGenerics))
-      const generics = rawGenerics.filter(ref => !state.instantiatedGenericIds.has(ref.id))
+      const generics = rawGenerics.filter((ref) => !state.instantiatedGenericIds.has(ref.id))
 
       for (const generic of generics) {
         getInstantiatedGenericId(generic, state)
       }
 
-      const angleTypes = generics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map(type => {
+      const angleTypes = generics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
         const typeBase = serializeResolvedTypeToCode(type, state)
 
         return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
       })
 
-      const angleTypesString = angleTypes.length !== 0 ? `<${angleTypes.join(', ')}>` : ''
+      const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
       return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArrays(term.params, paramTypes, (param, type) => `${param.name}: ${serializeResolvedTypeToCode(type, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
-    case 'function-call-expression': {
-      return `${codegenNode(term.func, state, offset)}(${term.args.map(param => codegenNode(param, state, offset)).join(', ')})`
+    case 'assignment-expression': {
+      return `${term.target.name} = ${codegenNode(term.value, state, 0)}`
     }
 
-    case 'ref-expression': {
-      return state.refsToGlobal.has(term) ? `$.${term.name}` : term.name
+    case 'await-expression': {
+      return `(await ${codegenNode(term.expression, state, offset)})`
     }
 
-    case 'let-statement': {
-      const type = state.termsTypes.get(term)
+    case 'basic-for-statement': {
+      const init = O.isSome(term.init) ? (isArray(term.init) ? term.init.map((expr) => codegenNode(expr, state, 0)).join(', ') : codegenNode(term.init, state, 0)).replace(/;$/u, '') : ''
+      const condition = O.isSome(term.condition) ? codegenNode(term.condition, state, offset) : ''
+      const update = O.isSome(term.update) ? term.update.map((expr) => codegenNode(expr, state, 0)).join(', ').replace(/;$/u, '') : ''
 
-      assert(O.isSome(type))
-
-      const emittedType = emitType(type, state.polarities)
-
-      const typeAnnotation = serializeResolvedTypeToCode(emittedType, state)
-
-      return `let ${term.name}: ${typeAnnotation} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
-    }
-
-    case 'assignment-statement': {
-      return `${term.target.name} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
-    }
-
-    case 'const-statement': {
-      return `const ${term.name} = ${codegenNode(term.value, state, offset)}${shouldPutSemicolonAfterExpression(term.value) ? '' : ';'}`
+      return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
     }
 
     case 'block-statement': {
-      return term.statements.length !== 0 ? ('{\n' + term.statements.map(statement => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('') + ' '.repeat(offset) + '}') : '{ }'
+      return term.statements.length > 0 ? (`{\n${term.statements.map((statement) => `${' '.repeat(offset + 2)}${codegenNode(statement, state, offset + 2)}\n`).join('')}${' '.repeat(offset)}}`) : '{ }'
     }
 
-    case 'return-statement': {
-      return `return ${codegenNode(term.expression, state, offset)}${shouldPutSemicolonAfterExpression(term.expression) ? '' : ';'}`
+    case 'const-declarator': {
+      return `${term.name} = ${codegenNode(term.value, state, offset)}`
     }
 
-    case 'if-statement': {
-      return `if (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.thenStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${isBlockStatement(term.thenStatement) ? ' else' : `\n${' '.repeat(offset)}else`}${isBlockStatement(term.elseStatement) || isIfStatement(term.elseStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
+    case 'const-statement': {
+      const lastValue = term.declarators.at(-1)?.value
+
+      assert(O.isSome(lastValue))
+
+      return `const ${term.declarators.map((declarator) => codegenNode(declarator, state, offset)).join(', ')}${shouldPutSemicolonAfterExpression(lastValue) ? '' : ';'}`
+    }
+
+    case 'do-while-statement': {
+      return `do ${codegenNode(term.body, state, offset)} while (${codegenNode(term.condition, state, offset)});`
     }
 
     case 'empty-return-statement': {
@@ -218,38 +216,81 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `${codegenNode(term.expression, state, offset)};`
     }
 
-    case 'while-statement': {
-      return `while (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+    case 'for-of-statement': {
+      return term satisfies never
     }
 
-    case 'do-while-statement': {
-      return `do ${codegenNode(term.body, state, offset)} while (${codegenNode(term.condition, state, offset)});`
+    case 'function-call-expression': {
+      return `${codegenNode(term.func, state, offset)}(${term.args.map((param) => codegenNode(param, state, offset)).join(', ')})`
     }
 
-    case 'basic-for-statement': {
-      const init = O.isSome(term.init) ? codegenNode(term.init, state, offset).replace(/;$/, '') : ''
-      const condition = O.isSome(term.condition) ? codegenNode(term.condition, state, offset) : ''
-      const update = O.isSome(term.update) ? codegenNode(term.update, state, offset).replace(/;$/, '') : ''
+    case 'if-statement': {
+      return `if (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.thenStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.thenStatement, state, offset)}${O.isSome(term.elseStatement) ? `${isBlockStatement(term.thenStatement) ? ' else' : `\n${' '.repeat(offset)}else`}${isBlockStatement(term.elseStatement) || isIfStatement(term.elseStatement) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.elseStatement, state, offset)}` : ''}`
+    }
 
-      return `for (${init};${O.isSome(term.condition) ? ' ' : ''}${condition};${O.isSome(term.update) ? ' ' : ''}${update})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+    case 'let-declarator': {
+      return `${term.name} = ${codegenNode(term.value, state, offset)}`
+    }
+
+    case 'let-statement': {
+      const lastValue = term.declarators.at(-1)?.value
+
+      assert(O.isSome(lastValue))
+
+      return `let ${term.declarators.map((declarator) => codegenNode(declarator, state, offset)).join(', ')}${shouldPutSemicolonAfterExpression(lastValue) ? '' : ';'}`
     }
 
     case 'negation-expression': {
       return `!${codegenNode(term.expression, state, offset)}`
     }
 
-    case 'and-expression': {
-      return `(${codegenNode(term.left, state, offset)} && ${codegenNode(term.right, state, offset)})`
-    }
-
     case 'or-expression': {
       return `(${codegenNode(term.left, state, offset)} || ${codegenNode(term.right, state, offset)})`
     }
 
-    case 'await-expression': {
-      return `(await ${codegenNode(term.expression, state, offset)})`
+    case 'ref-expression': {
+      return state.refsToGlobal.has(term) ? `$.${term.name}` : term.name
     }
 
-    default: F.absurd(term)
+    case 'regular-parameter-declaration': {
+      return F.never()
+    }
+
+    case 'return-statement': {
+      return `return ${codegenNode(term.expression, state, offset)}${shouldPutSemicolonAfterExpression(term.expression) ? '' : ';'}`
+    }
+
+    case 'root-const-statement': {
+      const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted((x, y) => x[0].localeCompare(y[0])).map(([_, type]) => emitType(type, state.polarities))
+      const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
+
+      for (const type of globalGenerics) {
+        getInstantiatedGenericId(type, state)
+      }
+
+      const angleTypes = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
+        const typeBase = serializeResolvedTypeToCode(type, state)
+
+        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
+      })
+
+      const refs = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => serializeResolvedTypeToCode(type, state))
+
+      const context = state.globalsTypes.size > 0
+        ? angleTypes.length > 0
+          ? `<${angleTypes.join(', ')}>($: $${capitalize(term.name)}<${refs.join(', ')}>) => `
+          : `($: $${capitalize(term.name)}) => `
+        : ''
+
+      return `export const $${term.name} = ${context}${codegenNode(term.value, state, offset)}`
+    }
+
+    case 'while-statement': {
+      return `while (${codegenNode(term.condition, state, offset)})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
+    }
+
+    default: {
+      return term satisfies never
+    }
   }
 }

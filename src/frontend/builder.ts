@@ -1,13 +1,13 @@
-import { ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isMaterialized, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, PromiseType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../types.ts'
-import { flipPolarity, isBipolar, isNegative, isPositive, isPositivePolarity, mergePolarities, negativePolarity, positivePolarity, PosPolarity, VarPolarity } from '../polarity.ts'
-import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
-import { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
+import { type ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, type PromiseType, promiseType, serializeType, type Type, typesEqual, typeVar, type TypeVar, voidType } from '../types.ts'
+import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, resolvedPromise, type ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
+import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, type Polarity, positivePolarity } from '../polarity.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
-import { isArray } from '../utils.ts'
+import { isArray, zipArrays } from '../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Traverser
@@ -28,20 +28,20 @@ type TraverseState = {
 
 // SECTION Utils
 
-const newTypeVar = (state: TraverseState, depth: number, materialized: boolean) => typeVar(state.nextTypeId++, depth, materialized)
+const newTypeVar = (state: TraverseState, depth: number) => typeVar(state.nextTypeId++, depth)
 
 const setGlobalNewType = (state: TraverseState, name: string) => {
   assert(!state.globalsTypes.has(name))
 
-  state.globalsTypes.set(name, newTypeVar(state, 0, true))
+  state.globalsTypes.set(name, newTypeVar(state, 0))
 }
 
-const setTermNewType = (state: TraverseState, term: TraversableTerm, materialized: boolean) => {
+const setTermNewType = (state: TraverseState, term: TraversableTerm) => {
   assert(!state.termsTypes.has(term))
 
   const depth = M.getUnsafe(state.termsDepths, term)
 
-  state.termsTypes.set(term, newTypeVar(state, depth, materialized))
+  state.termsTypes.set(term, newTypeVar(state, depth))
 }
 
 const getGlobalTypeU = (state: TraverseState, name: string) => M.getUnsafe(state.globalsTypes, name)
@@ -58,13 +58,13 @@ const serializeTypePair = (type1: Type, type2: Type) => `${serializeType(type1)}
 
 // SECTION Methods
 
-const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, polarity: PosPolarity): Type => {
+const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, polarity: Polarity): Type => {
   if (isTypeVar(type)) {
     if (type.depth <= targetDepth) {
       return type
     }
 
-    const fresh = newTypeVar(state, targetDepth, isMaterialized(type))
+    const fresh = newTypeVar(state, targetDepth)
 
     if (isPositivePolarity(polarity)) {
       addUpperBound(state, type, fresh)
@@ -111,20 +111,6 @@ const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
   for (const lower of typeVariable.lowerBounds) {
     constrain(state, lower, bound)
   }
-
-  // if (isTypeVar(bound) && bound.depth < typeVariable.depth) {
-  //   for (const other of typeVariable.upperBounds) {
-  //     if (other !== bound && !isTypeVar(other)) {
-  //       constrain(state, bound, other)
-  //     }
-  //   }
-  // } else if (!isTypeVar(bound)) {
-  //   for (const other of typeVariable.upperBounds) {
-  //     if (isTypeVar(other) && other.depth < typeVariable.depth) {
-  //       constrain(state, other, bound)
-  //     }
-  //   }
-  // }
 }
 
 const addLowerBound = (state: TraverseState, typeVariable: TypeVar, bound: Type) => {
@@ -186,22 +172,6 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
     return
   }
 
-  // if (isArrowType(lhs) && isArrowType(rhs)) {
-  //   zipArrays(lhs.params, rhs.params,
-  //     (lParam, rParam) => constrain(state, rParam, lParam)
-  //   )
-
-  //   constrain(state, lhs.result, rhs.result)
-
-  //   return
-  // }
-
-  // if (isPromiseType(lhs) && isPromiseType(rhs)) {
-  //   constrain(state, lhs.inner, rhs.inner)
-
-  //   return
-  // }
-
   if (isPrimitiveType(lhs) && typesEqual(lhs, rhs)) {
     return
   }
@@ -242,7 +212,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const type = getTermTypeU(state, arrow)
     const paramTypes = arrow.params.map(getTermTypeUC(state))
-    const returnType = newTypeVar(state, type.depth, false)
+    const returnType = newTypeVar(state, type.depth)
     const resultType = arrow.async ? promiseType(returnType) : returnType
 
     constrain(state, arrowType(paramTypes, resultType), type)
@@ -267,7 +237,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'and-expression': {
       traverseTerm(state, term.left)
       traverseTerm(state, term.right)
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       const leftType = getTermTypeU(state, term.left)
       const rightType = getTermTypeU(state, term.right)
@@ -281,7 +251,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'arrow-expression': {
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       state.arrowsToHandle.add(term)
 
@@ -302,7 +272,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'await-expression': {
       traverseTerm(state, term.expression)
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       const exprType = getTermTypeU(state, term.expression)
       const type = getTermTypeU(state, term)
@@ -399,14 +369,14 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       traverseTerm(state, term.func)
 
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       const argsTypes = term.args.map(getTermTypeUC(state))
       const funcType = getTermTypeU(state, term.func)
       const resultType = getTermTypeU(state, term)
 
       const paramTypes = argsTypes.map((argType) => {
-        const paramType = newTypeVar(state, funcType.depth, true)
+        const paramType = newTypeVar(state, funcType.depth)
 
         constrain(state, argType, paramType)
 
@@ -454,7 +424,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'negation-expression': {
       traverseTerm(state, term.expression)
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       const exprType = getTermTypeU(state, term.expression)
       const type = getTermTypeU(state, term)
@@ -468,7 +438,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'or-expression': {
       traverseTerm(state, term.left)
       traverseTerm(state, term.right)
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       const leftType = getTermTypeU(state, term.left)
       const rightType = getTermTypeU(state, term.right)
@@ -508,7 +478,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'regular-parameter-declaration': {
-      setTermNewType(state, term, true)
+      setTermNewType(state, term)
 
       break
     }
@@ -543,133 +513,345 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
   }
 }
 
-const walkType = (polarities: Map<number, VarPolarity>, type: Type, polarity: PosPolarity) => {
-  if (isTypeVar(type)) {
-    walkTypeVar(polarities, type, polarity)
+// MODULE Compaction
 
-    return
-  }
+// SECTION Types
 
-  if (isArrowType(type)) {
-    for (const param of type.params) {
-      walkType(polarities, param, flipPolarity(polarity))
+type Prim = 'boolean' | 'void'
+
+type Func = { params: Array<Compact>, result: Compact }
+
+/** Одна группа: один ⊔ (positivePolarity) или один ⊓ (negativePolarity). */
+type Compact = {
+  func?: Func
+  prims: ReadonlySet<Prim>
+  promise?: Compact
+  vars: ReadonlySet<number>
+}
+
+// SECTION Library
+
+const createCompact = (): Compact => ({ func: O.none, prims: new Set(), vars: new Set() })
+
+const occurrenceKey = (id: number, polarity: Polarity) => `${id}${polarity}`
+
+/**
+ * Слияние двух групп одной полярности `pol`.
+ * Атомы объединяются как множества (и для ⊔, и для ⊓).
+ * (a→b) ⊔ (c→d) = (a⊓c)→(b⊔d);  (a→b) ⊓ (c→d) = (a⊔c)→(b⊓d):
+ * параметры сливаются с противоположной полярностью.
+ * Promise ковариантен: полярность сохраняется.
+ */
+const mergeCompacts = (a: Compact, b: Compact, polarity: Polarity): Compact => ({
+  func: O.isSome(a.func) ? O.isSome(b.func) ? mergeFuncs(a.func, b.func, polarity) : a.func : b.func,
+  prims: new Set([...a.prims, ...b.prims]),
+  promise: O.isSome(a.promise) ? O.isSome(b.promise) ? mergeCompacts(a.promise, b.promise, polarity) : a.promise : b.promise,
+  vars: new Set([...a.vars, ...b.vars]),
+})
+
+const mergeFuncs = (a: Func, b: Func, polarity: Polarity) => ({
+  params: zipArrays(a.params, b.params, (x, y) => mergeCompacts(x, y, flipPolarity(polarity))),
+  result: mergeCompacts(a.result, b.result, polarity),
+})
+
+// MODULE Type compact
+
+// SECTION Types
+
+type CompactState = {
+  depth: number
+  /** ключ (id, pol) → глубина по конструкторам (→, Promise), на которой переменная начала раскрываться */
+  inProcess: Map<string, number>
+}
+
+// SECTION Library
+
+const compactTypeVar = (state: CompactState, type: TypeVar, polarity: Polarity): Compact => {
+  const key = occurrenceKey(type.id, polarity)
+  const seenAt = state.inProcess.get(key)
+
+  if (O.isSome(seenAt)) {
+    // α ≤ β ≤ α без конструктора между ними: тривиальный цикл, информации не несёт
+    if (seenAt === state.depth) {
+      return createCompact()
     }
 
-    walkType(polarities, type.result, polarity)
-
-    return
+    // тот же (id, pol) через → / Promise: настоящий бесконечный тип
+    throw new Error(`infinite type: ${type.id}`)
   }
 
-  if (isPromiseType(type)) {
-    walkType(polarities, type.inner, polarity)
+  state.inProcess.set(key, state.depth)
 
-    return
-  }
+  const bounds = (isPositivePolarity(polarity) ? type.lowerBounds : type.upperBounds).reduce(
+    (a, b) => mergeCompacts(a, compactType(state, b, polarity), polarity),
+    createCompact(),
+  )
 
-  if (isPrimitiveType(type)) {
-    return
-  }
+  state.inProcess.delete(key)
 
-  F.absurd(type)
+  return mergeCompacts({ ...createCompact(), vars: new Set([type.id]) }, bounds, polarity)
 }
 
-const walkTypeVar = (polarities: Map<number, VarPolarity>, type: TypeVar, polarity: PosPolarity) => {
-  const current = polarities.get(type.id)
+const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): Compact => ({
+  ...createCompact(),
+  func: {
+    params: type.params.map((param) => compactType(state, param, flipPolarity(polarity))),
+    result: compactType(state, type.result, polarity),
+  },
+})
 
-  const merged = mergePolarities(current, polarity)
+const compactPromise = (state: CompactState, type: PromiseType, polarity: Polarity): Compact => ({
+  ...createCompact(),
+  promise: compactType(state, type.inner, polarity),
+})
 
-  if (merged === current) {
-    return
-  }
-
-  polarities.set(type.id, merged)
-
-  const bounds = isPositivePolarity(polarity)
-    ? type.lowerBounds
-    : type.upperBounds
-
-  for (const upper of bounds) {
-    walkType(polarities, upper, polarity)
-  }
-}
-
-export const computePolarities = (types: ReadonlyArray<Type>): Map<number, VarPolarity> => {
-  const polarities = new Map<number, VarPolarity>()
-
-  for (const type of types) {
-    walkType(polarities, type, positivePolarity)
-  }
-
-  return polarities
-}
-
-// MODULE Type emit
-
-// SECTION Utils
-
-const emitBounds = (bounds: Array<Type>, polarities: ReadonlyMap<number, VarPolarity>) => bounds
-  .filter((type) => !isTypeVar(type) || isMaterialized(type))
-  .map((type) => emitType(type, polarities))
-
-// SECTION Methods
-
-export const emitType = (type: Type, polarities: ReadonlyMap<number, VarPolarity>): ResolvedType => {
+const compactType = (state: CompactState, type: Type, polarity: Polarity): Compact => {
   if (isTypeVar(type)) {
-    return emitTypeVar(type, polarities)
+    return compactTypeVar(state, type, polarity)
   }
 
   if (isArrowType(type)) {
-    return emitArrow(type, polarities)
+    state.depth++
+
+    const result = compactFunc(state, type, polarity)
+
+    state.depth--
+
+    return result
   }
 
   if (isPromiseType(type)) {
-    return emitPromise(type, polarities)
+    state.depth++
+
+    const result = compactPromise(state, type, polarity)
+
+    state.depth--
+
+    return result
   }
 
   if (isBooleanType(type)) {
-    return resolvedBoolean
+    return { ...createCompact(), prims: new Set<Prim>(['boolean']) }
   }
 
   if (isVoidType(type)) {
-    return resolvedVoid
+    return { ...createCompact(), prims: new Set<Prim>(['void']) }
   }
 
-  F.absurd(type)
+  return F.absurd(type)
 }
 
-const emitTypeVar = (type: TypeVar, polarities: ReadonlyMap<number, VarPolarity>): ResolvedType => {
-  const varPolarity = polarities.get(type.id)
+export const compact = (type: Type, polarity: Polarity) => compactType({ depth: 0, inProcess: new Map() }, type, polarity)
 
-  assert(O.isSome(varPolarity))
+// // MODULE Co-occurrence analysis
 
-  if (isPositive(varPolarity) || !isMaterialized(type)) {
-    if (type.lowerBounds.length === 0) {
-      return resolvedGeneric(type.id, resolvedUnknown)
+// SECTION Types
+
+/** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `v${id}` | `p${prim}`. */
+type Cooccurrences = Map<string, Set<string>>
+
+type Root = { compact: Compact, polarity: Polarity, type: Type }
+
+// SECTION Library
+
+const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
+  const cooccurrences: Cooccurrences = new Map()
+
+  const visit = (c: Compact, polarity: Polarity) => {
+    const atoms = [
+      ...Array.from(c.vars, (v) => `v${v}`),
+      ...Array.from(c.prims, (p) => `p${p}`),
+    ]
+
+    for (const v of c.vars) {
+      const k = occurrenceKey(v, polarity)
+      const prev = cooccurrences.get(k)
+
+      cooccurrences.set(k, prev ? new Set(atoms.filter((a) => prev.has(a))) : new Set(atoms))
     }
 
-    return resolvedUnion(emitBounds(type.lowerBounds, polarities))
-  }
+    if (O.isSome(c.func)) {
+      for (const param of c.func.params) {
+        visit(param, flipPolarity(polarity))
+      }
 
-  if (isBipolar(varPolarity)) {
-    return resolvedGeneric(type.id, resolvedIntersection(emitBounds(type.upperBounds, polarities)))
-  }
-
-  if (isNegative(varPolarity)) {
-    if (type.upperBounds.length === 0) {
-      return resolvedGeneric(type.id, resolvedUnknown)
+      visit(c.func.result, polarity)
     }
 
-    return resolvedIntersection(emitBounds(type.upperBounds, polarities))
+    if (O.isSome(c.promise)) {
+      visit(c.promise, polarity)
+    }
   }
 
-  F.absurd(varPolarity)
+  for (const root of roots) {
+    visit(root.compact, root.polarity)
+  }
+
+  return cooccurrences
 }
 
-const emitArrow = (arrow: ArrowType, polarities: ReadonlyMap<number, VarPolarity>): ResolvedType => {
-  const params = arrow.params.map((param) => emitType(param, polarities))
-  const result = emitType(arrow.result, polarities)
+// MODULE Substitution decisions
 
-  return resolvedArrow(params, result)
+// SECTION Types
+
+type Substitution =
+  | { id: number, kind: 'var' }
+  | { kind: 'prim', prim: Prim }
+  // → ⊥ в ⊔ / ⊤ в ⊓, т.е. просто выкинуть из группы
+  | { kind: 'remove' }
+
+// SECTION Library
+
+const decide = (cooccurrences: Cooccurrences): Map<number, Substitution> => {
+  const substitutions = new Map<number, Substitution>()
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).sort((a, b) => a - b)
+
+  for (const id of ids) {
+    if (substitutions.has(id)) {
+      continue
+    }
+
+    const positive = cooccurrences.get(occurrenceKey(id, positivePolarity))
+    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+
+    // 1. polar variable removal: встречается только в одной полярности
+    if (O.isNone(positive) || O.isNone(negative)) {
+      substitutions.set(id, { kind: 'remove' })
+
+      continue
+    }
+
+    // 2. «сэндвич»: один и тот же примитив рядом и в +, и в −  →  сам примитив
+    const prim = Array.from(positive).find((a) => a.startsWith('p') && negative.has(a))
+
+    if (O.isSome(prim)) {
+      substitutions.set(id, { kind: 'prim', prim: prim.slice(1) as Prim })
+
+      continue
+    }
+
+    // 3. неразличимые переменные: w всегда рядом с v, и v всегда рядом с w
+    for (const atom of positive) {
+      if (!atom.startsWith('v') || !negative.has(atom)) {
+        continue
+      }
+
+      const w = Number(atom.slice(1))
+
+      if (w === id || substitutions.has(w)) {
+        continue
+      }
+
+      const wPositive = cooccurrences.get(occurrenceKey(w, positivePolarity))
+      const wNegative = cooccurrences.get(occurrenceKey(w, negativePolarity))
+      const back = `v${id}`
+
+      if ((O.isNone(wPositive) || wPositive.has(back)) && (O.isNone(wNegative) || wNegative.has(back))) {
+        substitutions.set(id, { id: w, kind: 'var' })
+
+        break
+      }
+    }
+  }
+
+  return substitutions
 }
 
-const emitPromise = (promise: PromiseType, polarities: ReadonlyMap<number, VarPolarity>) => emitType(promise.inner, polarities)
+const resolve = (id: number, substitutions: ReadonlyMap<number, Substitution>): Substitution => {
+  const s = substitutions.get(id)
+
+  if (O.isNone(s)) {
+    return { id, kind: 'var' }
+  }
+
+  return s.kind === 'var' ? resolve(s.id, substitutions) : s
+}
+
+const applySubstitutions = (c: Compact, substitutions: ReadonlyMap<number, Substitution>): Compact => {
+  const vars = new Set<number>()
+  const prims = new Set<Prim>(c.prims)
+
+  for (const oneOfVars of c.vars) {
+    const s = resolve(oneOfVars, substitutions)
+
+    if (s.kind === 'var') {
+      vars.add(s.id)
+    }
+
+    if (s.kind === 'prim') {
+      prims.add(s.prim)
+    }
+  }
+
+  return {
+    func: O.map(c.func, (f) => ({
+      params: f.params.map((p) => applySubstitutions(p, substitutions)),
+      result: applySubstitutions(f.result, substitutions),
+    })),
+    prims,
+    promise: O.map(c.promise, (promise) => applySubstitutions(promise, substitutions)),
+    vars,
+  }
+}
+
+/** Повторять, пока что-то упрощается: подстановка открывает новые совпадения. Каждый круг убирает ≥1 переменную. */
+export const simplify = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+  let current = roots
+
+  for (; ;) {
+    const subst = decide(analyze(current))
+
+    if (subst.size === 0) {
+      return current
+    }
+
+    current = current.map((root) => ({ ...root, compact: applySubstitutions(root.compact, subst) }))
+  }
+}
+
+// MODULE Emit
+
+// SECTION Types
+
+export type EmittedSignature = {
+  generics: ReadonlyArray<number>
+  type: ResolvedType
+}
+
+// SECTION Library
+
+const emitCompactGroup = (c: Compact, polarity: Polarity, generics: Set<number>): ResolvedType => {
+  const vars = Array.from(c.vars, (id) => {
+    generics.add(id)
+
+    return resolvedGeneric(id, resolvedUnknown)
+  })
+
+  const prims = Array.from(c.prims, (p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
+
+  const func = O.toArray(O.map(c.func, (f) => resolvedArrow(
+    f.params.map((param) => emitCompactGroup(param, flipPolarity(polarity), generics)),
+    emitCompactGroup(f.result, polarity, generics),
+  )))
+
+  const promise = O.toArray(O.map(c.promise, (p) => resolvedPromise(emitCompactGroup(p, polarity, generics))))
+
+  const members: Array<ResolvedType> = [...vars, ...prims, ...func, ...promise]
+
+  // NB: пустой ⊔ должен давать never (⊥), а не void; _resolvedUnion не должен выкидывать настоящий void.
+  return isPositivePolarity(polarity) ? resolvedUnion(members) : resolvedIntersection(members)
+}
+
+export const emitCompact = (root: Compact, polarity: Polarity): EmittedSignature => {
+  const generics = new Set<number>()
+
+  const type = emitCompactGroup(root, polarity, generics)
+
+  return { generics: Array.from(generics).sort((a, b) => a - b), type }
+}
+
+export const emitSignatures = (types: ReadonlyMap<Type, Polarity>): Map<Type, EmittedSignature> => {
+  const roots = Array.from(types, ([type, polarity]) => ({ compact: compact(type, polarity), polarity, type }))
+
+  return new Map(simplify(roots).map((root) => [root.type, emitCompact(root.compact, root.polarity)]))
+}

@@ -1,4 +1,4 @@
-import { isVarDeclaration, type ParameterDeclaration, type RootConstStatement, type TraversableTerm, VarDeclarator } from '../terms.ts'
+import { isVarDeclaration, type ParameterDeclaration, type RootConstStatement, type TraversableTerm, type VarDeclarator } from '../terms.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'

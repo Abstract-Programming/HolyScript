@@ -1,4 +1,4 @@
-import { Expression, RootConstStatement, TraversableTerm } from '../terms.ts'
+import type { Expression, RootConstStatement, TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { isArray } from '../utils.ts'

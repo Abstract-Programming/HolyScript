@@ -1,4 +1,4 @@
-import { ArrowExpression, isBlockStatement, RootConstStatement, Term, TraversableTerm } from '../terms.ts'
+import { type ArrowExpression, isBlockStatement, type RootConstStatement, type Term, type TraversableTerm } from '../terms.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { isArray } from '../utils.ts'

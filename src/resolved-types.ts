@@ -1,4 +1,3 @@
-import * as F from '@awerlogus/data-types/lib/function.js'
 import { memoizeW } from './utils.ts'
 
 // MODULE Resolved type
@@ -10,6 +9,7 @@ export type ResolvedType =
   | ResolvedBoolean
   | ResolvedGeneric
   | ResolvedIntersection
+  | ResolvedNever
   | ResolvedPromise
   | ResolvedUnion
   | ResolvedUnknown
@@ -44,9 +44,11 @@ export type ResolvedIntersection = {
 
 export type ResolvedBoolean = { readonly kind: 'boolean' }
 
-export type ResolvedVoid = { readonly kind: 'void' }
-
 export type ResolvedUnknown = { readonly kind: 'unknown' }
+
+export type ResolvedNever = { readonly kind: 'never' }
+
+export type ResolvedVoid = { readonly kind: 'void' }
 
 // SECTION Constructors
 
@@ -68,9 +70,9 @@ const ___resolvedPromise = (inner: ResolvedType): ResolvedPromise => ({ inner, k
 
 export const resolvedUnion = (members: ReadonlyArray<ResolvedType>) => _resolvedUnion(members.flatMap((member) => isResolvedUnion(member) ? member.members : [member]))
 
-const _resolvedUnion = (members: ReadonlyArray<ResolvedType>) => __resolvedUnion(uniqueResolvedTypes(members).filter((type) => !isResolvedVoid(type)))
+const _resolvedUnion = (members: ReadonlyArray<ResolvedType>) => __resolvedUnion(uniqueResolvedTypes(members).filter((type) => !isResolvedNever(type)))
 
-const __resolvedUnion = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedVoid : members.length === 1 ? members[0] : ___resolvedUnion(members)
+const __resolvedUnion = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedNever : members.length === 1 ? members[0] : ___resolvedUnion(members)
 
 const ___resolvedUnion = (members: ReadonlyArray<ResolvedType>): ResolvedUnion => ({ kind: 'union', members })
 
@@ -84,9 +86,11 @@ const ___resolvedIntersection = (members: ReadonlyArray<ResolvedType>): Resolved
 
 export const resolvedBoolean: ResolvedBoolean = { kind: 'boolean' }
 
-export const resolvedVoid: ResolvedVoid = { kind: 'void' }
-
 export const resolvedUnknown: ResolvedUnknown = { kind: 'unknown' }
+
+export const resolvedNever: ResolvedNever = { kind: 'never' }
+
+export const resolvedVoid: ResolvedVoid = { kind: 'void' }
 
 // SECTION Predicates
 
@@ -102,11 +106,11 @@ export const isResolvedIntersection = (type: ResolvedType): type is ResolvedInte
 
 export const isResolvedBoolean = (type: ResolvedType): type is ResolvedBoolean => type.kind === 'boolean'
 
-export const isResolvedVoid = (type: ResolvedType): type is ResolvedVoid => type.kind === 'void'
+export const isResolvedNever = (type: ResolvedType): type is ResolvedNever => type.kind === 'never'
 
 export const isResolvedUnknown = (type: ResolvedType): type is ResolvedUnknown => type.kind === 'unknown'
 
-export const isResolvedPredefined = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedVoid(type) || isResolvedUnknown(type)
+export const isResolvedPredefined = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedNever(type) || isResolvedUnknown(type)
 
 export const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType) => serializeResolvedType(type1) === serializeResolvedType(type2)
 
@@ -124,9 +128,11 @@ const serializeResolvedIntersection = (type: ResolvedIntersection) => type.membe
 
 const serializeResolvedBoolean = (_type: ResolvedBoolean) => 'boolean'
 
-const serializeResolvedVoid = (_type: ResolvedVoid) => 'void'
-
 const serializeResolvedUnknown = (_type: ResolvedUnknown) => 'unknown'
+
+const serializeResolvedNever = (_type: ResolvedNever) => 'never'
+
+const serializeResolvedVoid = (_type: ResolvedVoid) => 'void'
 
 const _serializeResolvedType = (type: ResolvedType): string => {
   switch (type.kind) {
@@ -144,6 +150,10 @@ const _serializeResolvedType = (type: ResolvedType): string => {
 
     case 'intersection': {
       return serializeResolvedIntersection(type)
+    }
+
+    case 'never': {
+      return serializeResolvedNever(type)
     }
 
     case 'promise': {
@@ -198,13 +208,15 @@ const genericsOfResolvedUnion = (type: ResolvedUnion) => type.members.flatMap(ge
 
 const genericOfResolvedIntersection = (type: ResolvedIntersection) => type.members.flatMap(getResolvedTypeGenerics)
 
-const genericsOfResolvedVoid = (_type: ResolvedVoid) => []
+const genericsOfResolvedPromise = (type: ResolvedPromise) => getResolvedTypeGenerics(type.inner)
 
 const genericsOfResolvedBoolean = (_type: ResolvedBoolean) => []
 
 const genericsOfResolvedUnknown = (_type: ResolvedUnknown) => []
 
-const genericsOfResolvedPromise = (type: ResolvedPromise) => getResolvedTypeGenerics(type.inner)
+const genericsOfResolvedNever = (_type: ResolvedNever) => []
+
+const genericsOfResolvedVoid = (_type: ResolvedVoid) => []
 
 export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGeneric> => {
   switch (type.kind) {
@@ -222,6 +234,10 @@ export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<Resol
 
     case 'intersection': {
       return genericOfResolvedIntersection(type)
+    }
+
+    case 'never': {
+      return genericsOfResolvedNever(type)
     }
 
     case 'promise': {

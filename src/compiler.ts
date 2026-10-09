@@ -1,4 +1,3 @@
-import { ArrowExpression, isArrowExpression, isLetStatement, RefExpression } from './terms.ts'
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
@@ -7,9 +6,11 @@ import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.t
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
+import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
-import { buildTermsTypes, computePolarities } from './frontend/builder.ts'
+import { negativePolarity, Polarity, positivePolarity } from './polarity.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
+import { buildTermsTypes, emitSignatures } from './frontend/builder.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
@@ -18,10 +19,10 @@ import { getArrowCalls } from './frontend/arrow-calls.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
-import { arrowType, voidType } from './types.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
 import { dumpDebug } from './debug.ts'
+import { Type } from './types.ts'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -141,16 +142,19 @@ export const compileSourceCode = (sourceCode: string) => {
 
     console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
-    const polarityCalculateTypes = [
-      arrowType(Array.from(globalsTypes.values()), voidType),
-      ...Array.from(termsTypes.entries())
-        .filter(([term, _type]) => isArrowExpression(term) || isLetStatement(term))
-        .map(([_term, type]) => type),
-    ]
+    const polarityCalculateTypes = new Map<Type, Polarity>()
 
-    const polarities = computePolarities(polarityCalculateTypes)
+    for (const globalType of globalsTypes.values()) {
+      polarityCalculateTypes.set(globalType, negativePolarity)
+    }
 
-    console.log(polarities)
+    for (const [term, type] of termsTypes.entries()) {
+      if (isArrowExpression(term)) {
+        polarityCalculateTypes.set(type, positivePolarity)
+      }
+    }
+
+    console.dir(emitSignatures(polarityCalculateTypes), { depth: 10 })
 
     const refsToGlobal = new Set<RefExpression>()
 
