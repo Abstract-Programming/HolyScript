@@ -907,16 +907,24 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
 // SECTION Library
 
-export const collapseUnions = (roots: ReadonlyArray<Root>, owners: Owners): Map<number, Substitution> => {
-  const substitutions = new Map<number, Substitution>()
+/**
+ * Для каждой группы-параметра колбэка и каждого владельца с ≥2 переменными вводится новая переменная P ⊒ x (по одной на позицию).
+ * В union группы участники заменяются на P, а в негативных вхождениях участника добавляется `& P`.
+ * После упрощения участники исчезают (остаются только негативно), и остаются переменные по позициям: `c: $1 & $2`.
+ */
+export type UnionSplit = {
+  /** новая переменная → участники union'а, которые она покрывает */
+  introduced: ReadonlyMap<number, ReadonlyArray<number>>
+  roots: ReadonlyArray<Root>
+}
 
-  const representative = (id: number): number => {
-    const s = resolve(id, substitutions)
+export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSplit => {
+  type Candidate = { group: Compact, ids: ReadonlyArray<number> }
 
-    return s.kind === 'var' ? s.id : id
-  }
+  const candidates: Array<Candidate> = []
+  const positiveGroups = new Map<number, Set<Compact>>()
 
-  const collapse = (group: Compact) => {
+  const collect = (group: Compact) => {
     const byOwner = new Map<Root, Array<number>>()
 
     for (const id of group.vars) {
@@ -928,24 +936,23 @@ export const collapseUnions = (roots: ReadonlyArray<Root>, owners: Owners): Map<
     }
 
     for (const ids of byOwner.values()) {
-      const [head, ...tail] = Array.from(ids).sort((a, b) => a - b)
-
-      for (const id of tail) {
-        const from = representative(id)
-        const to = representative(head)
-
-        if (from !== to) {
-          substitutions.set(from, { id: to, kind: 'var' })
-        }
+      if (ids.length >= 2) {
+        candidates.push({ group, ids: ids.toSorted((x, y) => x - y) })
       }
     }
   }
 
   const visit = (c: Compact, polarity: Polarity) => {
+    if (isPositivePolarity(polarity)) {
+      for (const id of c.vars) {
+        positiveGroups.set(id, (positiveGroups.get(id) ?? new Set()).add(c))
+      }
+    }
+
     if (O.isSome(c.func)) {
       for (const param of c.func.params) {
         if (!isPositivePolarity(polarity)) {
-          collapse(param)
+          collect(param)
         }
 
         visit(param, flipPolarity(polarity))
@@ -963,7 +970,96 @@ export const collapseUnions = (roots: ReadonlyArray<Root>, owners: Owners): Map<
     visit(root.compact, root.polarity)
   }
 
-  return substitutions
+  // Участник исчезает только если все его позитивные вхождения — в разделяемых группах; иначе группа склеивается в одну переменную.
+  let eligible = new Set(candidates)
+
+  for (let changed = true; changed;) {
+    const next = new Set(Array.from(eligible).filter(({ ids }) => ids.every((id) => Array.from(positiveGroups.get(id) ?? []).every((group) => Array.from(eligible).some((candidate) => candidate.group === group && candidate.ids.includes(id))))))
+
+    changed = next.size !== eligible.size
+    eligible = next
+  }
+
+  const merges = new Map<number, number>()
+
+  const representative = (id: number): number => {
+    const target = merges.get(id)
+
+    return O.isSome(target) ? representative(target) : id
+  }
+
+  for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate))) {
+    const [head, ...tail] = ids
+
+    for (const id of tail) {
+      const from = representative(id)
+      const to = representative(head ?? id)
+
+      if (from !== to) {
+        merges.set(from, to)
+      }
+    }
+  }
+
+  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.compact, new Set())))) + 1
+
+  const introduced = new Map<number, ReadonlyArray<number>>()
+  const groupMembers = new Map<Compact, Map<number, number>>()
+  const memberCovers = new Map<number, Set<number>>()
+
+  // одна и та же позиция присутствует в компактах нескольких корней (вложенная стрелка), поэтому покрытие ключуется составом union'а
+  const coverByMembers = new Map<string, number>()
+
+  for (const { group, ids } of eligible) {
+    const key = ids.join(',')
+    const cover = coverByMembers.get(key) ?? nextId
+
+    if (!coverByMembers.has(key)) {
+      coverByMembers.set(key, cover)
+      nextId += 1
+      introduced.set(cover, ids)
+    }
+
+    const members = groupMembers.get(group) ?? new Map<number, number>()
+
+    groupMembers.set(group, members)
+
+    for (const id of ids) {
+      members.set(id, cover)
+      memberCovers.set(id, new Set([...(memberCovers.get(id) ?? []), cover]))
+    }
+  }
+
+  if (introduced.size === 0 && merges.size === 0) {
+    return { introduced, roots }
+  }
+
+  const rewrite = (c: Compact, polarity: Polarity): Compact => {
+    const members = groupMembers.get(c)
+    const vars = new Set<number>()
+
+    for (const id of c.vars) {
+      vars.add(members?.get(id) ?? representative(id))
+
+      if (!isPositivePolarity(polarity)) {
+        for (const cover of memberCovers.get(id) ?? []) {
+          vars.add(cover)
+        }
+      }
+    }
+
+    return {
+      func: O.map(c.func, (f) => ({
+        params: f.params.map((param) => rewrite(param, flipPolarity(polarity))),
+        result: rewrite(f.result, polarity),
+      })),
+      prims: c.prims,
+      promise: O.map(c.promise, (promise) => rewrite(promise, polarity)),
+      vars,
+    }
+  }
+
+  return { introduced, roots: roots.map((root) => ({ ...root, compact: rewrite(root.compact, root.polarity) })) }
 }
 
 // MODULE Bounds
@@ -1004,7 +1100,25 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map
     }
   }
 
-  return bounds
+  // транзитивная редукция: `$a extends $b & $c`, если `$b extends $c`, достаточно `$a extends $b`
+  const reach = (atom: string, seen: Set<string> = new Set()): Set<string> => {
+    for (const next of atom.startsWith('v') ? bounds.get(Number(atom.slice(1))) ?? [] : []) {
+      if (!seen.has(next)) {
+        seen.add(next)
+        reach(next, seen)
+      }
+    }
+
+    return seen
+  }
+
+  const reduced = new Map<number, ReadonlyArray<string>>()
+
+  for (const [id, atoms] of bounds) {
+    reduced.set(id, atoms.filter((atom) => !atoms.some((other) => other !== atom && reach(other).has(atom))))
+  }
+
+  return reduced
 }
 
 /**
@@ -1246,7 +1360,7 @@ export type SignaturesTrace = {
   /** границы `extends` для оставшихся переменных */
   bounds: ReadonlyMap<number, ReadonlyArray<string>>
   /** подстановки склейки union'ов */
-  collapsed: ReadonlyMap<number, Substitution>
+  collapsed: ReadonlyMap<number, ReadonlyArray<number>>
   /** круги упрощения после склейки union'ов (пусто, если склеивать было нечего) */
   collapseRounds: ReadonlyArray<SimplifyRound>
   /** корни сразу после склейки bounds, до упрощения */
@@ -1273,11 +1387,8 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const rounds: Array<SimplifyRound> = []
   const collapseRounds: Array<SimplifyRound> = []
   const simplified = simplify(compacted, rounds)
-  const collapsed = collapseUnions(simplified, computeOwners(simplified))
-
-  const finalRoots = collapsed.size > 0
-    ? simplify(simplified.map((root) => ({ ...root, compact: applySubstitutions(root.compact, collapsed) })), collapseRounds)
-    : simplified
+  const { introduced: collapsed, roots: splitRoots } = splitUnions(simplified, computeOwners(simplified))
+  const finalRoots = splitRoots === simplified ? simplified : simplify(splitRoots, collapseRounds)
 
   const owners = computeOwners(finalRoots)
   const finalCooccurrences = analyze(finalRoots)
