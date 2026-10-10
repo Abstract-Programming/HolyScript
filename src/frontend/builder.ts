@@ -517,12 +517,12 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
 // SECTION Types
 
-type Prim = 'boolean' | 'void'
+export type Prim = 'boolean' | 'void'
 
 type Func = { params: Array<Compact>, result: Compact }
 
 /** Одна группа: один ⊔ (positivePolarity) или один ⊓ (negativePolarity). */
-type Compact = {
+export type Compact = {
   func?: Func
   prims: ReadonlySet<Prim>
   promise?: Compact
@@ -648,9 +648,9 @@ export const compact = (type: Type, polarity: Polarity) => compactType({ depth: 
 // SECTION Types
 
 /** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `v${id}` | `p${prim}`. */
-type Cooccurrences = Map<string, Set<string>>
+export type Cooccurrences = Map<string, Set<string>>
 
-type Root = {
+export type Root = {
   compact: Compact
   /** глубина арроу-терма из вашей Map; у глобалов 0 */
   depth: number
@@ -659,7 +659,7 @@ type Root = {
 }
 
 /** id переменной → корень (стрелка), который объявляет для неё generic */
-type Owners = ReadonlyMap<number, Root>
+export type Owners = ReadonlyMap<number, Root>
 
 // SECTION Library
 
@@ -768,7 +768,7 @@ export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
 
 // SECTION Types
 
-type Substitution =
+export type Substitution =
   | { id: number, kind: 'var' }
   | { kind: 'prim', prim: Prim }
   // → ⊥ в ⊔ / ⊤ в ⊓, т.е. просто выкинуть из группы
@@ -868,18 +868,30 @@ const applySubstitutions = (c: Compact, substitutions: ReadonlyMap<number, Subst
   }
 }
 
+/** Один круг упрощения: анализ совпадений → подстановки → корни после подстановок (у последнего круга подстановок нет). */
+export type SimplifyRound = {
+  cooccurrences: Cooccurrences
+  roots: ReadonlyArray<Root>
+  substitutions: ReadonlyMap<number, Substitution>
+}
+
 /** Повторять, пока что-то упрощается: подстановка открывает новые совпадения. Каждый круг убирает ≥1 переменную. */
-export const simplify = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound> = []): ReadonlyArray<Root> => {
   let current = roots
 
   for (; ;) {
-    const substitutions = decide(analyze(current), rankOf(computeOwners(current)))
+    const cooccurrences = analyze(current)
+    const substitutions = decide(cooccurrences, rankOf(computeOwners(current)))
 
     if (substitutions.size === 0) {
+      rounds.push({ cooccurrences, roots: current, substitutions })
+
       return current
     }
 
     current = current.map((root) => ({ ...root, compact: applySubstitutions(root.compact, substitutions) }))
+
+    rounds.push({ cooccurrences, roots: current, substitutions })
   }
 }
 
@@ -1064,24 +1076,50 @@ export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number,
   return { generics, type }
 }
 
-export const emitSignatures = (types: ReadonlyMap<Type, { depth: number, polarity: Polarity }>): Map<Type, EmittedSignature> => {
-  let roots: ReadonlyArray<Root> = Array.from(types, ([type, { depth, polarity }]) => ({
+/** Промежуточные результаты всех этапов `emitSignatures` — нужны для отладочного вывода. */
+export type SignaturesTrace = {
+  /** границы `extends` для оставшихся переменных */
+  bounds: ReadonlyMap<number, ReadonlyArray<string>>
+  /** подстановки склейки union'ов */
+  collapsed: ReadonlyMap<number, Substitution>
+  /** круги упрощения после склейки union'ов (пусто, если склеивать было нечего) */
+  collapseRounds: ReadonlyArray<SimplifyRound>
+  /** корни сразу после склейки bounds, до упрощения */
+  compacted: ReadonlyArray<Root>
+  /** совпадения, по которым посчитаны границы */
+  finalCooccurrences: Cooccurrences
+  /** корни, из которых выведены сигнатуры */
+  finalRoots: ReadonlyArray<Root>
+  owners: Owners
+  /** круги первого упрощения */
+  rounds: ReadonlyArray<SimplifyRound>
+}
+
+export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polarity: Polarity }>) => {
+  const compacted: ReadonlyArray<Root> = Array.from(types, ([type, { depth, polarity }]) => ({
     compact: compact(type, polarity),
     depth,
     polarity,
     type,
   }))
 
-  roots = simplify(roots)
+  const rounds: Array<SimplifyRound> = []
+  const collapseRounds: Array<SimplifyRound> = []
+  const simplified = simplify(compacted, rounds)
+  const collapsed = collapseUnions(simplified, computeOwners(simplified))
 
-  const collapsed = collapseUnions(roots, computeOwners(roots))
+  const finalRoots = collapsed.size > 0
+    ? simplify(simplified.map((root) => ({ ...root, compact: applySubstitutions(root.compact, collapsed) })), collapseRounds)
+    : simplified
 
-  if (collapsed.size > 0) {
-    roots = simplify(roots.map((root) => ({ ...root, compact: applySubstitutions(root.compact, collapsed) })))
-  }
+  const owners = computeOwners(finalRoots)
+  const finalCooccurrences = analyze(finalRoots)
+  const bounds = computeBounds(finalCooccurrences, rankOf(owners))
+  const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds)]))
 
-  const owners = computeOwners(roots)
-  const bounds = computeBounds(analyze(roots), rankOf(owners))
+  const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds }
 
-  return new Map(roots.map((root) => [root.type, emitRoot(root, owners, bounds)]))
+  return { signatures, trace }
 }
+
+export const emitSignatures = (types: ReadonlyMap<Type, { depth: number, polarity: Polarity }>): Map<Type, EmittedSignature> => traceSignatures(types).signatures

@@ -1,6 +1,9 @@
+import type { Compact, Cooccurrences, EmittedSignature, Generic, Owners, Root as SignatureRoot, SignaturesTrace, SimplifyRound, Substitution } from './frontend/builder.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
+import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarity.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
+import type { ResolvedType } from './resolved-types.ts'
 
 // MODULE Debug
 
@@ -486,6 +489,11 @@ export const dumpDebug = ({ globalsTypes, root, termsTypes }: DebugInput): strin
     '=== SOURCE ===',
     serializeTerm(root, 0),
     '',
+    '=== INTERPRETATION ===',
+    globalsTypes.size === 0
+      ? '(no globals)'
+      : `const ${root.name} = (${Array.from(globalsTypes.keys()).join(', ')}) => ${serializeTerm(root.value, 0)}`,
+    '',
     '=== TERMS WITH TYPES ===',
     `${TYPE_HEADER.padEnd(width)} TERM`,
     dumpTermTree(root, termsTypes, width, 0),
@@ -518,4 +526,213 @@ export const dumpDebug = ({ globalsTypes, root, termsTypes }: DebugInput): strin
   }
 
   return sections.join('\n')
+}
+
+// SECTION Pipeline dump
+
+// Всё, что идёт после построения bounds: склейка → упрощение → владельцы → границы → сигнатуры → код.
+
+type PipelineDebugInput = {
+  generateCode: () => string
+  globalsTypes: ReadonlyMap<string, TypeVar>
+  signatures: ReadonlyMap<Type, EmittedSignature>
+  termsTypes: ReadonlyMap<TraversableTerm, TypeVar>
+  trace: SignaturesTrace
+}
+
+type Usage = ReadonlyMap<number, ReadonlyArray<string>>
+
+const sortById = <T>(entries: Iterable<readonly [number, T]>) => Array.from(entries).sort(([x], [y]) => x - y)
+
+const serializeCompact = (compact: Compact, polarity: Polarity): string => {
+  const members = [
+    ...Array.from(compact.vars).toSorted((x, y) => x - y).map((id) => `$${id}`),
+    ...Array.from(compact.prims).toSorted((x, y) => x.localeCompare(y)),
+    ...O.toArray(O.map(compact.func, (func) => `((${func.params.map((param) => serializeCompact(param, flipPolarity(polarity))).join(', ')}) => ${serializeCompact(func.result, polarity)})`)),
+    ...O.toArray(O.map(compact.promise, (promise) => `Promise<${serializeCompact(promise, polarity)}>`)),
+  ]
+
+  if (members.length === 0) {
+    return isPositivePolarity(polarity) ? '⊥' : '⊤'
+  }
+
+  return members.join(isPositivePolarity(polarity) ? ' ⊔ ' : ' ⊓ ')
+}
+
+const serializeResolved = (type: ResolvedType): string => {
+  switch (type.kind) {
+    case 'arrow': {
+      return `((${type.params.map(serializeResolved).join(', ')}) => ${serializeResolved(type.result)})`
+    }
+
+    case 'boolean':
+    case 'never':
+    case 'unknown':
+    case 'void': {
+      return type.kind
+    }
+
+    case 'generic': {
+      return `$${type.id}`
+    }
+
+    case 'intersection': {
+      return type.members.map((member) => member.kind === 'union' ? `(${serializeResolved(member)})` : serializeResolved(member)).join(' & ')
+    }
+
+    case 'promise': {
+      return `Promise<${serializeResolved(type.inner)}>`
+    }
+
+    case 'union': {
+      return type.members.map(serializeResolved).join(' | ')
+    }
+
+    default: {
+      return type satisfies never
+    }
+  }
+}
+
+// Атом co-occurrence: `v${id}` → `$id`, `p${prim}` → `prim`.
+const atomLabel = (atom: string) => atom.startsWith('v') ? `$${atom.slice(1)}` : atom.slice(1)
+
+const describeSubstitution = (substitution: Substitution): string => {
+  switch (substitution.kind) {
+    case 'prim': {
+      return substitution.prim
+    }
+
+    case 'remove': {
+      return 'removed'
+    }
+
+    case 'var': {
+      return `$${substitution.id}`
+    }
+
+    default: {
+      return substitution satisfies never
+    }
+  }
+}
+
+const typeVarLabel = (type: Type, usage: Usage): string => {
+  const names = type.kind === 'var' ? usage.get(type.id) ?? [] : []
+
+  return `[${serializeType(type)}] ${names.length === 0 ? '(no direct term)' : names.join('  •  ')}`
+}
+
+const rootLabel = (root: SignatureRoot, usage: Usage) => `${typeVarLabel(root.type, usage)}  (depth ${root.depth}, polarity ${root.polarity})`
+
+const dumpRoots = (roots: ReadonlyArray<SignatureRoot>, usage: Usage): ReadonlyArray<string> => roots.flatMap((root) => [
+  `  ${rootLabel(root, usage)}`,
+  `    = ${serializeCompact(root.compact, root.polarity)}`,
+])
+
+const dumpCooccurrences = (cooccurrences: Cooccurrences): ReadonlyArray<string> => {
+  const rows = Array.from(cooccurrences, ([key, atoms]) => ({
+    atoms: Array.from(atoms, atomLabel),
+    id: Number(key.slice(0, -1)),
+    polarity: key.slice(-1),
+  })).sort((x, y) => x.id - y.id || x.polarity.localeCompare(y.polarity))
+
+  return rows.length === 0 ? ['  (none)'] : rows.map((row) => `  $${row.id} ${row.polarity}  { ${row.atoms.join(', ')} }`)
+}
+
+const dumpSubstitutions = (substitutions: ReadonlyMap<number, Substitution>): ReadonlyArray<string> =>
+  sortById(substitutions).map(([id, substitution]) => `  $${id} → ${describeSubstitution(substitution)}`)
+
+const dumpRounds = (title: string, rounds: ReadonlyArray<SimplifyRound>, usage: Usage): ReadonlyArray<string> => rounds.flatMap((round, index) => {
+  const isFixpoint = round.substitutions.size === 0
+
+  return [
+    `--- ${title} round ${index + 1}${isFixpoint ? ' (fixpoint)' : ''} ---`,
+    'co-occurrence:',
+    ...dumpCooccurrences(round.cooccurrences),
+    'substitutions:',
+    ...(isFixpoint ? ['  (none)'] : dumpSubstitutions(round.substitutions)),
+    isFixpoint ? 'roots (unchanged):' : 'roots after substitutions:',
+    ...dumpRoots(round.roots, usage),
+    '',
+  ]
+})
+
+const polarityWord = (polarities: ReadonlySet<string>) => {
+  if (polarities.size === 2) {
+    return 'bipolar'
+  }
+
+  return polarities.has(positivePolarity) ? 'positive' : 'negative'
+}
+
+// Полярности, вытекающие из корней после склейки (в старом выводе их давал отдельный обход).
+const dumpPolarities = (cooccurrences: Cooccurrences): ReadonlyArray<string> => {
+  const polarities = new Map<number, Set<string>>()
+
+  for (const key of cooccurrences.keys()) {
+    const id = Number(key.slice(0, -1))
+    const set = polarities.get(id) ?? new Set<string>()
+
+    set.add(key.slice(-1))
+    polarities.set(id, set)
+  }
+
+  return polarities.size === 0 ? ['  (none)'] : sortById(polarities).map(([id, set]) => `  $${id}  ${polarityWord(set)}`)
+}
+
+const dumpOwners = (owners: Owners, usage: Usage): ReadonlyArray<string> =>
+  owners.size === 0 ? ['  (none)'] : sortById(owners).map(([id, root]) => `  $${id} → ${rootLabel(root, usage)}`)
+
+const dumpBounds = (bounds: ReadonlyMap<number, ReadonlyArray<string>>): ReadonlyArray<string> =>
+  bounds.size === 0 ? ['  (none)'] : sortById(bounds).map(([id, atoms]) => `  $${id} extends ${atoms.map(atomLabel).join(' & ')}`)
+
+const dumpGeneric = (generic: Generic) =>
+  generic.upperBound.kind === 'unknown' ? `$${generic.id}` : `$${generic.id} extends ${serializeResolved(generic.upperBound)}`
+
+const dumpSignatures = (signatures: ReadonlyMap<Type, EmittedSignature>, usage: Usage): ReadonlyArray<string> => Array.from(signatures).flatMap(([type, signature]) => [
+  typeVarLabel(type, usage),
+  `  generics: ${signature.generics.length === 0 ? '∅' : signature.generics.map(dumpGeneric).join(', ')}`,
+  `  type: ${serializeResolved(signature.type)}`,
+])
+
+const generateCodeSafely = (generate: () => string) => {
+  try {
+    return generate()
+  } catch (error: unknown) {
+    return `CODEGEN FAILED: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+export const dumpPipelineDebug = ({ generateCode, globalsTypes, signatures, termsTypes, trace }: PipelineDebugInput): string => {
+  const usage = buildTypeVarUsage(termsTypes, globalsTypes)
+  const [firstRound] = trace.rounds
+
+  return [
+    '=== COMPACT (roots after bounds coalescing) ===',
+    ...dumpRoots(trace.compacted, usage),
+    '',
+    '=== VARIABLE POLARITIES (derived from compacted roots) ===',
+    ...(O.isSome(firstRound) ? dumpPolarities(firstRound.cooccurrences) : ['  (none)']),
+    '',
+    '=== SIMPLIFY ===',
+    ...dumpRounds('simplify', trace.rounds, usage),
+    '=== UNION COLLAPSE ===',
+    ...(trace.collapsed.size === 0 ? ['  (nothing to collapse)'] : [...dumpSubstitutions(trace.collapsed), '', ...dumpRounds('post-collapse simplify', trace.collapseRounds, usage)]),
+    '',
+    '=== OWNERS (var → root that declares its generic) ===',
+    ...dumpOwners(trace.owners, usage),
+    '',
+    '=== CO-OCCURRENCE (final) ===',
+    ...dumpCooccurrences(trace.finalCooccurrences),
+    '',
+    '=== EXTENDS BOUNDS ===',
+    ...dumpBounds(trace.bounds),
+    '',
+    '=== SIGNATURES ===',
+    ...dumpSignatures(signatures, usage),
+    '',
+    '=== GENERATED CODE ===',
+    generateCodeSafely(generateCode),
+  ].join('\n')
 }

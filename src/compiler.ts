@@ -10,18 +10,18 @@ import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarity.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
-import { buildTermsTypes, emitSignatures } from './frontend/builder.ts'
+import { buildTermsTypes, traceSignatures } from './frontend/builder.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
+import { dumpDebug, dumpPipelineDebug } from './debug.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
-import { dumpDebug } from './debug.ts'
 import { Type } from './types.ts'
 
 export const compileSourceCode = (sourceCode: string) => {
@@ -154,7 +154,7 @@ export const compileSourceCode = (sourceCode: string) => {
       }
     }
 
-    const signatures = emitSignatures(polarityCalculateTypes)
+    const { signatures, trace } = traceSignatures(polarityCalculateTypes)
     const refsToGlobal = new Set<RefExpression>()
 
     for (const [ref, term] of refsDeclarations) {
@@ -171,6 +171,14 @@ export const compileSourceCode = (sourceCode: string) => {
       signatures,
       termsTypes,
     }
+
+    console.log(dumpPipelineDebug({
+      generateCode: () => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]])),
+      globalsTypes,
+      signatures,
+      termsTypes,
+      trace,
+    }))
 
     return E.right(([rootConst, codegenData] as const))
   })
