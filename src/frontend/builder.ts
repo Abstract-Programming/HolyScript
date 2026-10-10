@@ -1016,6 +1016,8 @@ export type ShapeBounds = {
   bounds: ReadonlyMap<number, ReadonlyArray<Compact>>
   /** Func / тело промиса, которые уже выражены через границу и не эмитятся в группе */
   implied: ReadonlySet<object>
+  /** generic'и, не попадающие в результат ни одной стрелки: вместо `extends` подставляется сама форма */
+  inlined: ReadonlySet<number>
 }
 
 export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): ShapeBounds => {
@@ -1089,7 +1091,62 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
     }
   }
 
-  return { bounds, implied }
+  // generic, который не встречается позитивно ни в одной стрелке, никуда не «утекает»: сужать его незачем
+  const flowsOut = new Set<number>()
+
+  const collectPositive = (c: Compact, polarity: Polarity) => {
+    if (isPositivePolarity(polarity)) {
+      for (const v of c.vars) {
+        flowsOut.add(v)
+      }
+    }
+
+    if (O.isSome(c.func)) {
+      for (const param of c.func.params) {
+        collectPositive(param, flipPolarity(polarity))
+      }
+
+      collectPositive(c.func.result, polarity)
+    }
+
+    if (O.isSome(c.promise)) {
+      collectPositive(c.promise, polarity)
+    }
+  }
+
+  for (const root of roots) {
+    if (root.depth > 0) {
+      collectPositive(root.compact, root.polarity)
+    }
+  }
+
+  const inlined = new Set<number>()
+
+  const reaches = (from: Iterable<number>, target: number, seen: Set<number>): boolean => {
+    for (const id of from) {
+      if (id === target) {
+        return true
+      }
+
+      if (inlined.has(id) && !seen.has(id)) {
+        seen.add(id)
+
+        if ((bounds.get(id) ?? []).some((shape) => reaches(collectVars(shape, new Set()), target, seen))) {
+          return true
+        }
+      }
+    }
+
+    return false
+  }
+
+  for (const id of Array.from(bounds.keys()).toSorted((x, y) => x - y)) {
+    if (!flowsOut.has(id) && !(bounds.get(id) ?? []).some((shape) => reaches(collectVars(shape, new Set()), id, new Set()))) {
+      inlined.add(id)
+    }
+  }
+
+  return { bounds, implied, inlined }
 }
 
 // MODULE Emit
@@ -1122,6 +1179,10 @@ const emitAtom = (state: EmitState, atom: string): ResolvedType => {
 }
 
 const emitVar = (state: EmitState, id: number): ResolvedType => {
+  if (state.shapes.inlined.has(id) && !(state.bounds.get(id) ?? []).length) {
+    return resolvedIntersection((state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true)))
+  }
+
   // объявляем только то, что принадлежит этой стрелке; иначе это ссылка на generic внешней стрелки
   if (state.owners.get(id) === state.root && !state.generics.has(id)) {
     state.generics.set(id, resolvedUnknown)
