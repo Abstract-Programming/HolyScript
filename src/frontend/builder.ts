@@ -549,7 +549,15 @@ const mergeCompacts = (a: Compact, b: Compact, polarity: Polarity): Compact => (
   vars: new Set([...a.vars, ...b.vars]),
 })
 
-const mergeFuncs = (a: Func, b: Func, polarity: Polarity) => ({
+const mergeFuncs = (a: Func, b: Func, polarity: Polarity) => {
+  if (a.params.length !== b.params.length) {
+    throw new Error('Arrow cardinality error')
+  }
+
+  return mergeFuncsParams(a, b, polarity)
+}
+
+const mergeFuncsParams = (a: Func, b: Func, polarity: Polarity) => ({
   params: zipArrays(a.params, b.params, (x, y) => mergeCompacts(x, y, flipPolarity(polarity))),
   result: mergeCompacts(a.result, b.result, polarity),
 })
