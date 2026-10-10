@@ -970,7 +970,7 @@ export const collapseUnions = (roots: ReadonlyArray<Root>, owners: Owners): Map<
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map<number, ReadonlyArray<string>> => {
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map<number, ReadonlyArray<string>> => {
   const bounds = new Map<number, ReadonlyArray<string>>()
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1)))))
 
@@ -992,7 +992,11 @@ export const computeBounds = (cooccurrences: Cooccurrences, rank: (id: number) =
 
       const w = Number(atom.slice(1))
 
-      return rank(w) < rank(id) || (rank(w) === rank(id) && w < id)
+      // extends возможен только на generic, объявленный строго выше, либо в той же сигнатуре;
+      // generic'и разных корней одной глубины независимы, их пересечение остаётся пересечением
+      const rank = rankOf(owners)
+
+      return rank(w) < rank(id) || (owners.get(w) === owners.get(id) && w < id)
     })
 
     if (atoms.length > 0) {
@@ -1122,7 +1126,7 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
 
   const owners = computeOwners(finalRoots)
   const finalCooccurrences = analyze(finalRoots)
-  const bounds = computeBounds(finalCooccurrences, rankOf(owners))
+  const bounds = computeBounds(finalCooccurrences, owners)
   const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds)]))
 
   const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds }
