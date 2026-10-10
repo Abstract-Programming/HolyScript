@@ -1,11 +1,10 @@
-import { getResolvedTypeGenerics, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid, uniqueResolvedTypes } from './resolved-types.ts'
+import { getResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
+import type { EmittedSignature, Generic } from './frontend/builder.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { emitSignatures } from './frontend/builder.ts'
 import { isArray, zipArrays } from './utils.ts'
-import { VarPolarity } from './polarity.ts'
-import { TypeVar } from './types.ts'
+import { Type, TypeVar } from './types.ts'
 import assert from 'node:assert'
 
 // MODULE Code generator
@@ -16,16 +15,18 @@ export type CodegenData = {
   globalsTypes: ReadonlyMap<string, TypeVar>
   instantiatedGenericIds: Map<number, number>
   nextId: number
-  polarities: ReadonlyMap<number, VarPolarity>
   refsToGlobal: ReadonlySet<RefExpression>
+  signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
 }
+
+type EnvGlobal = { name: string, signature: EmittedSignature }
 
 // SECTION Library
 
 const capitalize = (string: string) => string.charAt(0).toUpperCase() + string.slice(1)
 
-const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => `$${getInstantiatedGenericId(type, state)}`
+const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => serializeGenericRefToCode(type.id, state)
 
 const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
@@ -42,6 +43,8 @@ const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
 const serializeResolvedBooleanToCode = (_type: ResolvedBoolean): string => 'boolean'
 
 const serializeResolvedUnknownToCode = (_type: ResolvedUnknown): string => 'unknown'
+
+const serializeResolvedNeverToCode = (_type: ResolvedNever): string => 'never'
 
 const serializeResolvedPromiseToCode = (type: ResolvedPromise, state: CodegenData): string => `Promise<${serializeResolvedTypeToCode(type.inner, state)}>`
 
@@ -61,6 +64,10 @@ export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenDa
 
     case 'intersection': {
       return serializeResolvedIntersectionToCode(type, state)
+    }
+
+    case 'never': {
+      return serializeResolvedNeverToCode(type)
     }
 
     case 'promise': {
@@ -87,18 +94,70 @@ export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenDa
 
 // SECTION Utils
 
-const getInstantiatedGenericId = (type: ResolvedGeneric, state: CodegenData) => {
-  if (!state.instantiatedGenericIds.has(type.id)) {
-    state.instantiatedGenericIds.set(type.id, state.nextId++)
+const getInstantiatedGenericId = (id: number, state: CodegenData) => {
+  if (!state.instantiatedGenericIds.has(id)) {
+    state.instantiatedGenericIds.set(id, state.nextId++)
   }
 
-  const typeId = state.instantiatedGenericIds.get(type.id)
+  const instantiatedId = state.instantiatedGenericIds.get(id)
 
-  assert(O.isSome(typeId))
+  assert(O.isSome(instantiatedId))
 
-  // return type.id
-  return typeId
+  // return id
+  return instantiatedId
 }
+
+const serializeGenericRefToCode = (id: number, state: CodegenData) => `$${getInstantiatedGenericId(id, state)}`
+
+const serializeGenericDeclarationToCode = (generic: Generic, state: CodegenData) => {
+  const ref = serializeGenericRefToCode(generic.id, state)
+
+  return isResolvedUnknown(generic.upperBound) ? ref : `${ref} extends ${serializeResolvedTypeToCode(generic.upperBound, state)}`
+}
+
+const getSignature = (type: Type, state: CodegenData) => {
+  const signature = state.signatures.get(type)
+
+  assert(O.isSome(signature))
+
+  return signature
+}
+
+/**
+ * Из объявленных generic'ов оставляет только те, что встречаются в `types` (прямо или через границы других
+ * оставленных generic'ов). Порядок — порядок первого вхождения: по нему же нумеруются `$1..$n`.
+ */
+const getUsedGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>) => {
+  const used = new Map<number, Generic>()
+  const queue = types.flatMap(getResolvedTypeGenerics)
+
+  for (const { id } of queue) {
+    const generic = declared.find((candidate) => candidate.id === id)
+
+    if (O.isSome(generic) && !used.has(id)) {
+      used.set(id, generic)
+      queue.push(...getResolvedTypeGenerics(generic.upperBound))
+    }
+  }
+
+  return Array.from(used.values())
+}
+
+const getInstantiatedGenerics = (generics: ReadonlyArray<Generic>, state: CodegenData) => {
+  for (const generic of generics) {
+    getInstantiatedGenericId(generic.id, state)
+  }
+
+  return generics.toSorted((x, y) => getInstantiatedGenericId(x.id, state) - getInstantiatedGenericId(y.id, state))
+}
+
+const getEnvGlobals = (state: CodegenData) => Array.from(state.globalsTypes, ([name, type]): EnvGlobal => ({ name, signature: getSignature(type, state) })).toSorted((x, y) => x.name.localeCompare(y.name))
+
+/** Generic'и окружения объявляются на корнях-глобалах, поэтому собираются по всем глобалам сразу. */
+const getEnvGenerics = (globals: ReadonlyArray<EnvGlobal>, state: CodegenData) => getInstantiatedGenerics(
+  getUsedGenerics(globals.map((envGlobal) => envGlobal.signature.type), globals.flatMap((envGlobal) => envGlobal.signature.generics)),
+  state,
+)
 
 // SECTION Methods
 
@@ -113,23 +172,12 @@ const codegenStatement = (statement: RootConstStatement, state: CodegenData) => 
 }
 
 const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
-  const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted((x, y) => x[0].localeCompare(y[0])).map(([_, type]) => emitType(type, state.polarities))
-  const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
-
-  for (const type of globalGenerics) {
-    getInstantiatedGenericId(type, state)
-  }
-
-  const types = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
-    const typeBase = serializeResolvedTypeToCode(type, state)
-
-    return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
-  })
-
-  const angleRefs = types.length === 0 ? '' : `<${types.join(', ')}>`
+  const globals = getEnvGlobals(state)
+  const generics = getEnvGenerics(globals, state)
+  const angleRefs = generics.length === 0 ? '' : `<${generics.map((generic) => serializeGenericDeclarationToCode(generic, state)).join(', ')}>`
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${Array.from(zipArrays(Array.from(state.globalsTypes.keys()).toSorted((x, y) => x[0].localeCompare(y[0])), emittedGlobals, (key, type) => `  ${key}: ${serializeResolvedTypeToCode(type, state)}`)).join('\n')}
+${globals.map(({ name, signature }) => `  ${name}: ${serializeResolvedTypeToCode(signature.type, state)}`).join('\n')}
 }`
 }
 
@@ -146,30 +194,20 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'arrow-expression': {
-      const paramTypes = term.params.map((param) => {
-        const paramType = state.termsTypes.get(param)
+      const arrowType = state.termsTypes.get(term)
 
-        assert(O.isSome(paramType))
+      assert(O.isSome(arrowType))
 
-        return emitType(paramType, state.polarities)
-      })
+      // Возвращаемый тип не аннотируется (его выводит TS), поэтому нужны только параметры.
+      const { generics, type } = getSignature(arrowType, state)
 
-      const rawGenerics = uniqueResolvedTypes(paramTypes.flatMap(getResolvedTypeGenerics))
-      const generics = rawGenerics.filter((ref) => !state.instantiatedGenericIds.has(ref.id))
+      assert(isResolvedArrow(type))
+      assert(type.params.length === term.params.length)
 
-      for (const generic of generics) {
-        getInstantiatedGenericId(generic, state)
-      }
-
-      const angleTypes = generics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
-        const typeBase = serializeResolvedTypeToCode(type, state)
-
-        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
-      })
-
+      const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
       const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
-      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArrays(term.params, paramTypes, (param, type) => `${param.name}: ${serializeResolvedTypeToCode(type, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArrays(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'assignment-expression': {
@@ -261,20 +299,9 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'root-const-statement': {
-      const emittedGlobals = Array.from(state.globalsTypes.entries()).toSorted((x, y) => x[0].localeCompare(y[0])).map(([_, type]) => emitType(type, state.polarities))
-      const globalGenerics = uniqueResolvedTypes(emittedGlobals.flatMap(getResolvedTypeGenerics))
-
-      for (const type of globalGenerics) {
-        getInstantiatedGenericId(type, state)
-      }
-
-      const angleTypes = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => {
-        const typeBase = serializeResolvedTypeToCode(type, state)
-
-        return isResolvedUnknown(type.upperBound) ? typeBase : `${typeBase} extends ${serializeResolvedTypeToCode(type.upperBound, state)}`
-      })
-
-      const refs = globalGenerics.toSorted((x, y) => getInstantiatedGenericId(x, state) - getInstantiatedGenericId(y, state)).map((type) => serializeResolvedTypeToCode(type, state))
+      const generics = getEnvGenerics(getEnvGlobals(state), state)
+      const angleTypes = generics.map((generic) => serializeGenericDeclarationToCode(generic, state))
+      const refs = generics.map((generic) => serializeGenericRefToCode(generic.id, state))
 
       const context = state.globalsTypes.size > 0
         ? angleTypes.length > 0

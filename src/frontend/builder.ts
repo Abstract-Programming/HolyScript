@@ -711,7 +711,10 @@ export const computeOwners = (roots: ReadonlyArray<Root>): Owners => {
   const owners = new Map<number, Root>()
 
   for (const root of roots) {
-    for (const id of collectOwnVars(root.compact)) {
+    // Корни глубины 0 — глобалы окружения. Вложенных стрелок-корней у них нет, поэтому их сигнатура — весь тип целиком.
+    const ownVars = root.depth === 0 ? collectVars(root.compact, new Set()) : collectOwnVars(root.compact)
+
+    for (const id of ownVars) {
       const current = owners.get(id)
 
       if (O.isNone(current) || root.depth < current.depth) {

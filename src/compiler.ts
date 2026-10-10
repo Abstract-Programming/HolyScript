@@ -154,8 +154,7 @@ export const compileSourceCode = (sourceCode: string) => {
       }
     }
 
-    console.dir(emitSignatures(polarityCalculateTypes), { depth: 10 })
-
+    const signatures = emitSignatures(polarityCalculateTypes)
     const refsToGlobal = new Set<RefExpression>()
 
     for (const [ref, term] of refsDeclarations) {
@@ -168,8 +167,8 @@ export const compileSourceCode = (sourceCode: string) => {
       globalsTypes,
       instantiatedGenericIds: new Map(),
       nextId: 1,
-      polarities,
       refsToGlobal,
+      signatures,
       termsTypes,
     }
 
