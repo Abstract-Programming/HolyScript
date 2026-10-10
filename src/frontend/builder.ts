@@ -1088,11 +1088,9 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map
 
       const w = Number(atom.slice(1))
 
-      // extends возможен только на generic, объявленный строго выше, либо в той же сигнатуре;
-      // generic'и разных корней одной глубины независимы, их пересечение остаётся пересечением
-      const rank = rankOf(owners)
-
-      return rank(w) < rank(id) || (owners.get(w) === owners.get(id) && w < id)
+      // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
+      // выводятся одновременно и независимы, их пересечение остаётся пересечением
+      return rankOf(owners)(w) < rankOf(owners)(id)
     })
 
     if (atoms.length > 0) {
