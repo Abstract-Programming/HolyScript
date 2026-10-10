@@ -1007,6 +1007,91 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map
   return bounds
 }
 
+/**
+ * Границы-формы: если в негативной группе стрелки есть generic, объявленный снаружи (в env или во внешней стрелке),
+ * и рядом с ним функция/промис, то форма становится `extends`-границей этого generic'а, а в группе не повторяется.
+ * Тогда `d(b)` при `b: $2 & ((p0: $1) => unknown)` не даёт `never` у вызывающего: несовместимый `$2` отвергается при инстанцировании.
+ */
+export type ShapeBounds = {
+  bounds: ReadonlyMap<number, ReadonlyArray<Compact>>
+  /** Func / тело промиса, которые уже выражены через границу и не эмитятся в группе */
+  implied: ReadonlySet<object>
+}
+
+export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): ShapeBounds => {
+  const rank = rankOf(owners)
+  const bounds = new Map<number, Array<Compact>>()
+  const implied = new Set<object>()
+
+  const isInScope = (id: number, w: number) => owners.get(w) === owners.get(id) || rank(w) < rank(id) || (rank(w) === 0 && rank(id) === 0)
+
+  const tryBound = (id: number, key: object, shape: Compact) => {
+    const used = collectVars(shape, new Set())
+
+    if (used.has(id) || !Array.from(used).every((w) => isInScope(id, w))) {
+      return
+    }
+
+    bounds.set(id, [...(bounds.get(id) ?? []), shape])
+    implied.add(key)
+  }
+
+  const walk = (root: Root, c: Compact, polarity: Polarity) => {
+    if (!isPositivePolarity(polarity)) {
+      const [id] = Array.from(c.vars).toSorted((x, y) => rank(x) - rank(y) || x - y)
+
+      if (O.isSome(id) && owners.get(id) !== root) {
+        if (O.isSome(c.func)) {
+          tryBound(id, c.func, { ...createCompact(), func: c.func })
+        }
+
+        if (O.isSome(c.promise)) {
+          tryBound(id, c.promise, { ...createCompact(), promise: c.promise })
+        }
+      }
+    }
+
+    if (O.isSome(c.func)) {
+      for (const param of c.func.params) {
+        walk(root, param, flipPolarity(polarity))
+      }
+
+      walk(root, c.func.result, polarity)
+    }
+
+    if (O.isSome(c.promise)) {
+      walk(root, c.promise, polarity)
+    }
+  }
+
+  // собственная сигнатура корня: параметры целиком, у результата только цепочка промисов (результат-стрелку эмитит её корень)
+  const walkResult = (root: Root, c: Compact, polarity: Polarity) => {
+    if (O.isSome(c.promise)) {
+      walkResult(root, c.promise, polarity)
+    }
+  }
+
+  for (const root of roots) {
+    if (root.depth === 0) {
+      walk(root, root.compact, root.polarity)
+
+      continue
+    }
+
+    const { func } = root.compact
+
+    if (O.isSome(func)) {
+      for (const param of func.params) {
+        walk(root, param, flipPolarity(root.polarity))
+      }
+
+      walkResult(root, func.result, root.polarity)
+    }
+  }
+
+  return { bounds, implied }
+}
+
 // MODULE Emit
 
 // SECTION Types
@@ -1021,6 +1106,7 @@ export type EmittedSignature = {
 
 type EmitState = {
   bounds: ReadonlyMap<number, ReadonlyArray<string>>
+  shapes: ShapeBounds
   generics: Map<number, ResolvedType>
   owners: Owners
   root: Root
@@ -1041,13 +1127,16 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
     state.generics.set(id, resolvedUnknown)
 
     // eslint-disable-next-line sonarjs/no-element-overwrite -- used in computation
-    state.generics.set(id, resolvedIntersection((state.bounds.get(id) ?? []).map((atom) => emitAtom(state, atom))))
+    state.generics.set(id, resolvedIntersection([
+      ...(state.bounds.get(id) ?? []).map((atom) => emitAtom(state, atom)),
+      ...(state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true)),
+    ]))
   }
 
   return resolvedGeneric(id, resolvedUnknown)
 }
 
-const emitGroup = (state: EmitState, c: Compact, polarity: Polarity): ResolvedType => {
+const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied = false): ResolvedType => {
   // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем
   const implied = new Set<string>()
 
@@ -1065,12 +1154,12 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity): ResolvedTy
     .filter((p) => !implied.has(`p${p}`))
     .map((p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
 
-  const func = O.toArray(O.map(c.func, (f) => resolvedArrow(
+  const func = O.toArray(O.map(O.isSome(c.func) && !keepImplied && state.shapes.implied.has(c.func) ? O.none : c.func, (f) => resolvedArrow(
     f.params.map((param) => emitGroup(state, param, flipPolarity(polarity))),
     emitGroup(state, f.result, polarity),
   )))
 
-  const promise = O.toArray(O.map(c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
+  const promise = O.toArray(O.map(O.isSome(c.promise) && !keepImplied && state.shapes.implied.has(c.promise) ? O.none : c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
 
   const members: Array<ResolvedType> = [...vars, ...prims, ...func, ...promise]
 
@@ -1078,8 +1167,8 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity): ResolvedTy
 }
 
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
-export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<string>>): EmittedSignature => {
-  const state: EmitState = { bounds, generics: new Map(), owners, root }
+export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<string>>, shapes: ShapeBounds): EmittedSignature => {
+  const state: EmitState = { bounds, generics: new Map(), owners, root, shapes }
 
   const type = emitGroup(state, root.compact, root.polarity)
 
@@ -1105,6 +1194,8 @@ export type SignaturesTrace = {
   owners: Owners
   /** круги первого упрощения */
   rounds: ReadonlyArray<SimplifyRound>
+  /** формы-границы функций/промисов внешних generic'ов */
+  shapes: ShapeBounds
 }
 
 export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polarity: Polarity }>) => {
@@ -1127,9 +1218,10 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const owners = computeOwners(finalRoots)
   const finalCooccurrences = analyze(finalRoots)
   const bounds = computeBounds(finalCooccurrences, owners)
-  const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds)]))
+  const shapes = computeShapeBounds(finalRoots, owners)
+  const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds, shapes)]))
 
-  const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds }
+  const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
 
   return { signatures, trace }
 }
