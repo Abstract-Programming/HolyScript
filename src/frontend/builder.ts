@@ -1040,9 +1040,12 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
 
   const walk = (root: Root, c: Compact, polarity: Polarity) => {
     if (!isPositivePolarity(polarity)) {
-      const [id] = Array.from(c.vars).toSorted((x, y) => rank(x) - rank(y) || x - y)
+      // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
+      for (const id of Array.from(c.vars).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
+        if (owners.get(id) === root) {
+          continue
+        }
 
-      if (O.isSome(id) && owners.get(id) !== root) {
         if (O.isSome(c.func)) {
           tryBound(id, c.func, { ...createCompact(), func: c.func })
         }
