@@ -919,12 +919,13 @@ export type UnionSplit = {
 }
 
 export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSplit => {
-  type Candidate = { group: Compact, ids: ReadonlyArray<number> }
+  type Candidate = { group: Compact, ids: ReadonlyArray<number>, sameDepth: boolean }
 
   const candidates: Array<Candidate> = []
   const positiveGroups = new Map<number, Set<Compact>>()
 
-  const collect = (group: Compact) => {
+  // depth — глубина стрелки, в чьей собственной сигнатуре лежит группа; split нужен, только если владелец переменных — эта же стрелка
+  const collect = (group: Compact, depth: number) => {
     const byOwner = new Map<Root, Array<number>>()
 
     for (const id of group.vars) {
@@ -935,14 +936,14 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
       }
     }
 
-    for (const ids of byOwner.values()) {
+    for (const [owner, ids] of byOwner) {
       if (ids.length >= 2) {
-        candidates.push({ group, ids: ids.toSorted((x, y) => x - y) })
+        candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth })
       }
     }
   }
 
-  const visit = (c: Compact, polarity: Polarity) => {
+  const visit = (c: Compact, polarity: Polarity, depth: number, spine: boolean) => {
     if (isPositivePolarity(polarity)) {
       for (const id of c.vars) {
         positiveGroups.set(id, (positiveGroups.get(id) ?? new Set()).add(c))
@@ -952,26 +953,27 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     if (O.isSome(c.func)) {
       for (const param of c.func.params) {
         if (!isPositivePolarity(polarity)) {
-          collect(param)
+          collect(param, depth)
         }
 
-        visit(param, flipPolarity(polarity))
+        visit(param, flipPolarity(polarity), depth, false)
       }
 
-      visit(c.func.result, polarity)
+      // результат-стрелка лежит на уровень глубже
+      visit(c.func.result, polarity, spine && isPositivePolarity(polarity) ? depth + 1 : depth, spine)
     }
 
     if (O.isSome(c.promise)) {
-      visit(c.promise, polarity)
+      visit(c.promise, polarity, depth, spine)
     }
   }
 
   for (const root of roots) {
-    visit(root.compact, root.polarity)
+    visit(root.compact, root.polarity, root.depth, root.depth > 0)
   }
 
   // Участник исчезает только если все его позитивные вхождения — в разделяемых группах; иначе группа склеивается в одну переменную.
-  let eligible = new Set(candidates)
+  let eligible = new Set(candidates.filter(({ sameDepth }) => sameDepth))
 
   for (let changed = true; changed;) {
     const next = new Set(Array.from(eligible).filter(({ ids }) => ids.every((id) => Array.from(positiveGroups.get(id) ?? []).every((group) => Array.from(eligible).some((candidate) => candidate.group === group && candidate.ids.includes(id))))))
