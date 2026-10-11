@@ -1068,7 +1068,71 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map<number, ReadonlyArray<string>> => {
+/** В позитивном union'е поглощённая переменная заменена слотом (у неё `extends` слот): убираем её оттуда, чтобы владелец считался по оставшимся вхождениям. */
+export const dropAbsorbed = (c: Compact, polarity: Polarity, absorbed: ReadonlyMap<number, number>): Compact => ({
+  func: O.map(c.func, (f) => ({
+    params: f.params.map((param) => dropAbsorbed(param, flipPolarity(polarity), absorbed)),
+    result: dropAbsorbed(f.result, polarity, absorbed),
+  })),
+  prims: c.prims,
+  promise: O.map(c.promise, (promise) => dropAbsorbed(promise, polarity, absorbed)),
+  vars: isPositivePolarity(polarity) ? new Set(Array.from(c.vars).filter((id) => !c.vars.has(absorbed.get(id) ?? -1))) : c.vars,
+})
+
+/**
+ * Переменные, которые всегда встречаются позитивно только вместе (один union `α | β` в позиции параметра):
+ * такой union — один «слот». Слотом остаётся самая внешняя переменная, остальные уходят из union'а и получают `extends` слота.
+ * Без потерь: слот можно взять равным объединению.
+ */
+export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners): Map<number, number> => {
+  const rank = rankOf(owners)
+  const positive = (id: number) => cooccurrences.get(occurrenceKey(id, positivePolarity))
+  const negative = (id: number) => cooccurrences.get(occurrenceKey(id, negativePolarity))
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).toSorted((x, y) => x - y)
+  const parent = new Map<number, number>(ids.map((id) => [id, id]))
+
+  const find = (id: number): number => {
+    const next = parent.get(id) ?? id
+
+    return next === id ? id : find(next)
+  }
+
+  for (const a of ids) {
+    for (const b of ids) {
+      // слот можно взять равным объединению, только если обе переменные инстанцируются одновременно, то есть на одной глубине
+      if (a < b && rank(a) === rank(b) && positive(a)?.has(`v${b}`) === true && positive(b)?.has(`v${a}`) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
+        parent.set(find(b), find(a))
+      }
+    }
+  }
+
+  const components = new Map<number, Array<number>>()
+
+  for (const id of ids) {
+    components.set(find(id), [...(components.get(find(id)) ?? []), id])
+  }
+
+  const absorbed = new Map<number, number>()
+
+  for (const members of components.values()) {
+    if (members.length < 2) {
+      continue
+    }
+
+    // слот: самый внешний; при равенстве — тот, на который приходит больше негативных вхождений
+    const [slot] = members.toSorted((x, y) => rank(x) - rank(y) || (negative(y)?.size ?? 0) - (negative(x)?.size ?? 0) || x - y)
+
+    for (const id of members) {
+      if (O.isSome(slot) && id !== slot) {
+        absorbed.set(id, slot)
+      }
+    }
+  }
+
+  return absorbed
+}
+
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<string>> => {
   const bounds = new Map<number, ReadonlyArray<string>>()
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1)))))
 
@@ -1095,8 +1159,11 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners): Map
       return rankOf(owners)(w) < rankOf(owners)(id)
     })
 
-    if (atoms.length > 0) {
-      bounds.set(id, atoms)
+    const slot = absorbed.get(id)
+    const all = O.isSome(slot) && !atoms.includes(`v${slot}`) ? [...atoms, `v${slot}`] : atoms
+
+    if (all.length > 0) {
+      bounds.set(id, all)
     }
   }
 
@@ -1357,6 +1424,8 @@ export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number,
 
 /** Промежуточные результаты всех этапов `emitSignatures` — нужны для отладочного вывода. */
 export type SignaturesTrace = {
+  /** поглощённая переменная → слот union'а */
+  absorbed: ReadonlyMap<number, number>
   /** границы `extends` для оставшихся переменных */
   bounds: ReadonlyMap<number, ReadonlyArray<string>>
   /** подстановки склейки union'ов */
@@ -1390,13 +1459,27 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const { introduced: collapsed, roots: splitRoots } = splitUnions(simplified, computeOwners(simplified))
   const finalRoots = splitRoots === simplified ? simplified : simplify(splitRoots, collapseRounds)
 
-  const owners = computeOwners(finalRoots)
   const finalCooccurrences = analyze(finalRoots)
-  const bounds = computeBounds(finalCooccurrences, owners)
-  const shapes = computeShapeBounds(finalRoots, owners)
-  const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds, shapes)]))
+  // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
+  let absorbed = computeAbsorption(finalCooccurrences, computeOwners(finalRoots))
+  let emittedRoots: ReadonlyArray<Root> = finalRoots
+  let owners = computeOwners(finalRoots)
 
-  const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
+  for (let stable = false; !stable;) {
+    emittedRoots = finalRoots.map((root) => ({ ...root, compact: dropAbsorbed(root.compact, root.polarity, absorbed) }))
+    owners = computeOwners(emittedRoots)
+
+    const kept = new Map(Array.from(absorbed).filter(([id, slot]) => rankOf(owners)(id) === rankOf(owners)(slot)))
+
+    stable = kept.size === absorbed.size
+    absorbed = kept
+  }
+
+  const bounds = computeBounds(finalCooccurrences, owners, absorbed)
+  const shapes = computeShapeBounds(emittedRoots, owners)
+  const signatures = new Map<Type, EmittedSignature>(emittedRoots.map((root) => [root.type, emitRoot(root, owners, bounds, shapes)]))
+
+  const trace: SignaturesTrace = { absorbed, bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
 
   return { signatures, trace }
 }
