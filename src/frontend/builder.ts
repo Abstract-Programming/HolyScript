@@ -1080,12 +1080,65 @@ export const dropAbsorbed = (c: Compact, polarity: Polarity, absorbed: ReadonlyM
 })
 
 /**
+ * Цвет переменной: класс структурной эквивалентности (уточнение цветов по окружению в корнях, как в Weisfeiler-Leman).
+ * Переменные одного цвета взаимозаменяемы, поэтому поглощать одну другой нельзя: результат был бы асимметричным.
+ */
+const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> => {
+  const ids = new Set<number>()
+
+  const collect = (c: Compact) => {
+    c.vars.forEach((id) => ids.add(id))
+    O.map(c.func, (f) => {
+      f.params.forEach(collect)
+      collect(f.result)
+    })
+    O.map(c.promise, collect)
+  }
+
+  roots.forEach((root) => collect(root.compact))
+
+  let colors = new Map<number, number>(Array.from(ids, (id) => [id, 0]))
+
+  const serialize = (c: Compact, focus: number): string => {
+    const parts = [
+      ...Array.from(c.vars, (id) => id === focus ? 'X' : `c${colors.get(id) ?? -1}`),
+      ...c.prims,
+      ...Array.from(O.isSome(c.func) ? [c.func] : [], (f) => `(${f.params.map((param) => serialize(param, focus)).join(',')})=>${serialize(f.result, focus)}`),
+      ...Array.from(O.isSome(c.promise) ? [c.promise] : [], (promise) => `P<${serialize(promise, focus)}>`),
+    ]
+
+    return `{${parts.toSorted().join('|')}}`
+  }
+
+  const occursIn = (c: Compact, id: number): boolean =>
+    c.vars.has(id) || (O.isSome(c.func) && (c.func.params.some((param) => occursIn(param, id)) || occursIn(c.func.result, id))) || (O.isSome(c.promise) && occursIn(c.promise, id))
+
+  for (let size = new Set(colors.values()).size, changed = true; changed;) {
+    const interned = new Map<string, number>()
+    const next = new Map<number, number>()
+
+    for (const id of ids) {
+      const signature = [`own${colors.get(id)}`, ...roots.filter((root) => occursIn(root.compact, id)).map((root) => `${root.depth}${root.polarity}${serialize(root.compact, id)}`).toSorted()].join(';')
+
+      next.set(id, interned.get(signature) ?? interned.set(signature, interned.size).size - 1)
+    }
+
+    colors = next
+    changed = interned.size > size
+    size = interned.size
+  }
+
+  return colors
+}
+
+/**
  * Переменные, которые всегда встречаются позитивно только вместе (один union `α | β` в позиции параметра):
  * такой union — один «слот». Слотом остаётся самая внешняя переменная, остальные уходят из union'а и получают `extends` слота.
  * Без потерь: слот можно взять равным объединению.
  */
-export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners): Map<number, number> => {
+export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, roots: ReadonlyArray<Root>): Map<number, number> => {
   const rank = rankOf(owners)
+  const colors = computeSymmetryColors(roots)
   const positive = (id: number) => cooccurrences.get(occurrenceKey(id, positivePolarity))
   const negative = (id: number) => cooccurrences.get(occurrenceKey(id, negativePolarity))
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).toSorted((x, y) => x - y)
@@ -1100,7 +1153,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners):
   for (const a of ids) {
     for (const b of ids) {
       // слот можно взять равным объединению, только если обе переменные инстанцируются одновременно, то есть на одной глубине
-      if (a < b && rank(a) === rank(b) && positive(a)?.has(`v${b}`) === true && positive(b)?.has(`v${a}`) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
+      if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b) && positive(a)?.has(`v${b}`) === true && positive(b)?.has(`v${a}`) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
         parent.set(find(b), find(a))
       }
     }
@@ -1461,7 +1514,7 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
 
   const finalCooccurrences = analyze(finalRoots)
   // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
-  let absorbed = computeAbsorption(finalCooccurrences, computeOwners(finalRoots))
+  let absorbed = computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots)
   let emittedRoots: ReadonlyArray<Root> = finalRoots
   let owners = computeOwners(finalRoots)
 
