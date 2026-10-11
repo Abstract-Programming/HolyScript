@@ -1132,7 +1132,7 @@ export type ShapeBounds = {
   inlined: ReadonlySet<number>
 }
 
-export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): ShapeBounds => {
+export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners, atomBounds: ReadonlyMap<number, ReadonlyArray<string>>): ShapeBounds => {
   const rank = rankOf(owners)
   const bounds = new Map<number, Array<Compact>>()
   const implied = new Set<object>()
@@ -1206,36 +1206,36 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
     }
   }
 
-  // generic, который не встречается позитивно ни в одной стрелке, никуда не «утекает»: сужать его незачем
+  // generic, который не попадает в результат ни одной стрелки (позитивные вхождения только в требованиях к колбэкам), никуда не «утекает»:
+  // сужать его незачем, вместо `extends` подставляются его границы
   const flowsOut = new Set<number>()
 
-  const collectPositive = (c: Compact, polarity: Polarity) => {
-    if (isPositivePolarity(polarity)) {
-      for (const v of c.vars) {
-        flowsOut.add(v)
-      }
+  const collectResult = (c: Compact) => {
+    for (const v of c.vars) {
+      flowsOut.add(v)
     }
 
     if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
-        collectPositive(param, flipPolarity(polarity))
-      }
-
-      collectPositive(c.func.result, polarity)
+      collectResult(c.func.result)
     }
 
     if (O.isSome(c.promise)) {
-      collectPositive(c.promise, polarity)
+      collectResult(c.promise)
     }
   }
 
   for (const root of roots) {
-    if (root.depth > 0) {
-      collectPositive(root.compact, root.polarity)
+    if (root.depth > 0 && O.isSome(root.compact.func)) {
+      collectResult(root.compact.func.result)
     }
   }
 
   const inlined = new Set<number>()
+
+  const dependencies = (id: number): ReadonlyArray<number> => [
+    ...(bounds.get(id) ?? []).flatMap((shape) => Array.from(collectVars(shape, new Set()))),
+    ...(atomBounds.get(id) ?? []).filter((atom) => atom.startsWith('v')).map((atom) => Number(atom.slice(1))),
+  ]
 
   const reaches = (from: Iterable<number>, target: number, seen: Set<number>): boolean => {
     for (const id of from) {
@@ -1246,7 +1246,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
       if (inlined.has(id) && !seen.has(id)) {
         seen.add(id)
 
-        if ((bounds.get(id) ?? []).some((shape) => reaches(collectVars(shape, new Set()), target, seen))) {
+        if (reaches(dependencies(id), target, seen)) {
           return true
         }
       }
@@ -1255,8 +1255,10 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
     return false
   }
 
-  for (const id of Array.from(bounds.keys()).toSorted((x, y) => x - y)) {
-    if (!flowsOut.has(id) && !(bounds.get(id) ?? []).some((shape) => reaches(collectVars(shape, new Set()), id, new Set()))) {
+  const candidates = new Set([...bounds.keys(), ...atomBounds.keys()])
+
+  for (const id of Array.from(candidates).toSorted((x, y) => x - y)) {
+    if (!flowsOut.has(id) && !reaches(dependencies(id), id, new Set())) {
       inlined.add(id)
     }
   }
@@ -1294,8 +1296,11 @@ const emitAtom = (state: EmitState, atom: string): ResolvedType => {
 }
 
 const emitVar = (state: EmitState, id: number): ResolvedType => {
-  if (state.shapes.inlined.has(id) && !(state.bounds.get(id) ?? []).length) {
-    return resolvedIntersection((state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true)))
+  if (state.shapes.inlined.has(id)) {
+    return resolvedIntersection([
+      ...(state.bounds.get(id) ?? []).map((atom) => emitAtom(state, atom)),
+      ...(state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true)),
+    ])
   }
 
   // объявляем только то, что принадлежит этой стрелке; иначе это ссылка на generic внешней стрелки
@@ -1391,7 +1396,7 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const owners = computeOwners(finalRoots)
   const finalCooccurrences = analyze(finalRoots)
   const bounds = computeBounds(finalCooccurrences, owners)
-  const shapes = computeShapeBounds(finalRoots, owners)
+  const shapes = computeShapeBounds(finalRoots, owners, bounds)
   const signatures = new Map<Type, EmittedSignature>(finalRoots.map((root) => [root.type, emitRoot(root, owners, bounds, shapes)]))
 
   const trace: SignaturesTrace = { bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
