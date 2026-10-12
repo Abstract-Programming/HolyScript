@@ -1,5 +1,5 @@
 import { type ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, type PromiseType, promiseType, serializeType, type Type, typesEqual, typeVar, type TypeVar, voidType } from '../types.ts'
-import { resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, resolvedPromise, type ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
+import { getResolvedTypeGenerics, resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, resolvedPromise, resolvedTypesEqual, type ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, type Polarity, positivePolarity } from '../polarity.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -1464,6 +1464,143 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
   return isPositivePolarity(polarity) ? resolvedUnion(members) : resolvedIntersection(members)
 }
 
+const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number, number>): ResolvedType => {
+  switch (type.kind) {
+    case 'arrow': {
+      return resolvedArrow(type.params.map((param) => substituteGenerics(param, replacements)), substituteGenerics(type.result, replacements))
+    }
+
+    case 'generic': {
+      return resolvedGeneric(replacements.get(type.id) ?? type.id, type.upperBound)
+    }
+
+    case 'intersection': {
+      return resolvedIntersection(type.members.map((member) => substituteGenerics(member, replacements)))
+    }
+
+    case 'promise': {
+      return resolvedPromise(substituteGenerics(type.inner, replacements))
+    }
+
+    case 'union': {
+      return resolvedUnion(type.members.map((member) => substituteGenerics(member, replacements)))
+    }
+
+    case 'boolean':
+    case 'never':
+    case 'unknown':
+    case 'void': {
+      return type
+    }
+
+    default: {
+      return type satisfies never
+    }
+  }
+}
+
+/**
+ * Близнецы: generic'и одной стрелки с одинаковыми границами, которые во всех сигнатурах стоят только вместе в одном пересечении (`$1 & $2`).
+ * Для вызывающего и для тела `$1 & $2` равно `$1`, поэтому второй generic сливаем с первым везде.
+ */
+const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>): ReadonlyArray<EmittedSignature> => {
+  // id → номера пересечений, в которые generic входит напрямую; -1 — любое другое вхождение
+  const places = new Map<number, Array<number>>()
+  let nextNode = 0
+
+  const place = (id: number, node: number) => {
+    places.set(id, [...(places.get(id) ?? []), node])
+  }
+
+  const walk = (t: ResolvedType): void => {
+    switch (t.kind) {
+      case 'arrow': {
+        t.params.forEach(walk)
+        walk(t.result)
+
+        return
+      }
+
+      case 'generic': {
+        place(t.id, -1)
+
+        return
+      }
+
+      case 'intersection': {
+        const node = nextNode++
+
+        for (const member of t.members) {
+          if (member.kind === 'generic') {
+            place(member.id, node)
+          } else {
+            walk(member)
+          }
+        }
+
+        return
+      }
+
+      case 'promise': {
+        walk(t.inner)
+
+        return
+      }
+
+      case 'union': {
+        t.members.forEach(walk)
+
+        return
+      }
+
+      case 'boolean':
+      case 'never':
+      case 'unknown':
+      case 'void': {
+        return
+      }
+
+      default: {
+        return t satisfies never
+      }
+    }
+  }
+
+  signatures.forEach((signature) => walk(signature.type))
+
+  const inBounds = new Set(signatures.flatMap((signature) => signature.generics.flatMap((generic) => getResolvedTypeGenerics(generic.upperBound).map((g) => g.id))))
+  const replacements = new Map<number, number>()
+
+  for (const signature of signatures) {
+    const kept: Array<Generic> = []
+
+    for (const generic of signature.generics) {
+      const mine = places.get(generic.id) ?? []
+
+      const twin = kept.find((other) => {
+        const theirs = places.get(other.id) ?? []
+
+        return mine.length > 0 && !mine.includes(-1) && !inBounds.has(generic.id) && !inBounds.has(other.id) && mine.length === theirs.length && mine.every((node, i) => node === theirs[i]) && resolvedTypesEqual(generic.upperBound, other.upperBound)
+      })
+
+      if (O.isSome(twin)) {
+        replacements.set(generic.id, twin.id)
+      } else {
+        kept.push(generic)
+      }
+    }
+  }
+
+  if (replacements.size === 0) {
+    return signatures
+  }
+
+  return signatures.map((signature) => ({
+    generics: signature.generics.filter((generic) => !replacements.has(generic.id)).map((generic) => ({ id: generic.id, upperBound: substituteGenerics(generic.upperBound, replacements) })),
+    type: substituteGenerics(signature.type, replacements),
+  }))
+}
+
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
 export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<string>>, shapes: ShapeBounds): EmittedSignature => {
   const state: EmitState = { bounds, generics: new Map(), owners, root, shapes }
@@ -1530,7 +1667,8 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
 
   const bounds = computeBounds(finalCooccurrences, owners, absorbed)
   const shapes = computeShapeBounds(emittedRoots, owners)
-  const signatures = new Map<Type, EmittedSignature>(emittedRoots.map((root) => [root.type, emitRoot(root, owners, bounds, shapes)]))
+  const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)))
+  const signatures = new Map<Type, EmittedSignature>(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
   const trace: SignaturesTrace = { absorbed, bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
 
