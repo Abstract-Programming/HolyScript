@@ -846,27 +846,25 @@ const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map
       continue
     }
 
-    // 3. неразличимые переменные: w всегда рядом с v, и v всегда рядом с w
-    for (const atom of positive) {
-      if (!atom.startsWith('v') || !negative.has(atom)) {
-        continue
-      }
+    // 3. v всегда рядом с w и в +, и в −: нижние границы v и так ограничены w, поэтому v можно заменить на w.
+    // Взаимные пары (w тоже всегда рядом с v) предпочитаем: это неразличимые переменные.
+    const candidates = Array.from(positive)
+      .filter((atom) => atom.startsWith('v') && negative.has(atom))
+      .map((atom) => Number(atom.slice(1)))
+      .filter((w) => w !== id && !substitutions.has(w) && rank(w) <= rank(id))
 
-      const w = Number(atom.slice(1))
-
-      if (w === id || substitutions.has(w) || rank(w) > rank(id)) {
-        continue
-      }
-
+    const mutual = (w: number) => {
       const wPositive = cooccurrences.get(occurrenceKey(w, positivePolarity))
       const wNegative = cooccurrences.get(occurrenceKey(w, negativePolarity))
       const back = `v${id}`
 
-      if ((O.isNone(wPositive) || wPositive.has(back)) && (O.isNone(wNegative) || wNegative.has(back))) {
-        substitutions.set(id, { id: w, kind: 'var' })
+      return (O.isNone(wPositive) || wPositive.has(back)) && (O.isNone(wNegative) || wNegative.has(back))
+    }
 
-        break
-      }
+    const [target] = candidates.toSorted((x, y) => Number(mutual(y)) - Number(mutual(x)) || rank(x) - rank(y) || x - y)
+
+    if (O.isSome(target)) {
+      substitutions.set(id, { id: target, kind: 'var' })
     }
   }
 
