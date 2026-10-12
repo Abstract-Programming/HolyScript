@@ -1560,7 +1560,14 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
 
   const promise = O.toArray(O.map(O.isSome(c.promise) && !keepImplied && state.shapes.implied.has(c.promise) ? O.none : c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
 
-  const members: Array<ResolvedType> = [...vars, ...prims, ...func, ...promise]
+  // `V extends F` уже влечёт `V & F`: форму, равную границе-форме переменной этой группы, не повторяем
+  const boundShapes = isPositivePolarity(polarity) || keepImplied
+    ? []
+    : Array.from(c.vars).filter((id) => !state.shapes.inlined.has(id)).flatMap((id) => state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true))
+
+  const notImplied = (type: ResolvedType) => !boundShapes.some((shape) => resolvedTypesEqual(shape, type))
+
+  const members: Array<ResolvedType> = [...vars, ...prims, ...func.filter(notImplied), ...promise.filter(notImplied)]
 
   return isPositivePolarity(polarity) ? resolvedUnion(members) : resolvedIntersection(members)
 }
