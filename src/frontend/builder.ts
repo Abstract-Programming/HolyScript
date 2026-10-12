@@ -1,5 +1,5 @@
 import { type ArrowType, arrowType, booleanType, isArrowType, isBooleanType, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, type PromiseType, promiseType, serializeType, type Type, typesEqual, typeVar, type TypeVar, voidType } from '../types.ts'
-import { getResolvedTypeGenerics, resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, resolvedPromise, resolvedTypesEqual, type ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
+import { getResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedBoolean, resolvedGeneric, resolvedIntersection, resolvedPromise, resolvedTypesEqual, type ResolvedType, resolvedUnion, resolvedUnknown, resolvedVoid } from '../resolved-types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, type Polarity, positivePolarity } from '../polarity.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -1601,16 +1601,19 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
 }
 
 /**
- * Близнецы: generic'и одной стрелки с одинаковыми границами, которые во всех сигнатурах стоят только вместе в одном пересечении (`$1 & $2`).
- * Для вызывающего и для тела `$1 & $2` равно `$1`, поэтому второй generic сливаем с первым везде.
+ * Лишние generic'и: α стрелки, который везде стоит только членом пересечений, где есть и β той же стрелки (`α & β`), и не ограничивает ничего сверх β
+ * (границы нет или она равна границе β). Пересечение даёт каждому члену весь кандидат, поэтому `α & β` равно β, и α заменяем на β везде.
  */
-const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>): ReadonlyArray<EmittedSignature> => {
+const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: ReadonlyArray<number>): ReadonlyArray<EmittedSignature> => {
   // id → номера пересечений, в которые generic входит напрямую; -1 — любое другое вхождение
   const places = new Map<number, Array<number>>()
   let nextNode = 0
 
+  const nodeMembers = new Map<number, Set<number>>()
+
   const place = (id: number, node: number) => {
     places.set(id, [...(places.get(id) ?? []), node])
+    nodeMembers.set(node, new Set([...(nodeMembers.get(node) ?? []), id]))
   }
 
   const walk = (t: ResolvedType): void => {
@@ -1667,27 +1670,33 @@ const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>): ReadonlyArray<
     }
   }
 
-  signatures.forEach((signature) => walk(signature.type))
+  // результат стрелки (глубина ≥ 1) не источник вывода: его считает TS по телу, поэтому там α безопасно заменяется на β
+  signatures.forEach((signature, i) => {
+    if ((depths[i] ?? 0) > 0 && signature.type.kind === 'arrow') {
+      signature.type.params.forEach(walk)
+    } else {
+      walk(signature.type)
+    }
+  })
 
   const inBounds = new Set(signatures.flatMap((signature) => signature.generics.flatMap((generic) => getResolvedTypeGenerics(generic.upperBound).map((g) => g.id))))
   const replacements = new Map<number, number>()
 
   for (const signature of signatures) {
-    const kept: Array<Generic> = []
+    const dropped = new Set<number>()
 
     for (const generic of signature.generics) {
       const mine = places.get(generic.id) ?? []
 
-      const twin = kept.find((other) => {
-        const theirs = places.get(other.id) ?? []
+      if (mine.length === 0 || mine.includes(-1) || inBounds.has(generic.id)) {
+        continue
+      }
 
-        return mine.length > 0 && !mine.includes(-1) && !inBounds.has(generic.id) && !inBounds.has(other.id) && mine.length === theirs.length && mine.every((node, i) => node === theirs[i]) && resolvedTypesEqual(generic.upperBound, other.upperBound)
-      })
+      const dominant = signature.generics.find((other) => other.id !== generic.id && !dropped.has(other.id) && mine.every((node) => nodeMembers.get(node)?.has(other.id) === true) && (isResolvedUnknown(generic.upperBound) || resolvedTypesEqual(generic.upperBound, other.upperBound)))
 
-      if (O.isSome(twin)) {
-        replacements.set(generic.id, twin.id)
-      } else {
-        kept.push(generic)
+      if (O.isSome(dominant)) {
+        replacements.set(generic.id, dominant.id)
+        dropped.add(generic.id)
       }
     }
   }
@@ -1695,6 +1704,15 @@ const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>): ReadonlyArray<
   if (replacements.size === 0) {
     return signatures
   }
+
+  // цепочки α → β → γ сворачиваем до конечного generic'а
+  const final = (id: number): number => {
+    const next = replacements.get(id)
+
+    return O.isSome(next) ? final(next) : id
+  }
+
+  replacements.forEach((_, id) => replacements.set(id, final(id)))
 
   return signatures.map((signature) => ({
     generics: signature.generics.filter((generic) => !replacements.has(generic.id)).map((generic) => ({ id: generic.id, upperBound: substituteGenerics(generic.upperBound, replacements) })),
@@ -1768,7 +1786,7 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
 
   const bounds = computeBounds(finalCooccurrences, owners, absorbed)
   const shapes = computeShapeBounds(emittedRoots, owners)
-  const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)))
+  const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth))
   const signatures = new Map<Type, EmittedSignature>(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
   const trace: SignaturesTrace = { absorbed, bounds, collapsed, collapseRounds, compacted, finalCooccurrences, finalRoots, owners, rounds, shapes }
