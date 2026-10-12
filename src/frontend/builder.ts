@@ -1501,6 +1501,43 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
   return resolvedGeneric(id, resolvedUnknown)
 }
 
+/**
+ * Параметр-union, где вместе стоят generic'и этой стрелки (выводятся из аргумента) и всё остальное (уже зафиксировано внешним вызовом),
+ * TS при выводе сокращает на совпавших членах: `(p0: $1 | $3)` при `$1 = string` даёт `$3` только остаток аргумента.
+ * Поэтому такой параметр разделяем на две части и пишем функцию пересечением стрелок: `(A | B) => R` ≡ `(A) => R & (B) => R`.
+ */
+const splitParam = (state: EmitState, param: Compact, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
+  // глобалы окружения инстанцируются одним вызовом; переменная, стоящая в той же группе сама по себе (`$4 & (p0: $4 | ..)`), выводится из всего аргумента
+  const isOwn = (id: number) => {
+    const owner = state.owners.get(id)
+
+    return O.isSome(owner) && (owner === state.root || (owner.depth === 0 && state.root.depth === 0))
+  }
+
+  const own = Array.from(param.vars).filter((id) => isOwn(id) && !naked.has(id) && !state.shapes.inlined.has(id))
+  const rest = Array.from(param.vars).filter((id) => !own.includes(id))
+
+  if (!isPositivePolarity(polarity) || own.length === 0 || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && O.isNone(param.promise))) {
+    return [emitGroup(state, param, polarity)]
+  }
+
+  return [
+    emitGroup(state, { func: O.none, prims: new Set(), promise: O.none, vars: new Set(own) }, polarity),
+    emitGroup(state, { func: param.func, prims: param.prims, promise: param.promise, vars: new Set(rest) }, polarity),
+  ]
+}
+
+const emitArrows = (state: EmitState, f: Func, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
+  const result = emitGroup(state, f.result, polarity)
+
+  // в негативной группе функция — вход, её параметры позитивны: их union'ы и надо раскладывать
+  const options = f.params.map((param) => isPositivePolarity(polarity) ? [emitGroup(state, param, flipPolarity(polarity))] : splitParam(state, param, flipPolarity(polarity), naked))
+
+  const combinations = options.reduce<ReadonlyArray<ReadonlyArray<ResolvedType>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
+
+  return combinations.map((params) => resolvedArrow(params, result))
+}
+
 const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied = false): ResolvedType => {
   // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем
   const implied = new Set<string>()
@@ -1519,10 +1556,7 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
     .filter((p) => !implied.has(`p${p}`))
     .map((p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
 
-  const func = O.toArray(O.map(O.isSome(c.func) && !keepImplied && state.shapes.implied.has(c.func) ? O.none : c.func, (f) => resolvedArrow(
-    f.params.map((param) => emitGroup(state, param, flipPolarity(polarity))),
-    emitGroup(state, f.result, polarity),
-  )))
+  const func = O.toArray(O.map(O.isSome(c.func) && !keepImplied && state.shapes.implied.has(c.func) ? O.none : c.func, (f) => emitArrows(state, f, polarity, c.vars))).flat()
 
   const promise = O.toArray(O.map(O.isSome(c.promise) && !keepImplied && state.shapes.implied.has(c.promise) ? O.none : c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
 
