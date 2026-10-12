@@ -1139,6 +1139,14 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
 export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, roots: ReadonlyArray<Root>): Map<number, number> => {
   const rank = rankOf(owners)
   const colors = computeSymmetryColors(roots)
+
+  const deepest = new Map<number, number>()
+
+  for (const root of roots) {
+    for (const id of collectVars(root.compact, new Set())) {
+      deepest.set(id, Math.max(deepest.get(id) ?? 0, root.depth))
+    }
+  }
   const positive = (id: number) => cooccurrences.get(occurrenceKey(id, positivePolarity))
   const negative = (id: number) => cooccurrences.get(occurrenceKey(id, negativePolarity))
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).toSorted((x, y) => x - y)
@@ -1172,8 +1180,9 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
       continue
     }
 
-    // слот: самый внешний; при равенстве — тот, на который приходит больше негативных вхождений
-    const [slot] = members.toSorted((x, y) => rank(x) - rank(y) || (negative(y)?.size ?? 0) - (negative(x)?.size ?? 0) || x - y)
+    // слот: самый внешний; при равенстве — тот, что встречается глубже (поглощённый остаётся на своей глубине и не отменяет поглощение),
+    // затем — тот, на который приходит больше негативных вхождений
+    const [slot] = members.toSorted((x, y) => rank(x) - rank(y) || (deepest.get(y) ?? 0) - (deepest.get(x) ?? 0) || (negative(y)?.size ?? 0) - (negative(x)?.size ?? 0) || x - y)
 
     for (const id of members) {
       if (O.isSome(slot) && id !== slot) {
