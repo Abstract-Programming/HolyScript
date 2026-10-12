@@ -715,6 +715,40 @@ const collectOwnVars = (root: Compact): Set<number> => {
   return own
 }
 
+/**
+ * Переменные, которые стоят позитивно в собственной сигнатуре стрелки-владельца (в параметрах колбэков, которые принимает стрелка).
+ * Только по таким позициям TS выводит переменную контравариантно и собирает union из аргументов.
+ */
+const collectOwnPositiveVars = (root: Root): Set<number> => {
+  const found = new Set<number>()
+
+  const walk = (c: Compact, polarity: Polarity) => {
+    if (isPositivePolarity(polarity)) {
+      c.vars.forEach((id) => found.add(id))
+    }
+
+    if (O.isSome(c.func)) {
+      c.func.params.forEach((param) => walk(param, flipPolarity(polarity)))
+      walk(c.func.result, polarity)
+    }
+
+    O.map(c.promise, (promise) => walk(promise, polarity))
+  }
+
+  if (root.depth === 0) {
+    walk(root.compact, root.polarity)
+  } else if (O.isSome(root.compact.func)) {
+    root.compact.func.params.forEach((param) => walk(param, flipPolarity(root.polarity)))
+
+    // результат-стрелку эмитит собственный корень
+    if (isPositivePolarity(root.polarity)) {
+      root.compact.func.result.vars.forEach((id) => found.add(id))
+    }
+  }
+
+  return found
+}
+
 export const computeOwners = (roots: ReadonlyArray<Root>): Owners => {
   const owners = new Map<number, Root>()
 
@@ -990,7 +1024,17 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     return O.isSome(target) ? representative(target) : id
   }
 
-  for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate))) {
+  // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
+  // Иначе (`c: $1, d: $2` и union `$1 | $2` глубже) переменные принимают разные типы, и union остаётся как есть.
+  const cooccurrences = analyze(roots)
+
+  const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
+    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+
+    return O.isNone(negative) || ids.every((other) => negative.has(`v${other}`))
+  })
+
+  for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && indistinguishable(candidate.ids))) {
     const [head, ...tail] = ids
 
     for (const id of tail) {
@@ -1138,6 +1182,14 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
  */
 export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, roots: ReadonlyArray<Root>): Map<number, number> => {
   const rank = rankOf(owners)
+
+  // слот должен выводиться контравариантно (из параметра колбэка), иначе `c: $1, d: $2 extends $1` не соберёт union из аргументов
+  // все глобалы инстанцируются одним вызовом окружения, поэтому для них подходит положительное вхождение в любом глобале
+  const ownPositive = new Set(roots.flatMap((root) => Array.from(collectOwnPositiveVars(root)).filter((id) => {
+    const owner = owners.get(id)
+
+    return O.isSome(owner) && (owner === root || (owner.depth === 0 && root.depth === 0))
+  })))
   const colors = computeSymmetryColors(roots)
 
   const deepest = new Map<number, number>()
@@ -1180,9 +1232,15 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
       continue
     }
 
+    const candidates = members.filter((id) => ownPositive.has(id))
+
+    if (candidates.length === 0) {
+      continue
+    }
+
     // слот: самый внешний; при равенстве — тот, что встречается глубже (поглощённый остаётся на своей глубине и не отменяет поглощение),
     // затем — тот, на который приходит больше негативных вхождений
-    const [slot] = members.toSorted((x, y) => rank(x) - rank(y) || (deepest.get(y) ?? 0) - (deepest.get(x) ?? 0) || (negative(y)?.size ?? 0) - (negative(x)?.size ?? 0) || x - y)
+    const [slot] = candidates.toSorted((x, y) => rank(x) - rank(y) || (deepest.get(y) ?? 0) - (deepest.get(x) ?? 0) || (negative(y)?.size ?? 0) - (negative(x)?.size ?? 0) || x - y)
 
     for (const id of members) {
       if (O.isSome(slot) && id !== slot) {
