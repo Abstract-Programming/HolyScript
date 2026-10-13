@@ -106,6 +106,11 @@ const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
     return
   }
 
+  // значение не может быть одновременно функцией и промисом: такое пересечение нельзя получить ни из какого выражения
+  if (typeVariable.upperBounds.some((b) => (isArrowType(b) && isPromiseType(bound)) || (isPromiseType(b) && isArrowType(bound)))) {
+    throw new Error('Arrow to Promise equality')
+  }
+
   typeVariable.upperBounds.push(bound)
 
   for (const lower of typeVariable.lowerBounds) {
