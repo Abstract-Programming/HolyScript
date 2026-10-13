@@ -935,6 +935,99 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
   }
 }
 
+// MODULE Promise bound inlining
+
+// SECTION Library
+
+const cloneCompact = (c: Compact): Compact => ({
+  func: O.map(c.func, (f) => ({ params: f.params.map(cloneCompact), result: cloneCompact(f.result) })),
+  prims: new Set(c.prims),
+  promise: O.map(c.promise, cloneCompact),
+  vars: new Set(c.vars),
+})
+
+/**
+ * Переменная v, которая негативно встречается ровно один раз рядом с промисом (`$2 & Promise<$1>`),
+ * а позитивно только членом union'а параметра колбэка (`$1 | $2`), заменяется самим промисом: `$1 | Promise<$1>` и `Promise<$1>`.
+ * Это проще, чем `$2 extends $1`; общность теряется только для результата, который строго уже промиса.
+ * Только для корней глубины 0: внешняя переменная не должна оказаться в более глубокой области.
+ */
+export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+  type Occurrence = { demand: boolean, group: Compact, root: Root }
+
+  const negative = new Map<number, Array<Occurrence>>()
+  const positive = new Map<number, Array<Occurrence>>()
+
+  const visit = (c: Compact, polarity: Polarity, root: Root, demand: boolean) => {
+    const occurrences = isPositivePolarity(polarity) ? positive : negative
+
+    for (const id of c.vars) {
+      occurrences.set(id, [...(occurrences.get(id) ?? []), { demand, group: c, root }])
+    }
+
+    if (O.isSome(c.func)) {
+      for (const param of c.func.params) {
+        visit(param, flipPolarity(polarity), root, !isPositivePolarity(polarity))
+      }
+
+      visit(c.func.result, polarity, root, false)
+    }
+
+    if (O.isSome(c.promise)) {
+      visit(c.promise, polarity, root, false)
+    }
+  }
+
+  for (const root of roots) {
+    visit(root.compact, root.polarity, root, false)
+  }
+
+  const dropped = new Set<number>()
+  const additions = new Map<Compact, Compact>()
+
+  for (const id of Array.from(negative.keys()).toSorted((x, y) => x - y)) {
+    const [only, ...rest] = negative.get(id) ?? []
+    const demanded = positive.get(id) ?? []
+
+    if (O.isNone(only) || rest.length > 0 || O.isNone(only.group.promise) || only.root.depth !== 0 || demanded.length === 0) {
+      continue
+    }
+
+    const shape = only.group.promise
+
+    const fits = demanded.every(({ demand, group, root }) => demand && root.depth === 0 && group.vars.size + group.prims.size >= 2 && O.isNone(group.promise) && !additions.has(group))
+
+    const shapeVars = collectVars(shape, new Set())
+
+    if (!fits || shapeVars.has(id) || Array.from(shapeVars).some((w) => dropped.has(w))) {
+      continue
+    }
+
+    dropped.add(id)
+
+    for (const { group } of demanded) {
+      additions.set(group, shape)
+    }
+  }
+
+  if (dropped.size === 0) {
+    return roots
+  }
+
+  const rewrite = (c: Compact): Compact => {
+    const addition = additions.get(c)
+
+    return {
+      func: O.map(c.func, (f) => ({ params: f.params.map(rewrite), result: rewrite(f.result) })),
+      prims: c.prims,
+      promise: O.isSome(addition) ? cloneCompact(addition) : O.map(c.promise, rewrite),
+      vars: new Set(Array.from(c.vars).filter((id) => !dropped.has(id))),
+    }
+  }
+
+  return roots.map((root) => ({ ...root, compact: rewrite(root.compact) }))
+}
+
 // MODULE Union collapse
 
 // SECTION Library
@@ -1525,7 +1618,11 @@ const splitParam = (state: EmitState, param: Compact, polarity: Polarity, naked:
   const own = Array.from(param.vars).filter((id) => isOwn(id) && !naked.has(id) && !state.shapes.inlined.has(id))
   const rest = Array.from(param.vars).filter((id) => !own.includes(id))
 
-  if (!isPositivePolarity(polarity) || own.length === 0 || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && O.isNone(param.promise))) {
+  // `$1 | Promise<$1>`: TS сначала сопоставляет промис с `Promise<$1>`, остаток достаётся самой переменной, поэтому разделение не нужно
+  const promiseVars = O.isSome(param.promise) ? collectVars(param.promise, new Set()) : new Set<number>()
+  const selfPromise = rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && own.every((id) => promiseVars.has(id))
+
+  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && O.isNone(param.promise))) {
     return [emitGroup(state, param, polarity)]
   }
 
@@ -1780,8 +1877,10 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const rounds: Array<SimplifyRound> = []
   const collapseRounds: Array<SimplifyRound> = []
   const simplified = simplify(compacted, rounds)
-  const { introduced: collapsed, roots: splitRoots } = splitUnions(simplified, computeOwners(simplified))
-  const finalRoots = splitRoots === simplified ? simplified : simplify(splitRoots, collapseRounds)
+  const inlinedRoots = inlinePromiseBounds(simplified)
+  const preSplit = inlinedRoots === simplified ? simplified : simplify(inlinedRoots, collapseRounds)
+  const { introduced: collapsed, roots: splitRoots } = splitUnions(preSplit, computeOwners(preSplit))
+  const finalRoots = splitRoots === preSplit ? preSplit : simplify(splitRoots, collapseRounds)
 
   const finalCooccurrences = analyze(finalRoots)
   // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
