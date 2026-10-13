@@ -1618,9 +1618,17 @@ const splitParam = (state: EmitState, param: Compact, polarity: Polarity, naked:
   const own = Array.from(param.vars).filter((id) => isOwn(id) && !naked.has(id) && !state.shapes.inlined.has(id))
   const rest = Array.from(param.vars).filter((id) => !own.includes(id))
 
-  // `$1 | Promise<$1>`: TS сначала сопоставляет промис с `Promise<$1>`, остаток достаётся самой переменной, поэтому разделение не нужно
-  const promiseVars = O.isSome(param.promise) ? collectVars(param.promise, new Set()) : new Set<number>()
-  const selfPromise = rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && own.every((id) => promiseVars.has(id))
+  // `$1 | Promise<$1>`: TS сначала сопоставляет промис с `Promise<$1>`, остаток достаётся самой переменной, поэтому разделение не нужно.
+  // Переменная, заменённая своей формой-промисом, в группе тоже выглядит как `Promise<$1>`.
+  const inlinedRest = rest.filter((id) => state.shapes.inlined.has(id))
+  const shapes = inlinedRest.flatMap((id) => state.shapes.bounds.get(id) ?? [])
+  const promises = [...O.toArray(param.promise), ...shapes.flatMap((shape) => O.toArray(shape.promise))]
+
+  const selfPromise = rest.length === inlinedRest.length
+    && param.prims.size === 0
+    && O.isNone(param.func)
+    && shapes.every((shape) => O.isNone(shape.func))
+    && own.every((id) => promises.some((promise) => collectVars(promise, new Set()).has(id)))
 
   if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && O.isNone(param.promise))) {
     return [emitGroup(state, param, polarity)]
@@ -1655,7 +1663,7 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
     }
   }
 
-  const vars = Array.from(c.vars).filter((id) => !implied.has(`v${id}`)).map((id) => emitVar(state, id))
+  const vars = Array.from(c.vars).filter((id) => !implied.has(`v${id}`)).toSorted((x, y) => Number(state.shapes.inlined.has(x)) - Number(state.shapes.inlined.has(y))).map((id) => emitVar(state, id))
 
   const prims = Array.from(c.prims)
     .filter((p) => !implied.has(`p${p}`))
