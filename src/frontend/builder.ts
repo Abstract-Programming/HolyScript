@@ -955,6 +955,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
 
   const candidates: Array<Candidate> = []
   const positiveGroups = new Map<number, Set<Compact>>()
+  // группы с промисом: переменные группы и переменные внутри промиса
+  const shapedGroups: Array<{ shape: ReadonlySet<number>, vars: ReadonlySet<number> }> = []
 
   // depth — глубина стрелки, в чьей собственной сигнатуре лежит группа; split нужен, только если владелец переменных — эта же стрелка
   const collect = (group: Compact, depth: number) => {
@@ -982,6 +984,10 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
       }
     }
 
+    if (O.isSome(c.promise)) {
+      shapedGroups.push({ shape: collectVars(c.promise, new Set()), vars: c.vars })
+    }
+
     if (O.isSome(c.func)) {
       for (const param of c.func.params) {
         if (!isPositivePolarity(polarity)) {
@@ -1005,7 +1011,11 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
   }
 
   // Участник исчезает только если все его позитивные вхождения — в разделяемых группах; иначе группа склеивается в одну переменную.
-  let eligible = new Set(candidates.filter(({ sameDepth }) => sameDepth))
+  // Участники, чья группа несёт промис со ссылкой на участника (`$2 & Promise<$1>` при union `$1 | $2`), не разделяются:
+  // замена на общую переменную дала бы `$3 & Promise<$3>`, т.е. фактически never (для стрелок `$1 & (($1) => $1)` выполнимо).
+  const interdependent = ({ ids }: Candidate) => shapedGroups.some(({ shape, vars }) => ids.some((id) => vars.has(id)) && ids.some((id) => shape.has(id)))
+
+  let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate)))
 
   for (let changed = true; changed;) {
     const next = new Set(Array.from(eligible).filter(({ ids }) => ids.every((id) => Array.from(positiveGroups.get(id) ?? []).every((group) => Array.from(eligible).some((candidate) => candidate.group === group && candidate.ids.includes(id))))))
