@@ -555,11 +555,20 @@ const mergeCompacts = (a: Compact, b: Compact, polarity: Polarity): Compact => (
 })
 
 const mergeFuncs = (a: Func, b: Func, polarity: Polarity) => {
-  if (a.params.length !== b.params.length) {
+  if (a.params.length === b.params.length) {
+    return mergeFuncsParams(a, b, polarity)
+  }
+
+  // Объединение значений: функция с меньшим числом параметров годится везде, где передаётся больше (лишние аргументы игнорируются),
+  // поэтому её недостающие параметры — пустые группы. Пересечение — это вызовы одного значения с разным числом аргументов: ошибка.
+  if (!isPositivePolarity(polarity)) {
     throw new Error('Arrow cardinality error')
   }
 
-  return mergeFuncsParams(a, b, polarity)
+  const size = Math.max(a.params.length, b.params.length)
+  const pad = (f: Func): Func => ({ params: [...f.params, ...Array.from({ length: size - f.params.length }, createCompact)], result: f.result })
+
+  return mergeFuncsParams(pad(a), pad(b), polarity)
 }
 
 const mergeFuncsParams = (a: Func, b: Func, polarity: Polarity) => ({
