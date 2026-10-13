@@ -6,6 +6,11 @@ import { compileSourceCode } from './compiler.ts'
 
 const prepareExpectedOutput = (string: string) => string.split('\n').map(line => line.slice(4)).join('\n').trim()
 
+// Вывод принимает все корректные вызовы и отвергает некорректные (помечены `@ts-expect-error`): иначе вывод стал менее или более общим
+const assertAcceptsCallers = async (compiledSourceCode: string, callers: string) => {
+  assertEquals(await isValidTypescriptCode(`${compiledSourceCode}\n\n${prepareExpectedOutput(callers)}`), true)
+}
+
 // SECTION Tests
 
 Deno.test('Case 1 test', async () => {
@@ -1308,6 +1313,16 @@ Deno.test('Case 51 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    type Fn = (x: any) => unknown
+    const b0 = (p: Fn) => {}
+    const c0 = (x: any) => (y: any) => {}
+
+    $a({ d: (x: string | typeof b0) => {}, e: 'x' })(b0)(c0)
+    // @ts-expect-error d does not accept b
+    $a({ d: (x: string) => {}, e: 'x' })(b0)
+  `)
 })
 
 Deno.test('Case 52 test', async () => {
@@ -1368,6 +1383,16 @@ Deno.test('Case 53 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    type D = (x: number) => string
+    const d0: D = (x) => String(x)
+    type K = (x: K | D) => (y: K) => unknown
+    declare const k: K
+    const b0 = (p: K) => {}
+
+    $a({ d: d0, e: 1 })(b0)(k)
+  `)
 })
 
 Deno.test('Case 54 test', async () => {
@@ -1440,6 +1465,17 @@ Deno.test('Case 56 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const b: (x: string | number) => unknown
+
+    $a('', 3)(b)
+    $a(1, 2)((x: number) => 1)
+    // @ts-expect-error b does not accept c
+    $a('', 3)((x: number) => 1)
+    // @ts-expect-error b does not accept d
+    $a('', 3)((x: string) => 1)
+  `)
 })
 
 Deno.test('Case 57 test', async () => {
@@ -1463,6 +1499,19 @@ Deno.test('Case 57 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const b: (x: string | number | boolean) => unknown
+
+    $a(1, '')(b)('')
+    $a(1, '')(b)(true)
+    // @ts-expect-error b does not accept e
+    $a(1, '')((x: string | number) => 1)(true)
+    // @ts-expect-error b does not accept c
+    $a(1, '')((x: string) => 1)('')
+    // @ts-expect-error e is not accepted by b
+    $a(1, '')(b)({})
+  `)
 })
 
 Deno.test('Case 58 test', async () => {
@@ -1730,6 +1779,13 @@ Deno.test('Case 72 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const e = ((x: unknown) => 1) as ((x: unknown) => number)
+    const r: number = $a({ e })(0)
+    // @ts-expect-error e does not accept functions
+    $a({ e: ((x: string) => 1) as (x: string) => number })
+  `)
 })
 
 Deno.test('Case 73 test', async () => {
@@ -3301,6 +3357,23 @@ Deno.test('Case 154 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const arr: number[] = [1, 2]
+    const ok: string[] = $mapArray({
+      emptyArray: () => [] as string[],
+      getByIndex: (a: number[], i: number) => a[i] as number,
+      length: (a: number[]) => a.length,
+      next: (i: number) => i + 1,
+      push: (r: string[], x: string) => r.push(x),
+      reached: (i: number, e: number) => i >= e,
+      start: 0,
+    })(arr, (x: number) => String(x))
+    // @ts-expect-error next must return the index type
+    $mapArray({ emptyArray: () => [] as string[], getByIndex: (a: number[], i: number) => a[i] as number, length: (a: number[]) => a.length, next: (i: number) => 'x', push: (r: string[], x: string) => r.push(x), reached: (i: number, e: number) => i >= e, start: 0 })
+    // @ts-expect-error push must accept func results
+    $mapArray({ emptyArray: () => [] as string[], getByIndex: (a: number[], i: number) => a[i] as number, length: (a: number[]) => a.length, next: (i: number) => i + 1, push: (r: string[], x: string) => r.push(x), reached: (i: number, e: number) => i >= e, start: 0 })(arr, (x: number) => x)
+  `)
 })
 
 Deno.test('Case 155 test ', async () => {
@@ -3373,6 +3446,23 @@ Deno.test('Case 157 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const b: (x: number | Promise<number>) => void
+    declare const c: () => Promise<number>
+    declare const bu: (x: unknown) => void
+    declare const bw: (x: number | string | Promise<number>) => void
+    declare const bs: (x: string | Promise<number>) => void
+    declare const cs: () => Promise<string>
+    declare const bst: (x: string | Promise<string>) => void
+
+    $a({ b, c })
+    $a({ b: bu, c })
+    $a({ b: bw, c })
+    $a({ b: bst, c: cs })
+    // @ts-expect-error b does not accept the awaited number
+    $a({ b: bs, c })
+  `)
 })
 
 Deno.test('Case 158 test', async () => {
@@ -3800,6 +3890,17 @@ Deno.test('Case 174 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const f = $a({ c: (x: number | Promise<number>) => 1 })
+    void f(() => Promise.resolve(1))
+    const g = $a({ c: (x: unknown) => 1 })
+    void g(() => Promise.resolve('s'))
+    const h = $a({ c: (x: number | string | Promise<number>) => 1 })
+    void h(() => Promise.resolve(1))
+    // @ts-expect-error c does not accept the awaited number
+    void $a({ c: (x: string | Promise<number>) => 1 })(() => Promise.resolve(1))
+  `)
 })
 
 Deno.test('Case 175 test', async () => {
@@ -4432,6 +4533,16 @@ Deno.test('Case 198 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const f = () => 1
+
+    $a({ c: f, d: f })
+    // @ts-expect-error c must be callable
+    $a({ c: 1, d: 1 })
+    // @ts-expect-error d must be callable too
+    $a({ c: f, d: 2 })
+  `)
 })
 
 Deno.test('Case 199 test', async () => {
@@ -4714,6 +4825,17 @@ Deno.test('Case 208 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const d1: (cb: (x: number) => string | number) => string
+    declare const d2: (cb: (x: number) => number) => number
+    declare const d3: (cb: (x: number) => string) => string
+
+    $a({ d: d1 })
+    $a({ d: d2 })
+    // @ts-expect-error cb returns the number it receives, d3 accepts only strings
+    $a({ d: d3 })
+  `)
 })
 
 Deno.test('Case 209 test', async () => {
@@ -4737,6 +4859,17 @@ Deno.test('Case 209 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const d1: (cb: (x: number) => string | number) => string
+    declare const d2: (cb: (x: number) => number) => number
+    declare const d3: (cb: (x: number) => string) => string
+
+    $a({ d: d1 })
+    $a({ d: d2 })
+    // @ts-expect-error cb returns the number it receives, d3 accepts only strings
+    $a({ d: d3 })
+  `)
 })
 
 Deno.test('Case 210 test', async () => {
