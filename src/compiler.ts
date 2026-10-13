@@ -16,13 +16,14 @@ import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
-import { dumpDebug, dumpPipelineDebug } from './debug.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
 import { Type } from './types.ts'
+
+// import { dumpDebug, dumpPipelineDebug } from './debug.ts'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -140,7 +141,7 @@ export const compileSourceCode = (sourceCode: string) => {
       refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, rootConst,
     )
 
-    console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
+    // console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
     const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
 
@@ -172,13 +173,13 @@ export const compileSourceCode = (sourceCode: string) => {
       termsTypes,
     }
 
-    console.log(dumpPipelineDebug({
-      generateCode: () => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]])),
-      globalsTypes,
-      signatures,
-      termsTypes,
-      trace,
-    }))
+    // console.log(dumpPipelineDebug({
+    //   generateCode: () => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]])),
+    //   globalsTypes,
+    //   signatures,
+    //   termsTypes,
+    //   trace,
+    // }))
 
     return E.right(([rootConst, codegenData] as const))
   })
