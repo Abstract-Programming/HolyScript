@@ -1,5 +1,5 @@
 import type { Atom, Compact, Cooccurrences, EmittedSignature, Generic, Owners, Root as SignatureRoot, SignaturesTrace, SimplifyRound, Substitution } from './frontend/builder.ts'
-import { atomLabel } from './frontend/builder.ts'
+import { appTraits, argPolarity, atomLabel } from './frontend/builder.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarity.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
@@ -550,7 +550,7 @@ const serializeCompact = (compact: Compact, polarity: Polarity): string => {
     ...Array.from(compact.vars).toSorted((x, y) => x - y).map((id) => `$${id}`),
     ...Array.from(compact.prims).toSorted((x, y) => x.localeCompare(y)),
     ...O.toArray(O.map(compact.func, (func) => `((${func.params.map((param) => serializeCompact(param, flipPolarity(polarity))).join(', ')}) => ${serializeCompact(func.result, polarity)})`)),
-    ...O.toArray(O.map(compact.promise, (promise) => `Promise<${serializeCompact(promise, polarity)}>`)),
+    ...Array.from(compact.apps, ([kind, args]) => `${appTraits[kind].name}<${args.map((arg, index) => serializeCompact(arg, argPolarity(kind, index, polarity))).join(', ')}>`),
   ]
 
   if (members.length === 0) {

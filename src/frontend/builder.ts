@@ -101,13 +101,20 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
   return type satisfies never
 }
 
+type ShapeKind = 'arrow' | AppKind
+
+const typeShapeKind = (type: Type): ShapeKind | undefined => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : undefined
+
+/** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
+const shapesConflict = (a: ShapeKind | undefined, b: ShapeKind | undefined) => O.isSome(a) && O.isSome(b) && a !== b
+
 const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type) => {
   if (typeVariable.upperBounds.some((b) => typesEqual(b, bound))) {
     return
   }
 
-  // значение не может быть одновременно функцией и промисом: такое пересечение нельзя получить ни из какого выражения
-  if (typeVariable.upperBounds.some((b) => (isArrowType(b) && isPromiseType(bound)) || (isPromiseType(b) && isArrowType(bound)))) {
+  // значение не может иметь две несовместимые формы (функция и промис): такое пересечение нельзя получить ни из какого выражения
+  if (typeVariable.upperBounds.some((b) => shapesConflict(typeShapeKind(b), typeShapeKind(bound)))) {
     throw new Error('Arrow to Promise equality')
   }
 
@@ -528,15 +535,33 @@ type Func = { params: Array<Compact>, result: Compact }
 
 /** Одна группа: один ⊔ (positivePolarity) или один ⊓ (negativePolarity). */
 export type Compact = {
+  apps: Apps
   func?: Func
   prims: ReadonlySet<Prim>
-  promise?: Compact
   vars: ReadonlySet<number>
 }
 
+export type Variance = 'contravariant' | 'covariant'
+
+/**
+ * Конструкторы типов с аргументами, кроме стрелки (`Promise<T>`; позже Iterable, Array, Generator, AsyncIterable, AsyncGenerator).
+ * Все алгоритмы работают с ними через эту таблицу: арность и вариантность аргументов задаются здесь, а не в коде алгоритмов.
+ * `unionInlinable`: TS сначала сопоставляет значение с `Ctor<$1>`, остаток достаётся самой переменной (`$1 | Ctor<$1>`).
+ */
+export type AppKind = 'promise'
+
+export const appTraits: Record<AppKind, { name: string, unionInlinable: boolean, variances: ReadonlyArray<Variance> }> = {
+  promise: { name: 'Promise', unionInlinable: true, variances: ['covariant'] },
+}
+
+/** Аргументы применения конструктора по виду конструктора; у одной группы не больше одного применения каждого вида. */
+export type Apps = ReadonlyMap<AppKind, ReadonlyArray<Compact>>
+
+export type App = { args: ReadonlyArray<Compact>, kind: AppKind }
+
 // SECTION Library
 
-const createCompact = (): Compact => ({ func: O.none, prims: new Set(), vars: new Set() })
+const createCompact = (): Compact => ({ apps: new Map(), func: O.none, prims: new Set(), vars: new Set() })
 
 const occurrenceKey = (id: number, polarity: Polarity) => `${id}${polarity}`
 
@@ -561,19 +586,38 @@ const atomPrim = (atom: PrimAtom) => atom.slice(1) as Prim
 
 export const atomLabel = (atom: Atom) => isVarAtom(atom) ? `$${atomId(atom)}` : atomPrim(atom)
 
+/** Полярность аргумента `index` конструктора `kind` в группе полярности `polarity`. */
+export const argPolarity = (kind: AppKind, index: number, polarity: Polarity) => appTraits[kind].variances[index] === 'covariant' ? polarity : flipPolarity(polarity)
+
+const appsOf = (c: Compact): ReadonlyArray<App> => Array.from(c.apps, ([kind, args]) => ({ args, kind }))
+
+const createApps = (...apps: ReadonlyArray<App>): Apps => new Map(apps.map(({ args, kind }) => [kind, args]))
+
 /**
  * Слияние двух групп одной полярности `pol`.
  * Атомы объединяются как множества (и для ⊔, и для ⊓).
  * (a→b) ⊔ (c→d) = (a⊓c)→(b⊔d);  (a→b) ⊓ (c→d) = (a⊔c)→(b⊓d):
  * параметры сливаются с противоположной полярностью.
- * Promise ковариантен: полярность сохраняется.
+ * Аргументы конструкторов сливаются по их вариантности (Promise ковариантен: полярность сохраняется).
  */
 const mergeCompacts = (a: Compact, b: Compact, polarity: Polarity): Compact => ({
+  apps: mergeApps(a.apps, b.apps, polarity),
   func: O.isSome(a.func) ? O.isSome(b.func) ? mergeFuncs(a.func, b.func, polarity) : a.func : b.func,
   prims: new Set([...a.prims, ...b.prims]),
-  promise: O.isSome(a.promise) ? O.isSome(b.promise) ? mergeCompacts(a.promise, b.promise, polarity) : a.promise : b.promise,
   vars: new Set([...a.vars, ...b.vars]),
 })
+
+const mergeApps = (a: Apps, b: Apps, polarity: Polarity): Apps => {
+  const merged = new Map(a)
+
+  for (const [kind, args] of b) {
+    const mine = merged.get(kind)
+
+    merged.set(kind, O.isSome(mine) ? zipArrays(mine, args, (x, y) => [x, y] as const).map(([x, y], index) => mergeCompacts(x, y, argPolarity(kind, index, polarity))) : args)
+  }
+
+  return merged
+}
 
 const mergeFuncs = (a: Func, b: Func, polarity: Polarity) => {
   if (a.params.length === b.params.length) {
@@ -623,8 +667,8 @@ const createDisjointSets = () => {
   return { find, union }
 }
 
-/** Роль группы в родителе: корень, параметр функции, результат функции или содержимое промиса. */
-type GroupRole = 'param' | 'promise' | 'result' | 'root'
+/** Роль группы в родителе: корень, параметр функции, результат функции или аргумент конструктора. */
+type GroupRole = 'arg' | 'param' | 'result' | 'root'
 
 /** Обход всех групп сверху вниз с полярностью: параметры меняют полярность, результат и промис сохраняют. */
 const walkCompact = (c: Compact, polarity: Polarity, visit: (group: Compact, polarity: Polarity, role: GroupRole) => void, role: GroupRole = 'root') => {
@@ -638,17 +682,19 @@ const walkCompact = (c: Compact, polarity: Polarity, visit: (group: Compact, pol
     walkCompact(c.func.result, polarity, visit, 'result')
   }
 
-  if (O.isSome(c.promise)) {
-    walkCompact(c.promise, polarity, visit, 'promise')
+  for (const { args, kind } of appsOf(c)) {
+    args.forEach((arg, index) => {
+      walkCompact(arg, argPolarity(kind, index, polarity), visit, 'arg')
+    })
   }
 }
 
-type MappedChildren = { func: Func | undefined, promise: Compact | undefined }
+type MappedChildren = { apps: Apps, func: Func | undefined }
 
-/** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и промис и полярность группы. */
+/** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и применения конструкторов и полярность группы. */
 const mapCompact = (c: Compact, rebuild: (group: Compact, mapped: MappedChildren, polarity: Polarity) => Compact, polarity: Polarity = positivePolarity): Compact => rebuild(c, {
+  apps: new Map(appsOf(c).map(({ args, kind }) => [kind, args.map((arg, index) => mapCompact(arg, rebuild, argPolarity(kind, index, polarity)))])),
   func: O.map(c.func, (f) => ({ params: f.params.map((param) => mapCompact(param, rebuild, flipPolarity(polarity))), result: mapCompact(f.result, rebuild, polarity) })),
-  promise: O.map(c.promise, (promise) => mapCompact(promise, rebuild, polarity)),
 }, polarity)
 
 // MODULE Type compact
@@ -699,7 +745,7 @@ const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): 
 
 const compactPromise = (state: CompactState, type: PromiseType, polarity: Polarity): Compact => ({
   ...createCompact(),
-  promise: compactType(state, type.inner, polarity),
+  apps: createApps({ args: [compactType(state, type.inner, polarity)], kind: 'promise' }),
 })
 
 const compactType = (state: CompactState, type: Type, polarity: Polarity): Compact => {
@@ -762,7 +808,9 @@ export type Owners = ReadonlyMap<number, Root>
 
 const collectVars = (c: Compact, into: Set<number>): Set<number> => {
   walkCompact(c, positivePolarity, (group) => {
-    group.vars.forEach((id) => into.add(id))
+    for (const id of group.vars) {
+      into.add(id)
+    }
   })
 
   return into
@@ -772,7 +820,9 @@ const collectVars = (c: Compact, into: Set<number>): Set<number> => {
 const collectPositiveVars = (c: Compact, polarity: Polarity, into: Set<number>) => {
   walkCompact(c, polarity, (group, groupPolarity) => {
     if (isPositivePolarity(groupPolarity)) {
-      group.vars.forEach((id) => into.add(id))
+      for (const id of group.vars) {
+        into.add(id)
+      }
     }
   })
 }
@@ -782,8 +832,13 @@ const collectResultVars = (c: Compact, into: Set<number>) => {
     into.add(v)
   }
 
-  if (O.isSome(c.promise)) {
-    collectResultVars(c.promise, into)
+  // результат стрелки вместе с ковариантными аргументами конструкторов (`Promise<$1>`)
+  for (const { args, kind } of appsOf(c)) {
+    args.forEach((arg, index) => {
+      if (appTraits[kind].variances[index] === 'covariant') {
+        collectResultVars(arg, into)
+      }
+    })
   }
 }
 
@@ -985,19 +1040,19 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
   }
 }
 
-// MODULE Promise bound inlining
+// MODULE App bound inlining
 
 // SECTION Library
 
 const cloneCompact = (root: Compact): Compact => mapCompact(root, (c, mapped) => ({ ...mapped, prims: new Set(c.prims), vars: new Set(c.vars) }))
 
 /**
- * Переменная v, которая негативно встречается ровно один раз рядом с промисом (`$2 & Promise<$1>`),
+ * Переменная v, которая негативно встречается ровно один раз рядом с применением конструктора (`$2 & Promise<$1>`, `unionInlinable`) (`$2 & Promise<$1>`),
  * а позитивно только членом union'а параметра колбэка (`$1 | $2`), заменяется самим промисом: `$1 | Promise<$1>` и `Promise<$1>`.
  * Это проще, чем `$2 extends $1`; общность теряется только для результата, который строго уже промиса.
  * Только для корней глубины 0: внешняя переменная не должна оказаться в более глубокой области.
  */
-export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
   type Occurrence = { demand: boolean, group: Compact, root: Root }
 
   const negative = new Map<number, Array<Occurrence>>()
@@ -1017,21 +1072,21 @@ export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<R
   }
 
   const dropped = new Set<number>()
-  const additions = new Map<Compact, Compact>()
+  const additions = new Map<Compact, App>()
 
   for (const id of Array.from(negative.keys()).toSorted((x, y) => x - y)) {
     const [only, ...rest] = negative.get(id) ?? []
     const demanded = positive.get(id) ?? []
 
-    if (O.isNone(only) || rest.length > 0 || O.isNone(only.group.promise) || only.root.depth !== 0 || demanded.length === 0) {
+    const [shape, ...otherShapes] = O.isSome(only) ? appsOf(only.group) : []
+
+    if (O.isNone(only) || rest.length > 0 || O.isNone(shape) || otherShapes.length > 0 || !appTraits[shape.kind].unionInlinable || only.root.depth !== 0 || demanded.length === 0) {
       continue
     }
 
-    const shape = only.group.promise
+    const fits = demanded.every(({ demand, group, root }) => demand && root.depth === 0 && group.vars.size + group.prims.size >= 2 && group.apps.size === 0 && !additions.has(group))
 
-    const fits = demanded.every(({ demand, group, root }) => demand && root.depth === 0 && group.vars.size + group.prims.size >= 2 && O.isNone(group.promise) && !additions.has(group))
-
-    const shapeVars = collectVars(shape, new Set())
+    const shapeVars = new Set(shape.args.flatMap((arg) => Array.from(collectVars(arg, new Set()))))
 
     if (!fits || shapeVars.has(id) || Array.from(shapeVars).some((w) => dropped.has(w))) {
       continue
@@ -1052,9 +1107,9 @@ export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<R
     const addition = additions.get(c)
 
     return {
+      apps: O.isSome(addition) ? createApps({ args: addition.args.map(cloneCompact), kind: addition.kind }) : mapped.apps,
       func: mapped.func,
       prims: c.prims,
-      promise: O.isSome(addition) ? cloneCompact(addition) : mapped.promise,
       vars: new Set(Array.from(c.vars).filter((id) => !dropped.has(id))),
     }
   })
@@ -1111,8 +1166,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
       }
     }
 
-    if (O.isSome(c.promise)) {
-      shapedGroups.push({ shape: collectVars(c.promise, new Set()), vars: c.vars })
+    for (const { args } of appsOf(c)) {
+      shapedGroups.push({ shape: new Set(args.flatMap((arg) => Array.from(collectVars(arg, new Set())))), vars: c.vars })
     }
 
     if (O.isSome(c.func)) {
@@ -1128,8 +1183,10 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
       visit(c.func.result, polarity, spine && isPositivePolarity(polarity) ? depth + 1 : depth, spine)
     }
 
-    if (O.isSome(c.promise)) {
-      visit(c.promise, polarity, depth, spine)
+    for (const { args, kind } of appsOf(c)) {
+      args.forEach((arg, index) => {
+        visit(arg, argPolarity(kind, index, polarity), depth, spine)
+      })
     }
   }
 
@@ -1152,6 +1209,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
   }
 
   const disjointSets = createDisjointSets()
+
   let merged = false
 
   // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
@@ -1251,7 +1309,7 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
       ...Array.from(c.vars, (id) => id === focus ? 'X' : `c${colors.get(id) ?? -1}`),
       ...c.prims,
       ...Array.from(O.isSome(c.func) ? [c.func] : [], (f) => `(${f.params.map((param) => serialize(param, focus)).join(',')})=>${serialize(f.result, focus)}`),
-      ...Array.from(O.isSome(c.promise) ? [c.promise] : [], (promise) => `P<${serialize(promise, focus)}>`),
+      ...appsOf(c).map(({ args, kind }) => `${kind}<${args.map((arg) => serialize(arg, focus)).join(',')}>`),
     ]
 
     return `{${parts.toSorted().join('|')}}`
@@ -1449,8 +1507,8 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
           tryBound(id, c.func, { ...createCompact(), func: c.func })
         }
 
-        if (O.isSome(c.promise)) {
-          tryBound(id, c.promise, { ...createCompact(), promise: c.promise })
+        for (const app of appsOf(c)) {
+          tryBound(id, app.args, { ...createCompact(), apps: createApps(app) })
         }
       }
     })
@@ -1458,8 +1516,12 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
 
   // собственная сигнатура корня: параметры целиком, у результата только цепочка промисов (результат-стрелку эмитит её корень)
   const walkResult = (root: Root, c: Compact, polarity: Polarity) => {
-    if (O.isSome(c.promise)) {
-      walkResult(root, c.promise, polarity)
+    for (const { args, kind } of appsOf(c)) {
+      args.forEach((arg, index) => {
+        if (appTraits[kind].variances[index] === 'covariant') {
+          walkResult(root, arg, polarity)
+        }
+      })
     }
   }
 
@@ -1587,21 +1649,21 @@ const splitParam = (state: EmitState, param: Compact, polarity: Polarity, naked:
   // Переменная, заменённая своей формой-промисом, в группе тоже выглядит как `Promise<$1>`.
   const inlinedRest = rest.filter((id) => state.shapes.inlined.has(id))
   const shapes = inlinedRest.flatMap((id) => state.shapes.bounds.get(id) ?? [])
-  const promises = [...O.toArray(param.promise), ...shapes.flatMap((shape) => O.toArray(shape.promise))]
+  const apps = [...appsOf(param), ...shapes.flatMap(appsOf)]
 
   const selfPromise = rest.length === inlinedRest.length
     && param.prims.size === 0
     && O.isNone(param.func)
     && shapes.every((shape) => O.isNone(shape.func))
-    && own.every((id) => promises.some((promise) => collectVars(promise, new Set()).has(id)))
+    && own.every((id) => apps.some(({ args }) => args.some((arg) => collectVars(arg, new Set()).has(id))))
 
-  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && O.isNone(param.promise))) {
+  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.prims.size === 0 && O.isNone(param.func) && param.apps.size === 0)) {
     return [emitGroup(state, param, polarity)]
   }
 
   return [
-    emitGroup(state, { func: O.none, prims: new Set(), promise: O.none, vars: new Set(own) }, polarity),
-    emitGroup(state, { func: param.func, prims: param.prims, promise: param.promise, vars: new Set(rest) }, polarity),
+    emitGroup(state, { ...createCompact(), vars: new Set(own) }, polarity),
+    emitGroup(state, { ...param, vars: new Set(rest) }, polarity),
   ]
 }
 
@@ -1615,6 +1677,13 @@ const emitArrows = (state: EmitState, f: Func, polarity: Polarity, naked: Readon
 
   return combinations.map((params) => resolvedArrow(params, result))
 }
+
+/** Как собрать итоговый тип из применения конструктора. */
+const appResolvers: Record<AppKind, (args: ReadonlyArray<ResolvedType>) => ResolvedType> = {
+  promise: ([inner]) => resolvedPromise(inner ?? resolvedUnknown),
+}
+
+const emitApp = (state: EmitState, kind: AppKind, args: ReadonlyArray<Compact>, polarity: Polarity) => appResolvers[kind](args.map((arg, index) => emitGroup(state, arg, argPolarity(kind, index, polarity))))
 
 const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied = false): ResolvedType => {
   // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем
@@ -1636,7 +1705,9 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
 
   const func = O.toArray(O.map(O.isSome(c.func) && !keepImplied && state.shapes.implied.has(c.func) ? O.none : c.func, (f) => emitArrows(state, f, polarity, c.vars))).flat()
 
-  const promise = O.toArray(O.map(O.isSome(c.promise) && !keepImplied && state.shapes.implied.has(c.promise) ? O.none : c.promise, (p) => resolvedPromise(emitGroup(state, p, polarity))))
+  const apps = appsOf(c)
+    .filter(({ args }) => keepImplied || !state.shapes.implied.has(args))
+    .map(({ args, kind }) => emitApp(state, kind, args, polarity))
 
   // `V extends F` уже влечёт `V & F`: форму, равную границе-форме переменной этой группы, не повторяем
   const boundShapes = isPositivePolarity(polarity) || keepImplied
@@ -1645,7 +1716,7 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
 
   const notImplied = (type: ResolvedType) => !boundShapes.some((shape) => resolvedTypesEqual(shape, type))
 
-  const members: Array<ResolvedType> = [...vars, ...prims, ...func.filter(notImplied), ...promise.filter(notImplied)]
+  const members: Array<ResolvedType> = [...vars, ...prims, ...func.filter(notImplied), ...apps.filter(notImplied)]
 
   return isPositivePolarity(polarity) ? resolvedUnion(members) : resolvedIntersection(members)
 }
@@ -1850,7 +1921,7 @@ export const traceSignatures = (types: ReadonlyMap<Type, { depth: number, polari
   const rounds: Array<SimplifyRound> = []
   const collapseRounds: Array<SimplifyRound> = []
   const simplified = simplify(compacted, rounds)
-  const inlinedRoots = inlinePromiseBounds(simplified)
+  const inlinedRoots = inlineAppBounds(simplified)
   const preSplit = inlinedRoots === simplified ? simplified : simplify(inlinedRoots, collapseRounds)
   const { introduced: collapsed, roots: splitRoots } = splitUnions(preSplit, computeOwners(preSplit))
   const finalRoots = splitRoots === preSplit ? preSplit : simplify(splitRoots, collapseRounds)
