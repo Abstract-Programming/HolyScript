@@ -576,6 +576,34 @@ const mergeFuncsParams = (a: Func, b: Func, polarity: Polarity) => ({
   result: mergeCompacts(a.result, b.result, polarity),
 })
 
+/** Роль группы в родителе: корень, параметр функции, результат функции или содержимое промиса. */
+type GroupRole = 'param' | 'promise' | 'result' | 'root'
+
+/** Обход всех групп сверху вниз с полярностью: параметры меняют полярность, результат и промис сохраняют. */
+const walkCompact = (c: Compact, polarity: Polarity, visit: (group: Compact, polarity: Polarity, role: GroupRole) => void, role: GroupRole = 'root') => {
+  visit(c, polarity, role)
+
+  if (O.isSome(c.func)) {
+    for (const param of c.func.params) {
+      walkCompact(param, flipPolarity(polarity), visit, 'param')
+    }
+
+    walkCompact(c.func.result, polarity, visit, 'result')
+  }
+
+  if (O.isSome(c.promise)) {
+    walkCompact(c.promise, polarity, visit, 'promise')
+  }
+}
+
+type MappedChildren = { func: Func | undefined, promise: Compact | undefined }
+
+/** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и промис и полярность группы. */
+const mapCompact = (c: Compact, rebuild: (group: Compact, mapped: MappedChildren, polarity: Polarity) => Compact, polarity: Polarity = positivePolarity): Compact => rebuild(c, {
+  func: O.map(c.func, (f) => ({ params: f.params.map((param) => mapCompact(param, rebuild, flipPolarity(polarity))), result: mapCompact(f.result, rebuild, polarity) })),
+  promise: O.map(c.promise, (promise) => mapCompact(promise, rebuild, polarity)),
+}, polarity)
+
 // MODULE Type compact
 
 // SECTION Types
@@ -686,23 +714,20 @@ export type Owners = ReadonlyMap<number, Root>
 // SECTION Library
 
 const collectVars = (c: Compact, into: Set<number>): Set<number> => {
-  for (const v of c.vars) {
-    into.add(v)
-  }
-
-  if (O.isSome(c.func)) {
-    for (const param of c.func.params) {
-      collectVars(param, into)
-    }
-
-    collectVars(c.func.result, into)
-  }
-
-  if (O.isSome(c.promise)) {
-    collectVars(c.promise, into)
-  }
+  walkCompact(c, positivePolarity, (group) => {
+    group.vars.forEach((id) => into.add(id))
+  })
 
   return into
+}
+
+/** Переменные, стоящие позитивно, считая от полярности `polarity` корня группы. */
+const collectPositiveVars = (c: Compact, polarity: Polarity, into: Set<number>) => {
+  walkCompact(c, polarity, (group, groupPolarity) => {
+    if (isPositivePolarity(groupPolarity)) {
+      group.vars.forEach((id) => into.add(id))
+    }
+  })
 }
 
 const collectResultVars = (c: Compact, into: Set<number>) => {
@@ -736,23 +761,10 @@ const collectOwnVars = (root: Compact): Set<number> => {
 const collectOwnPositiveVars = (root: Root): Set<number> => {
   const found = new Set<number>()
 
-  const walk = (c: Compact, polarity: Polarity) => {
-    if (isPositivePolarity(polarity)) {
-      c.vars.forEach((id) => found.add(id))
-    }
-
-    if (O.isSome(c.func)) {
-      c.func.params.forEach((param) => walk(param, flipPolarity(polarity)))
-      walk(c.func.result, polarity)
-    }
-
-    O.map(c.promise, (promise) => walk(promise, polarity))
-  }
-
   if (root.depth === 0) {
-    walk(root.compact, root.polarity)
+    collectPositiveVars(root.compact, root.polarity, found)
   } else if (O.isSome(root.compact.func)) {
-    root.compact.func.params.forEach((param) => walk(param, flipPolarity(root.polarity)))
+    root.compact.func.params.forEach((param) => collectPositiveVars(param, flipPolarity(root.polarity), found))
 
     // результат-стрелку эмитит собственный корень
     if (isPositivePolarity(root.polarity)) {
@@ -787,34 +799,20 @@ const rankOf = (owners: Owners) => (id: number): number => owners.get(id)?.depth
 export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
   const cooccurrences: Cooccurrences = new Map()
 
-  const visit = (c: Compact, polarity: Polarity) => {
-    const atoms = [
-      ...Array.from(c.vars, (v) => `v${v}`),
-      ...Array.from(c.prims, (p) => `p${p}`),
-    ]
-
-    for (const v of c.vars) {
-      const k = occurrenceKey(v, polarity)
-      const prev = cooccurrences.get(k)
-
-      cooccurrences.set(k, prev ? new Set(atoms.filter((a) => prev.has(a))) : new Set(atoms))
-    }
-
-    if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
-        visit(param, flipPolarity(polarity))
-      }
-
-      visit(c.func.result, polarity)
-    }
-
-    if (O.isSome(c.promise)) {
-      visit(c.promise, polarity)
-    }
-  }
-
   for (const root of roots) {
-    visit(root.compact, root.polarity)
+    walkCompact(root.compact, root.polarity, (c, polarity) => {
+      const atoms = [
+        ...Array.from(c.vars, (v) => `v${v}`),
+        ...Array.from(c.prims, (p) => `p${p}`),
+      ]
+
+      for (const v of c.vars) {
+        const k = occurrenceKey(v, polarity)
+        const prev = cooccurrences.get(k)
+
+        cooccurrences.set(k, prev ? new Set(atoms.filter((a) => prev.has(a))) : new Set(atoms))
+      }
+    })
   }
 
   return cooccurrences
@@ -895,7 +893,7 @@ const resolve = (id: number, substitutions: ReadonlyMap<number, Substitution>): 
   return s.kind === 'var' ? resolve(s.id, substitutions) : s
 }
 
-const applySubstitutions = (c: Compact, substitutions: ReadonlyMap<number, Substitution>): Compact => {
+const applySubstitutions = (root: Compact, substitutions: ReadonlyMap<number, Substitution>): Compact => mapCompact(root, (c, mapped) => {
   const vars = new Set<number>()
   const prims = new Set<Prim>(c.prims)
 
@@ -911,16 +909,8 @@ const applySubstitutions = (c: Compact, substitutions: ReadonlyMap<number, Subst
     }
   }
 
-  return {
-    func: O.map(c.func, (f) => ({
-      params: f.params.map((p) => applySubstitutions(p, substitutions)),
-      result: applySubstitutions(f.result, substitutions),
-    })),
-    prims,
-    promise: O.map(c.promise, (promise) => applySubstitutions(promise, substitutions)),
-    vars,
-  }
-}
+  return { ...mapped, prims, vars }
+})
 
 /** Один круг упрощения: анализ совпадений → подстановки → корни после подстановок (у последнего круга подстановок нет). */
 export type SimplifyRound = {
@@ -953,12 +943,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
 // SECTION Library
 
-const cloneCompact = (c: Compact): Compact => ({
-  func: O.map(c.func, (f) => ({ params: f.params.map(cloneCompact), result: cloneCompact(f.result) })),
-  prims: new Set(c.prims),
-  promise: O.map(c.promise, cloneCompact),
-  vars: new Set(c.vars),
-})
+const cloneCompact = (root: Compact): Compact => mapCompact(root, (c, mapped) => ({ ...mapped, prims: new Set(c.prims), vars: new Set(c.vars) }))
 
 /**
  * Переменная v, которая негативно встречается ровно один раз рядом с промисом (`$2 & Promise<$1>`),
@@ -972,28 +957,17 @@ export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<R
   const negative = new Map<number, Array<Occurrence>>()
   const positive = new Map<number, Array<Occurrence>>()
 
-  const visit = (c: Compact, polarity: Polarity, root: Root, demand: boolean) => {
-    const occurrences = isPositivePolarity(polarity) ? positive : negative
-
-    for (const id of c.vars) {
-      occurrences.set(id, [...(occurrences.get(id) ?? []), { demand, group: c, root }])
-    }
-
-    if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
-        visit(param, flipPolarity(polarity), root, !isPositivePolarity(polarity))
-      }
-
-      visit(c.func.result, polarity, root, false)
-    }
-
-    if (O.isSome(c.promise)) {
-      visit(c.promise, polarity, root, false)
-    }
-  }
-
   for (const root of roots) {
-    visit(root.compact, root.polarity, root, false)
+    walkCompact(root.compact, root.polarity, (group, polarity, role) => {
+      const occurrences = isPositivePolarity(polarity) ? positive : negative
+
+      // demand: позитивная группа, стоящая параметром функции (то есть спрос колбэка)
+      const demand = role === 'param' && isPositivePolarity(polarity)
+
+      for (const id of group.vars) {
+        occurrences.set(id, [...(occurrences.get(id) ?? []), { demand, group, root }])
+      }
+    })
   }
 
   const dropped = new Set<number>()
@@ -1028,16 +1002,16 @@ export const inlinePromiseBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<R
     return roots
   }
 
-  const rewrite = (c: Compact): Compact => {
+  const rewrite = (root: Compact) => mapCompact(root, (c, mapped) => {
     const addition = additions.get(c)
 
     return {
-      func: O.map(c.func, (f) => ({ params: f.params.map(rewrite), result: rewrite(f.result) })),
+      func: mapped.func,
       prims: c.prims,
-      promise: O.isSome(addition) ? cloneCompact(addition) : O.map(c.promise, rewrite),
+      promise: O.isSome(addition) ? cloneCompact(addition) : mapped.promise,
       vars: new Set(Array.from(c.vars).filter((id) => !dropped.has(id))),
     }
-  }
+  })
 
   return roots.map((root) => ({ ...root, compact: rewrite(root.compact) }))
 }
@@ -1195,7 +1169,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     return { introduced, roots }
   }
 
-  const rewrite = (c: Compact, polarity: Polarity): Compact => {
+  const rewrite = (root: Root) => mapCompact(root.compact, (c, mapped, polarity) => {
     const members = groupMembers.get(c)
     const vars = new Set<number>()
 
@@ -1209,18 +1183,10 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
       }
     }
 
-    return {
-      func: O.map(c.func, (f) => ({
-        params: f.params.map((param) => rewrite(param, flipPolarity(polarity))),
-        result: rewrite(f.result, polarity),
-      })),
-      prims: c.prims,
-      promise: O.map(c.promise, (promise) => rewrite(promise, polarity)),
-      vars,
-    }
-  }
+    return { ...mapped, prims: c.prims, vars }
+  }, root.polarity)
 
-  return { introduced, roots: roots.map((root) => ({ ...root, compact: rewrite(root.compact, root.polarity) })) }
+  return { introduced, roots: roots.map((root) => ({ ...root, compact: rewrite(root) })) }
 }
 
 // MODULE Bounds
@@ -1228,33 +1194,19 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
 // SECTION Library
 
 /** В позитивном union'е поглощённая переменная заменена слотом (у неё `extends` слот): убираем её оттуда, чтобы владелец считался по оставшимся вхождениям. */
-export const dropAbsorbed = (c: Compact, polarity: Polarity, absorbed: ReadonlyMap<number, number>): Compact => ({
-  func: O.map(c.func, (f) => ({
-    params: f.params.map((param) => dropAbsorbed(param, flipPolarity(polarity), absorbed)),
-    result: dropAbsorbed(f.result, polarity, absorbed),
-  })),
+export const dropAbsorbed = (root: Compact, rootPolarity: Polarity, absorbed: ReadonlyMap<number, number>): Compact => mapCompact(root, (c, mapped, polarity) => ({
+  ...mapped,
   prims: c.prims,
-  promise: O.map(c.promise, (promise) => dropAbsorbed(promise, polarity, absorbed)),
   vars: isPositivePolarity(polarity) ? new Set(Array.from(c.vars).filter((id) => !c.vars.has(absorbed.get(id) ?? -1))) : c.vars,
-})
+}), rootPolarity)
 
 /**
  * Цвет переменной: класс структурной эквивалентности (уточнение цветов по окружению в корнях, как в Weisfeiler-Leman).
  * Переменные одного цвета взаимозаменяемы, поэтому поглощать одну другой нельзя: результат был бы асимметричным.
  */
 const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> => {
-  const ids = new Set<number>()
-
-  const collect = (c: Compact) => {
-    c.vars.forEach((id) => ids.add(id))
-    O.map(c.func, (f) => {
-      f.params.forEach(collect)
-      collect(f.result)
-    })
-    O.map(c.promise, collect)
-  }
-
-  roots.forEach((root) => collect(root.compact))
+  const rootsVars = roots.map((root) => collectVars(root.compact, new Set()))
+  const ids = new Set(rootsVars.flatMap((vars) => Array.from(vars)))
 
   let colors = new Map<number, number>(Array.from(ids, (id) => [id, 0]))
 
@@ -1269,15 +1221,12 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
     return `{${parts.toSorted().join('|')}}`
   }
 
-  const occursIn = (c: Compact, id: number): boolean =>
-    c.vars.has(id) || (O.isSome(c.func) && (c.func.params.some((param) => occursIn(param, id)) || occursIn(c.func.result, id))) || (O.isSome(c.promise) && occursIn(c.promise, id))
-
   for (let size = new Set(colors.values()).size, changed = true; changed;) {
     const interned = new Map<string, number>()
     const next = new Map<number, number>()
 
     for (const id of ids) {
-      const signature = [`own${colors.get(id)}`, ...roots.filter((root) => occursIn(root.compact, id)).map((root) => `${root.depth}${root.polarity}${serialize(root.compact, id)}`).toSorted()].join(';')
+      const signature = [`own${colors.get(id)}`, ...roots.filter((_, index) => rootsVars[index]?.has(id) === true).map((root) => `${root.depth}${root.polarity}${serialize(root.compact, id)}`).toSorted()].join(';')
 
       next.set(id, interned.get(signature) ?? interned.set(signature, interned.size).size - 1)
     }
@@ -1454,8 +1403,12 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
     implied.add(key)
   }
 
-  const walk = (root: Root, c: Compact, polarity: Polarity) => {
-    if (!isPositivePolarity(polarity)) {
+  const walk = (root: Root, start: Compact, startPolarity: Polarity) => {
+    walkCompact(start, startPolarity, (c, polarity) => {
+      if (isPositivePolarity(polarity)) {
+        return
+      }
+
       // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
       for (const id of Array.from(c.vars).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
         if (owners.get(id) === root) {
@@ -1470,19 +1423,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
           tryBound(id, c.promise, { ...createCompact(), promise: c.promise })
         }
       }
-    }
-
-    if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
-        walk(root, param, flipPolarity(polarity))
-      }
-
-      walk(root, c.func.result, polarity)
-    }
-
-    if (O.isSome(c.promise)) {
-      walk(root, c.promise, polarity)
-    }
+    })
   }
 
   // собственная сигнатура корня: параметры целиком, у результата только цепочка промисов (результат-стрелку эмитит её корень)
@@ -1513,29 +1454,9 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
   // generic, который не встречается позитивно ни в одной стрелке, никуда не «утекает»: сужать его незачем
   const flowsOut = new Set<number>()
 
-  const collectPositive = (c: Compact, polarity: Polarity) => {
-    if (isPositivePolarity(polarity)) {
-      for (const v of c.vars) {
-        flowsOut.add(v)
-      }
-    }
-
-    if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
-        collectPositive(param, flipPolarity(polarity))
-      }
-
-      collectPositive(c.func.result, polarity)
-    }
-
-    if (O.isSome(c.promise)) {
-      collectPositive(c.promise, polarity)
-    }
-  }
-
   for (const root of roots) {
     if (root.depth > 0) {
-      collectPositive(root.compact, root.polarity)
+      collectPositiveVars(root.compact, root.polarity, flowsOut)
     }
   }
 
