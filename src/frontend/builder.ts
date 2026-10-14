@@ -597,6 +597,32 @@ const mergeFuncsParams = (a: Func, b: Func, polarity: Polarity) => ({
   result: mergeCompacts(a.result, b.result, polarity),
 })
 
+/** Система непересекающихся множеств переменных: `union(into, from)` присоединяет множество `from` к множеству `into` (возвращает, было ли слияние), `find` возвращает представителя. */
+const createDisjointSets = () => {
+  const parent = new Map<number, number>()
+
+  const find = (id: number): number => {
+    const next = parent.get(id)
+
+    return O.isSome(next) ? find(next) : id
+  }
+
+  const union = (into: number, from: number) => {
+    const target = find(into)
+    const source = find(from)
+
+    if (target === source) {
+      return false
+    }
+
+    parent.set(source, target)
+
+    return true
+  }
+
+  return { find, union }
+}
+
 /** Роль группы в родителе: корень, параметр функции, результат функции или содержимое промиса. */
 type GroupRole = 'param' | 'promise' | 'result' | 'root'
 
@@ -1125,13 +1151,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     eligible = next
   }
 
-  const merges = new Map<number, number>()
-
-  const representative = (id: number): number => {
-    const target = merges.get(id)
-
-    return O.isSome(target) ? representative(target) : id
-  }
+  const disjointSets = createDisjointSets()
+  let merged = false
 
   // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
   // Иначе (`c: $1, d: $2` и union `$1 | $2` глубже) переменные принимают разные типы, и union остаётся как есть.
@@ -1147,12 +1168,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     const [head, ...tail] = ids
 
     for (const id of tail) {
-      const from = representative(id)
-      const to = representative(head ?? id)
-
-      if (from !== to) {
-        merges.set(from, to)
-      }
+      merged = disjointSets.union(head ?? id, id) || merged
     }
   }
 
@@ -1185,7 +1201,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     }
   }
 
-  if (introduced.size === 0 && merges.size === 0) {
+  if (introduced.size === 0 && !merged) {
     return { introduced, roots }
   }
 
@@ -1194,7 +1210,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     const vars = new Set<number>()
 
     for (const id of c.vars) {
-      vars.add(members?.get(id) ?? representative(id))
+      vars.add(members?.get(id) ?? disjointSets.find(id))
 
       if (!isPositivePolarity(polarity)) {
         for (const cover of memberCovers.get(id) ?? []) {
@@ -1286,19 +1302,13 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
   const positive = (id: number) => cooccurrences.get(occurrenceKey(id, positivePolarity))
   const negative = (id: number) => cooccurrences.get(occurrenceKey(id, negativePolarity))
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId))).toSorted((x, y) => x - y)
-  const parent = new Map<number, number>(ids.map((id) => [id, id]))
-
-  const find = (id: number): number => {
-    const next = parent.get(id) ?? id
-
-    return next === id ? id : find(next)
-  }
+  const disjointSets = createDisjointSets()
 
   for (const a of ids) {
     for (const b of ids) {
       // слот можно взять равным объединению, только если обе переменные инстанцируются одновременно, то есть на одной глубине
       if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b) && positive(a)?.has(varAtom(b)) === true && positive(b)?.has(varAtom(a)) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
-        parent.set(find(b), find(a))
+        disjointSets.union(a, b)
       }
     }
   }
@@ -1306,7 +1316,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
   const components = new Map<number, Array<number>>()
 
   for (const id of ids) {
-    components.set(find(id), [...(components.get(find(id)) ?? []), id])
+    components.set(disjointSets.find(id), [...(components.get(disjointSets.find(id)) ?? []), id])
   }
 
   const absorbed = new Map<number, number>()
