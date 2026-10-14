@@ -1,4 +1,5 @@
-import type { Compact, Cooccurrences, EmittedSignature, Generic, Owners, Root as SignatureRoot, SignaturesTrace, SimplifyRound, Substitution } from './frontend/builder.ts'
+import type { Atom, Compact, Cooccurrences, EmittedSignature, Generic, Owners, Root as SignatureRoot, SignaturesTrace, SimplifyRound, Substitution } from './frontend/builder.ts'
+import { atomLabel } from './frontend/builder.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarity.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
@@ -594,9 +595,6 @@ const serializeResolved = (type: ResolvedType): string => {
   }
 }
 
-// Атом co-occurrence: `v${id}` → `$id`, `p${prim}` → `prim`.
-const atomLabel = (atom: string) => atom.startsWith('v') ? `$${atom.slice(1)}` : atom.slice(1)
-
 const describeSubstitution = (substitution: Substitution): string => {
   switch (substitution.kind) {
     case 'prim': {
@@ -684,7 +682,7 @@ const dumpPolarities = (cooccurrences: Cooccurrences): ReadonlyArray<string> => 
 const dumpOwners = (owners: Owners, usage: Usage): ReadonlyArray<string> =>
   owners.size === 0 ? ['  (none)'] : sortById(owners).map(([id, root]) => `  $${id} → ${rootLabel(root, usage)}`)
 
-const dumpBounds = (bounds: ReadonlyMap<number, ReadonlyArray<string>>): ReadonlyArray<string> =>
+const dumpBounds = (bounds: ReadonlyMap<number, ReadonlyArray<Atom>>): ReadonlyArray<string> =>
   bounds.size === 0 ? ['  (none)'] : sortById(bounds).map(([id, atoms]) => `  $${id} extends ${atoms.map(atomLabel).join(' & ')}`)
 
 const dumpGeneric = (generic: Generic) =>

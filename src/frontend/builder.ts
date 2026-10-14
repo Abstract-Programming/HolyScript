@@ -540,6 +540,27 @@ const createCompact = (): Compact => ({ func: O.none, prims: new Set(), vars: ne
 
 const occurrenceKey = (id: number, polarity: Polarity) => `${id}${polarity}`
 
+const occurrenceId = (key: string) => Number(key.slice(0, -1))
+
+/** Атом co-occurrence: переменная или примитив. Строка, чтобы атомы сравнивались как значения в `Set`. */
+export type VarAtom = `v${number}`
+
+export type PrimAtom = `p${Prim}`
+
+export type Atom = PrimAtom | VarAtom
+
+const varAtom = (id: number): VarAtom => `v${id}`
+
+const primAtom = (prim: Prim): PrimAtom => `p${prim}`
+
+const isVarAtom = (atom: Atom): atom is VarAtom => atom.startsWith('v')
+
+const atomId = (atom: VarAtom) => Number(atom.slice(1))
+
+const atomPrim = (atom: PrimAtom) => atom.slice(1) as Prim
+
+export const atomLabel = (atom: Atom) => isVarAtom(atom) ? `$${atomId(atom)}` : atomPrim(atom)
+
 /**
  * Слияние двух групп одной полярности `pol`.
  * Атомы объединяются как множества (и для ⊔, и для ⊓).
@@ -697,8 +718,8 @@ export const compact = (type: Type, polarity: Polarity) => compactType({ depth: 
 
 // SECTION Types
 
-/** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `v${id}` | `p${prim}`. */
-export type Cooccurrences = Map<string, Set<string>>
+/** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `varAtom(id)` | `primAtom(prim)`. */
+export type Cooccurrences = Map<string, Set<Atom>>
 
 export type Root = {
   compact: Compact
@@ -801,9 +822,9 @@ export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
 
   for (const root of roots) {
     walkCompact(root.compact, root.polarity, (c, polarity) => {
-      const atoms = [
-        ...Array.from(c.vars, (v) => `v${v}`),
-        ...Array.from(c.prims, (p) => `p${p}`),
+      const atoms: Array<Atom> = [
+        ...Array.from(c.vars, varAtom),
+        ...Array.from(c.prims, primAtom),
       ]
 
       for (const v of c.vars) {
@@ -832,7 +853,7 @@ export type Substitution =
 
 const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map<number, Substitution> => {
   const substitutions = new Map<number, Substitution>()
-  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).sort((a, b) => a - b)
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId))).sort((a, b) => a - b)
 
   for (const id of ids) {
     if (substitutions.has(id)) {
@@ -850,10 +871,10 @@ const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map
     }
 
     // 2. «сэндвич»: один и тот же примитив рядом и в +, и в −  →  сам примитив
-    const prim = Array.from(positive).find((a) => a.startsWith('p') && negative.has(a))
+    const prim = Array.from(positive).find((a) => !isVarAtom(a) && negative.has(a))
 
-    if (O.isSome(prim)) {
-      substitutions.set(id, { kind: 'prim', prim: prim.slice(1) as Prim })
+    if (O.isSome(prim) && !isVarAtom(prim)) {
+      substitutions.set(id, { kind: 'prim', prim: atomPrim(prim) })
 
       continue
     }
@@ -861,14 +882,13 @@ const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map
     // 3. v всегда рядом с w и в +, и в −: нижние границы v и так ограничены w, поэтому v можно заменить на w.
     // Взаимные пары (w тоже всегда рядом с v) предпочитаем: это неразличимые переменные.
     const candidates = Array.from(positive)
-      .filter((atom) => atom.startsWith('v') && negative.has(atom))
-      .map((atom) => Number(atom.slice(1)))
+      .flatMap((atom) => isVarAtom(atom) && negative.has(atom) ? [atomId(atom)] : [])
       .filter((w) => w !== id && !substitutions.has(w) && rank(w) <= rank(id))
 
     const mutual = (w: number) => {
       const wPositive = cooccurrences.get(occurrenceKey(w, positivePolarity))
       const wNegative = cooccurrences.get(occurrenceKey(w, negativePolarity))
-      const back = `v${id}`
+      const back = varAtom(id)
 
       return (O.isNone(wPositive) || wPositive.has(back)) && (O.isNone(wNegative) || wNegative.has(back))
     }
@@ -1120,7 +1140,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
   const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
 
-    return O.isNone(negative) || ids.every((other) => negative.has(`v${other}`))
+    return O.isNone(negative) || ids.every((other) => negative.has(varAtom(other)))
   })
 
   for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && indistinguishable(candidate.ids))) {
@@ -1265,7 +1285,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
   }
   const positive = (id: number) => cooccurrences.get(occurrenceKey(id, positivePolarity))
   const negative = (id: number) => cooccurrences.get(occurrenceKey(id, negativePolarity))
-  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1))))).toSorted((x, y) => x - y)
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId))).toSorted((x, y) => x - y)
   const parent = new Map<number, number>(ids.map((id) => [id, id]))
 
   const find = (id: number): number => {
@@ -1277,7 +1297,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
   for (const a of ids) {
     for (const b of ids) {
       // слот можно взять равным объединению, только если обе переменные инстанцируются одновременно, то есть на одной глубине
-      if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b) && positive(a)?.has(`v${b}`) === true && positive(b)?.has(`v${a}`) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
+      if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b) && positive(a)?.has(varAtom(b)) === true && positive(b)?.has(varAtom(a)) === true && O.isSome(negative(a)) && O.isSome(negative(b))) {
         parent.set(find(b), find(a))
       }
     }
@@ -1316,9 +1336,9 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Owners, 
   return absorbed
 }
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<string>> => {
-  const bounds = new Map<number, ReadonlyArray<string>>()
-  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), (k) => Number(k.slice(0, -1)))))
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<Atom>> => {
+  const bounds = new Map<number, ReadonlyArray<Atom>>()
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
 
   for (const id of ids) {
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
@@ -1328,15 +1348,15 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
     }
 
     const atoms = Array.from(negative).filter((atom) => {
-      if (atom === `v${id}`) {
-        return false
-      }
-
-      if (atom.startsWith('p')) {
+      if (!isVarAtom(atom)) {
         return true
       }
 
-      const w = Number(atom.slice(1))
+      const w = atomId(atom)
+
+      if (w === id) {
+        return false
+      }
 
       // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
       // выводятся одновременно и независимы, их пересечение остаётся пересечением
@@ -1344,7 +1364,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
     })
 
     const slot = absorbed.get(id)
-    const all = O.isSome(slot) && !atoms.includes(`v${slot}`) ? [...atoms, `v${slot}`] : atoms
+    const all = O.isSome(slot) && !atoms.includes(varAtom(slot)) ? [...atoms, varAtom(slot)] : atoms
 
     if (all.length > 0) {
       bounds.set(id, all)
@@ -1352,8 +1372,8 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
   }
 
   // транзитивная редукция: `$a extends $b & $c`, если `$b extends $c`, достаточно `$a extends $b`
-  const reach = (atom: string, seen: Set<string> = new Set()): Set<string> => {
-    for (const next of atom.startsWith('v') ? bounds.get(Number(atom.slice(1))) ?? [] : []) {
+  const reach = (atom: Atom, seen: Set<Atom> = new Set()): Set<Atom> => {
+    for (const next of isVarAtom(atom) ? bounds.get(atomId(atom)) ?? [] : []) {
       if (!seen.has(next)) {
         seen.add(next)
         reach(next, seen)
@@ -1363,7 +1383,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
     return seen
   }
 
-  const reduced = new Map<number, ReadonlyArray<string>>()
+  const reduced = new Map<number, ReadonlyArray<Atom>>()
 
   for (const [id, atoms] of bounds) {
     reduced.set(id, atoms.filter((atom) => !atoms.some((other) => other !== atom && reach(other).has(atom))))
@@ -1502,7 +1522,7 @@ export type EmittedSignature = {
 }
 
 type EmitState = {
-  bounds: ReadonlyMap<number, ReadonlyArray<string>>
+  bounds: ReadonlyMap<number, ReadonlyArray<Atom>>
   shapes: ShapeBounds
   generics: Map<number, ResolvedType>
   owners: Owners
@@ -1510,12 +1530,12 @@ type EmitState = {
 }
 
 // SECTION Library
-const emitAtom = (state: EmitState, atom: string): ResolvedType => {
-  if (atom.startsWith('p')) {
-    return atom === 'pboolean' ? resolvedBoolean : resolvedVoid
+const emitAtom = (state: EmitState, atom: Atom): ResolvedType => {
+  if (!isVarAtom(atom)) {
+    return atomPrim(atom) === 'boolean' ? resolvedBoolean : resolvedVoid
   }
 
-  return emitVar(state, Number(atom.slice(1)))
+  return emitVar(state, atomId(atom))
 }
 
 const emitVar = (state: EmitState, id: number): ResolvedType => {
@@ -1588,7 +1608,7 @@ const emitArrows = (state: EmitState, f: Func, polarity: Polarity, naked: Readon
 
 const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied = false): ResolvedType => {
   // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем
-  const implied = new Set<string>()
+  const implied = new Set<Atom>()
 
   if (!isPositivePolarity(polarity)) {
     for (const id of c.vars) {
@@ -1598,10 +1618,10 @@ const emitGroup = (state: EmitState, c: Compact, polarity: Polarity, keepImplied
     }
   }
 
-  const vars = Array.from(c.vars).filter((id) => !implied.has(`v${id}`)).toSorted((x, y) => Number(state.shapes.inlined.has(x)) - Number(state.shapes.inlined.has(y))).map((id) => emitVar(state, id))
+  const vars = Array.from(c.vars).filter((id) => !implied.has(varAtom(id))).toSorted((x, y) => Number(state.shapes.inlined.has(x)) - Number(state.shapes.inlined.has(y))).map((id) => emitVar(state, id))
 
   const prims = Array.from(c.prims)
-    .filter((p) => !implied.has(`p${p}`))
+    .filter((p) => !implied.has(primAtom(p)))
     .map((p) => (p === 'boolean' ? resolvedBoolean : resolvedVoid))
 
   const func = O.toArray(O.map(O.isSome(c.func) && !keepImplied && state.shapes.implied.has(c.func) ? O.none : c.func, (f) => emitArrows(state, f, polarity, c.vars))).flat()
@@ -1776,7 +1796,7 @@ const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: Readonl
 }
 
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
-export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<string>>, shapes: ShapeBounds): EmittedSignature => {
+export const emitRoot = (root: Root, owners: Owners, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds): EmittedSignature => {
   const state: EmitState = { bounds, generics: new Map(), owners, root, shapes }
 
   const type = emitGroup(state, root.compact, root.polarity)
@@ -1791,7 +1811,7 @@ export type SignaturesTrace = {
   /** поглощённая переменная → слот union'а */
   absorbed: ReadonlyMap<number, number>
   /** границы `extends` для оставшихся переменных */
-  bounds: ReadonlyMap<number, ReadonlyArray<string>>
+  bounds: ReadonlyMap<number, ReadonlyArray<Atom>>
   /** подстановки склейки union'ов */
   collapsed: ReadonlyMap<number, ReadonlyArray<number>>
   /** круги упрощения после склейки union'ов (пусто, если склеивать было нечего) */
