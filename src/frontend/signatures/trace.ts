@@ -7,15 +7,16 @@ import type { SimplifyRound } from './simplify.ts'
 import { computeOwners, rankOf } from './roots.ts'
 import type { Cooccurrences } from './analyze.ts'
 import type { Polarity } from '../../polarity.ts'
-import { emitRoot, mergeTwins } from './emit.ts'
 import { splitUnions } from './split-unions.ts'
 import type { Owners, Root } from './roots.ts'
+import { mergeTwins } from './merge-twins.ts'
 import { computeBounds } from './bounds.ts'
 import type { Type } from '../../types.ts'
 import { compact } from './compaction.ts'
 import { simplify } from './simplify.ts'
 import type { Atom } from './atoms.ts'
 import { analyze } from './analyze.ts'
+import { emitRoot } from './emit.ts'
 
 // MODULE Trace
 
