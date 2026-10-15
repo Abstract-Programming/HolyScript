@@ -5272,3 +5272,43 @@ Deno.test('Case 221 test', async () => {
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
 })
+
+Deno.test('Case 223 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      d(async () => {
+        e()
+      })
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A = {
+      d: ((p0: (() => Promise<void>)) => unknown)
+      e: (() => unknown)
+    }
+
+    export const $a = ($: $A) => () => {
+      $.d(async () => {
+        $.e();
+      });
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const e: () => void
+    declare const d1: (cb: () => Promise<void>) => void
+    declare const d2: (cb: () => Promise<unknown>) => void
+    declare const d3: (cb: () => Promise<string>) => void
+
+    $a({ d: d1, e })
+    $a({ d: d2, e })
+    // @ts-expect-error the async callback without return resolves to void, d3 wants a string
+    $a({ d: d3, e })
+  `)
+})

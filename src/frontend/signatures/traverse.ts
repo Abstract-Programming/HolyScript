@@ -238,7 +238,8 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
         constrain(state, returnedType, returnType)
       }
     } else {
-      constrain(state, returnType, arrow.async ? promiseType(voidType) : voidType)
+      // returnType — тип самого значения, `Promise<returnType>` для async-стрелки уже собран в resultType
+      constrain(state, returnType, voidType)
     }
   }
 
