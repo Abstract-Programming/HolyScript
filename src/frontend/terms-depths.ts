@@ -164,8 +164,18 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'for-of-declarator': {
+      state.termsDepths.set(term, state.currentDepth)
+
+      break
+    }
+
     case 'for-of-statement': {
-      return term satisfies never
+      traverseTerm(state, term.iterable)
+      traverseTerm(state, term.declarator)
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'function-call-expression': {

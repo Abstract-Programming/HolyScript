@@ -2,7 +2,44 @@ import { memoizeW } from './utils.ts'
 
 // MODULE Resolved type
 
-// SECTION Types
+// SECTION Basic types
+
+export type ResolvedGeneric = Readonly<{
+  id: number
+  kind: 'generic'
+  upperBound: ResolvedType
+}>
+
+export type ResolvedArrow = Readonly<{
+  kind: 'arrow'
+  params: ReadonlyArray<ResolvedType>
+  result: ResolvedType
+}>
+
+export type ResolvedPromise = Readonly<{
+  inner: ResolvedType
+  kind: 'promise'
+}>
+
+export type ResolvedUnion = Readonly<{
+  kind: 'union'
+  members: ReadonlyArray<ResolvedType>
+}>
+
+export type ResolvedIntersection = Readonly<{
+  kind: 'intersection'
+  members: ReadonlyArray<ResolvedType>
+}>
+
+export type ResolvedBoolean = Readonly<{ kind: 'boolean' }>
+
+export type ResolvedUnknown = Readonly<{ kind: 'unknown' }>
+
+export type ResolvedNever = Readonly<{ kind: 'never' }>
+
+export type ResolvedVoid = Readonly<{ kind: 'void' }>
+
+// SECTION Composite types
 
 export type ResolvedType =
   | ResolvedArrow
@@ -15,40 +52,47 @@ export type ResolvedType =
   | ResolvedUnknown
   | ResolvedVoid
 
-export type ResolvedGeneric = {
-  readonly id: number
-  readonly kind: 'generic'
-  readonly upperBound: ResolvedType
+export type ResolvedPrimitive =
+  | ResolvedBoolean
+  | ResolvedNever
+  | ResolvedUnknown
+  | ResolvedVoid
+
+// SECTION Utils
+
+const depromisify = (type: ResolvedIntersection | ResolvedUnion): ResolvedType => {
+  const nonPromises: Array<ResolvedType> = []
+  const promises: Array<ResolvedPromise> = []
+
+  for (const member of type.members) {
+    if (isResolvedPromise(member)) {
+      promises.push(member)
+    } else {
+      nonPromises.push(member)
+    }
+  }
+
+  if (promises.length === 0) {
+    return type
+  }
+
+  const members: Array<ResolvedType> = []
+
+  for (const nonPromise of nonPromises) {
+    members.push(isResolvedUnion(nonPromise) ||
+      isResolvedIntersection(nonPromise)
+      ? depromisify(nonPromise)
+      : nonPromise)
+  }
+
+  for (const promise of promises) {
+    members.push(promise.inner)
+  }
+
+  return isResolvedIntersection(type)
+    ? resolvedIntersection(members)
+    : resolvedUnion(members)
 }
-
-export type ResolvedArrow = {
-  readonly kind: 'arrow'
-  readonly params: ReadonlyArray<ResolvedType>
-  readonly result: ResolvedType
-}
-
-export type ResolvedPromise = {
-  readonly inner: ResolvedType
-  readonly kind: 'promise'
-}
-
-export type ResolvedUnion = {
-  readonly kind: 'union'
-  readonly members: ReadonlyArray<ResolvedType>
-}
-
-export type ResolvedIntersection = {
-  readonly kind: 'intersection'
-  readonly members: ReadonlyArray<ResolvedType>
-}
-
-export type ResolvedBoolean = { readonly kind: 'boolean' }
-
-export type ResolvedUnknown = { readonly kind: 'unknown' }
-
-export type ResolvedNever = { readonly kind: 'never' }
-
-export type ResolvedVoid = { readonly kind: 'void' }
 
 // SECTION Constructors
 
@@ -56,33 +100,46 @@ export const resolvedGeneric = (id: number, upperBound: ResolvedType): ResolvedG
 
 export const resolvedArrow = (params: ReadonlyArray<ResolvedType>, result: ResolvedType): ResolvedArrow => ({ kind: 'arrow', params, result })
 
-export const resolvedPromise = (inner: ResolvedType): ResolvedPromise => isResolvedPromise(inner) ? inner : _resolvedPromise(inner)
+export const resolvedPromise = (inner: ResolvedType): ResolvedPromise => {
+  if (isResolvedPromise(inner)) {
+    return inner
+  }
 
-const _resolvedPromise = (inner: ResolvedType): ResolvedPromise => ___resolvedPromise(
-  isResolvedUnion(inner)
-    ? resolvedUnion(inner.members.map((type) => isResolvedPromise(type) ? type.inner : type))
-    : isResolvedIntersection(inner)
-      ? resolvedIntersection(inner.members.map((type) => isResolvedPromise(type) ? type.inner : type))
-      : inner,
-)
+  return {
+    inner: isResolvedIntersection(inner) || isResolvedUnion(inner) ? depromisify(inner) : inner,
+    kind: 'promise',
+  }
+}
 
-const ___resolvedPromise = (inner: ResolvedType): ResolvedPromise => ({ inner, kind: 'promise' })
+export const resolvedUnion = (members: ReadonlyArray<ResolvedType>): ResolvedType => {
+  const innerMembers = members.flatMap((member) => isResolvedUnion(member) ? member.members : [member])
+  const uniqueMembers = uniqueResolvedTypes(innerMembers).filter((type) => !isResolvedNever(type))
 
-export const resolvedUnion = (members: ReadonlyArray<ResolvedType>) => _resolvedUnion(members.flatMap((member) => isResolvedUnion(member) ? member.members : [member]))
+  if (uniqueMembers.length === 0) {
+    return resolvedNever
+  }
 
-const _resolvedUnion = (members: ReadonlyArray<ResolvedType>) => __resolvedUnion(uniqueResolvedTypes(members).filter((type) => !isResolvedNever(type)))
+  if (uniqueMembers.length === 1) {
+    return uniqueMembers[0]
+  }
 
-const __resolvedUnion = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedNever : members.length === 1 ? members[0] : ___resolvedUnion(members)
+  return ({ kind: 'union', members: uniqueMembers })
+}
 
-const ___resolvedUnion = (members: ReadonlyArray<ResolvedType>): ResolvedUnion => ({ kind: 'union', members })
+export const resolvedIntersection = (members: ReadonlyArray<ResolvedType>): ResolvedType => {
+  const innerMembers = members.flatMap((member) => isResolvedIntersection(member) ? member.members : [member])
+  const uniqueMembers = uniqueResolvedTypes(innerMembers).filter((type) => !isResolvedUnknown(type))
 
-export const resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => _resolvedIntersection(members.flatMap((member) => isResolvedIntersection(member) ? member.members : [member]))
+  if (uniqueMembers.length === 0) {
+    return resolvedUnknown
+  }
 
-const _resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => __resolvedIntersection(uniqueResolvedTypes(members).filter((type) => !isResolvedUnknown(type)))
+  if (uniqueMembers.length === 1) {
+    return uniqueMembers[0]
+  }
 
-const __resolvedIntersection = (members: ReadonlyArray<ResolvedType>) => members.length === 0 ? resolvedUnknown : members.length === 1 ? members[0] : ___resolvedIntersection(members)
-
-const ___resolvedIntersection = (members: ReadonlyArray<ResolvedType>): ResolvedIntersection => ({ kind: 'intersection', members })
+  return ({ kind: 'intersection', members: uniqueMembers })
+}
 
 export const resolvedBoolean: ResolvedBoolean = { kind: 'boolean' }
 
@@ -94,45 +151,45 @@ export const resolvedVoid: ResolvedVoid = { kind: 'void' }
 
 // SECTION Predicates
 
-export const isResolvedGeneric = (type: ResolvedType): type is ResolvedGeneric => type.kind === 'generic'
+export const isResolvedGeneric = (type: ResolvedType) => type.kind === 'generic'
 
-export const isResolvedArrow = (type: ResolvedType): type is ResolvedArrow => type.kind === 'arrow'
+export const isResolvedArrow = (type: ResolvedType) => type.kind === 'arrow'
 
-export const isResolvedPromise = (type: ResolvedType): type is ResolvedPromise => type.kind === 'promise'
+export const isResolvedPromise = (type: ResolvedType) => type.kind === 'promise'
 
-export const isResolvedUnion = (type: ResolvedType): type is ResolvedUnion => type.kind === 'union'
+export const isResolvedUnion = (type: ResolvedType) => type.kind === 'union'
 
-export const isResolvedIntersection = (type: ResolvedType): type is ResolvedIntersection => type.kind === 'intersection'
+export const isResolvedIntersection = (type: ResolvedType) => type.kind === 'intersection'
 
-export const isResolvedBoolean = (type: ResolvedType): type is ResolvedBoolean => type.kind === 'boolean'
+export const isResolvedBoolean = (type: ResolvedType) => type.kind === 'boolean'
 
-export const isResolvedNever = (type: ResolvedType): type is ResolvedNever => type.kind === 'never'
+export const isResolvedNever = (type: ResolvedType) => type.kind === 'never'
 
-export const isResolvedUnknown = (type: ResolvedType): type is ResolvedUnknown => type.kind === 'unknown'
+export const isResolvedUnknown = (type: ResolvedType) => type.kind === 'unknown'
 
-export const isResolvedPredefined = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedNever(type) || isResolvedUnknown(type)
+export const isResolvedPrimitive = (type: ResolvedType) => isResolvedBoolean(type) || isResolvedNever(type) || isResolvedUnknown(type) || isResolvedNever(type)
 
 export const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType) => serializeResolvedType(type1) === serializeResolvedType(type2)
 
 // SECTION Serialization
 
-const serializeResolvedGeneric = (type: ResolvedGeneric) => `$${type.id}`
+const serializeResolvedGeneric = (type: ResolvedGeneric): string => `$${type.id}`
 
-const serializeResolvedArrow = (type: ResolvedArrow) => `(${type.params.map(serializeResolvedType).join(', ')}) => ${serializeResolvedType(type.result)}`
+const serializeResolvedArrow = (type: ResolvedArrow): string => `(${type.params.map(serializeResolvedType).join(', ')}) => ${serializeResolvedType(type.result)}`
 
-const serializeResolvedPromise = (type: ResolvedPromise) => `Promise<${serializeResolvedType(type.inner)}>`
+const serializeResolvedPromise = (type: ResolvedPromise): string => `Promise<${serializeResolvedType(type.inner)}>`
 
-const serializeResolvedUnion = (type: ResolvedUnion) => type.members.map(serializeResolvedType).sort((x, y) => x.localeCompare(y)).join(' | ')
+const serializeResolvedUnion = (type: ResolvedUnion): string => type.members.map(serializeResolvedType).sort((x, y) => x.localeCompare(y)).join(' | ')
 
-const serializeResolvedIntersection = (type: ResolvedIntersection) => type.members.map(serializeResolvedType).sort((x, y) => x.localeCompare(y)).join(' & ')
+const serializeResolvedIntersection = (type: ResolvedIntersection): string => type.members.map(serializeResolvedType).sort((x, y) => x.localeCompare(y)).join(' & ')
 
-const serializeResolvedBoolean = (_type: ResolvedBoolean) => 'boolean'
+const serializedResolvedBoolean = 'boolean'
 
-const serializeResolvedUnknown = (_type: ResolvedUnknown) => 'unknown'
+const serializedResolvedUnknown = 'unknown'
 
-const serializeResolvedNever = (_type: ResolvedNever) => 'never'
+const serializedResolvedNever = 'never'
 
-const serializeResolvedVoid = (_type: ResolvedVoid) => 'void'
+const serializedResolvedVoid = 'void'
 
 const _serializeResolvedType = (type: ResolvedType): string => {
   switch (type.kind) {
@@ -141,7 +198,7 @@ const _serializeResolvedType = (type: ResolvedType): string => {
     }
 
     case 'boolean': {
-      return serializeResolvedBoolean(type)
+      return serializedResolvedBoolean
     }
 
     case 'generic': {
@@ -153,7 +210,7 @@ const _serializeResolvedType = (type: ResolvedType): string => {
     }
 
     case 'never': {
-      return serializeResolvedNever(type)
+      return serializedResolvedNever
     }
 
     case 'promise': {
@@ -165,11 +222,11 @@ const _serializeResolvedType = (type: ResolvedType): string => {
     }
 
     case 'unknown': {
-      return serializeResolvedUnknown(type)
+      return serializedResolvedUnknown
     }
 
     case 'void': {
-      return serializeResolvedVoid(type)
+      return serializedResolvedVoid
     }
 
     default: {
@@ -200,32 +257,32 @@ export const uniqueResolvedTypes = <T extends ResolvedType>(types: ReadonlyArray
 
 // SECTION Generic extraction
 
-const genericsOfResolvedGeneric = (type: ResolvedGeneric) => [type]
+const genericsOfResolvedGeneric = (type: ResolvedGeneric): Array<ResolvedGeneric> => [type]
 
-const genericsOfResolvedArrow = (type: ResolvedArrow) => [...type.params, type.result].flatMap(getResolvedTypeGenerics)
+const genericsOfResolvedArrow = (type: ResolvedArrow): Array<ResolvedGeneric> => [...type.params, type.result].flatMap(getResolvedTypeGenerics)
 
-const genericsOfResolvedUnion = (type: ResolvedUnion) => type.members.flatMap(getResolvedTypeGenerics)
+const genericsOfResolvedUnion = (type: ResolvedUnion): Array<ResolvedGeneric> => type.members.flatMap(getResolvedTypeGenerics)
 
-const genericOfResolvedIntersection = (type: ResolvedIntersection) => type.members.flatMap(getResolvedTypeGenerics)
+const genericOfResolvedIntersection = (type: ResolvedIntersection): Array<ResolvedGeneric> => type.members.flatMap(getResolvedTypeGenerics)
 
-const genericsOfResolvedPromise = (type: ResolvedPromise) => getResolvedTypeGenerics(type.inner)
+const genericsOfResolvedPromise = (type: ResolvedPromise): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
 
-const genericsOfResolvedBoolean = (_type: ResolvedBoolean) => []
+const genericsOfResolvedBoolean: Array<ResolvedGeneric> = []
 
-const genericsOfResolvedUnknown = (_type: ResolvedUnknown) => []
+const genericsOfResolvedUnknown: Array<ResolvedGeneric> = []
 
-const genericsOfResolvedNever = (_type: ResolvedNever) => []
+const genericsOfResolvedNever: Array<ResolvedGeneric> = []
 
-const genericsOfResolvedVoid = (_type: ResolvedVoid) => []
+const genericsOfResolvedVoid: Array<ResolvedGeneric> = []
 
-export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<ResolvedGeneric> => {
+const getResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => {
   switch (type.kind) {
     case 'arrow': {
       return genericsOfResolvedArrow(type)
     }
 
     case 'boolean': {
-      return genericsOfResolvedBoolean(type)
+      return genericsOfResolvedBoolean
     }
 
     case 'generic': {
@@ -237,7 +294,7 @@ export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<Resol
     }
 
     case 'never': {
-      return genericsOfResolvedNever(type)
+      return genericsOfResolvedNever
     }
 
     case 'promise': {
@@ -249,11 +306,11 @@ export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<Resol
     }
 
     case 'unknown': {
-      return genericsOfResolvedUnknown(type)
+      return genericsOfResolvedUnknown
     }
 
     case 'void': {
-      return genericsOfResolvedVoid(type)
+      return genericsOfResolvedVoid
     }
 
     default: {
@@ -262,4 +319,4 @@ export const getResolvedTypeGenerics = (type: ResolvedType): ReadonlyArray<Resol
   }
 }
 
-export const getUniqueResolvedTypeGenerics = (type: ResolvedType) => uniqueResolvedTypes(getResolvedTypeGenerics(type))
+export const getUniqueResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => uniqueResolvedTypes(getResolvedTypeGenerics(type))

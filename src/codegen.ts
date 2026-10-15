@@ -1,6 +1,6 @@
-import { getResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
-import type { EmittedSignature, Generic } from './frontend/builder.ts'
+import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { isArray, zipArrays } from './utils.ts'
@@ -129,14 +129,14 @@ const getSignature = (type: Type, state: CodegenData) => {
  */
 const getUsedGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>) => {
   const used = new Map<number, Generic>()
-  const queue = types.flatMap(getResolvedTypeGenerics)
+  const queue = types.flatMap(getUniqueResolvedTypeGenerics)
 
   for (const { id } of queue) {
     const generic = declared.find((candidate) => candidate.id === id)
 
     if (O.isSome(generic) && !used.has(id)) {
       used.set(id, generic)
-      queue.push(...getResolvedTypeGenerics(generic.upperBound))
+      queue.push(...getUniqueResolvedTypeGenerics(generic.upperBound))
     }
   }
 

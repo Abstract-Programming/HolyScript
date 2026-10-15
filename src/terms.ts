@@ -26,7 +26,9 @@ export type EmptyReturnStatement = Readonly<{ type: 'empty-return-statement' }>
 
 export type ExpressionStatement = Readonly<{ expression: Expression, type: 'expression-statement' }>
 
-export type ForOfStatement = Readonly<{ body: Statement, identifier: string, iterable: Expression, type: 'for-of-statement' }>
+export type ForOfDeclarator = Readonly<{ name: string, type: 'for-of-declarator' }>
+
+export type ForOfStatement = Readonly<{ body: Statement, declarator: ForOfDeclarator, iterable: Expression, type: 'for-of-statement' }>
 
 export type FunctionCallExpression = Readonly<{ args: ReadonlyArray<Expression>, func: Expression, type: 'function-call-expression' }>
 
@@ -100,6 +102,7 @@ export type TraversableTerm =
   | DoWhileStatement
   | EmptyReturnStatement
   | ExpressionStatement
+  | ForOfDeclarator
   | ForOfStatement
   | FunctionCallExpression
   | IfStatement
@@ -113,12 +116,9 @@ export type TraversableTerm =
   | RootConstStatement
   | WhileStatement
 
-export type VarDeclaration =
-  | ConstStatement
-  | LetStatement
-
 export type VarDeclarator =
   | ConstDeclarator
+  | ForOfDeclarator
   | LetDeclarator
 
 // SECTION Constructors
@@ -145,7 +145,9 @@ export const emptyReturnStatement: EmptyReturnStatement = { type: 'empty-return-
 
 export const expressionStatementCstNode = (expression: Expression): ExpressionStatement => ({ expression, type: 'expression-statement' })
 
-export const forOfStatement = (identifier: string, iterable: Expression, body: Statement): ForOfStatement => ({ body, identifier, iterable, type: 'for-of-statement' })
+export const forOfDeclarator = (name: string): ForOfDeclarator => ({ name, type: 'for-of-declarator' })
+
+export const forOfStatement = (declarator: ForOfDeclarator, iterable: Expression, body: Statement): ForOfStatement => ({ body, declarator, iterable, type: 'for-of-statement' })
 
 export const functionCallExpression = (func: Expression, args: ReadonlyArray<Expression>): FunctionCallExpression => ({ args, func, type: 'function-call-expression' })
 

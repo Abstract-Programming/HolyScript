@@ -1,5 +1,4 @@
-import { getResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedPromise, resolvedTypesEqual, resolvedUnion } from '../../resolved-types.ts'
-import type { ResolvedType } from '../../resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion } from '../../resolved-types.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { EmittedSignature } from './signatures.ts'
 
@@ -121,7 +120,7 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
     }
   })
 
-  const inBounds = new Set(signatures.flatMap((signature) => signature.generics.flatMap((generic) => getResolvedTypeGenerics(generic.upperBound).map((g) => g.id))))
+  const inBounds = new Set(signatures.flatMap((signature) => signature.generics.flatMap((generic) => getUniqueResolvedTypeGenerics(generic.upperBound).map((g) => g.id))))
   const replacements = new Map<number, number>()
 
   for (const signature of signatures) {

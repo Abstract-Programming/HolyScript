@@ -1,12 +1,10 @@
-import { arrowType, booleanType, isArrowType, isPrimitiveType, isPromiseType, isTypeVar, promiseType, serializeType, typesEqual, typeVar, voidType } from '../../types.ts'
+import { arrowType, booleanType, isArrowType, isPrimitiveType, isPromiseType, isTypeVar, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
-import { flipPolarity, isPositivePolarity, negativePolarity } from '../../polarity.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarity.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
-import type { Type, TypeVar } from '../../types.ts'
-import type { Polarity } from '../../polarity.ts'
 import type { AppKind } from './compact.ts'
 import { isArray } from '../../utils.ts'
 import assert from 'node:assert'
@@ -77,9 +75,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
   }
 
   if (isArrowType(type)) {
-    const flipped = flipPolarity(polarity)
-
-    const newParams = type.params.map((param) => extrudeBound(state, param, targetDepth, flipped))
+    const newParams = type.params.map((param) => extrudeBound(state, param, targetDepth, flipPolarity(polarity)))
     const newResult = extrudeBound(state, type.result, targetDepth, polarity)
 
     if (newParams.every((param, i) => param === type.params[i]) && newResult === type.result) {

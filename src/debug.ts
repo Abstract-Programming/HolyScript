@@ -1,8 +1,13 @@
-import type { Atom, Compact, Cooccurrences, EmittedSignature, Generic, Owners, Root as SignatureRoot, SignaturesTrace, SimplifyRound, Substitution } from './frontend/builder.ts'
-import { appTraits, argPolarity, atomLabel } from './frontend/builder.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarity.ts'
+import { appTraits, argPolarity, Compact } from './frontend/signatures/compact.ts'
+import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
+import { SimplifyRound, Substitution } from './frontend/signatures/simplify.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
+import { SignaturesTrace } from './frontend/signatures/trace.ts'
+import { Cooccurrences } from './frontend/signatures/analyze.ts'
+import { Atom, atomLabel } from './frontend/signatures/atoms.ts'
+import { Owners, Root } from './frontend/signatures/roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { ResolvedType } from './resolved-types.ts'
 
@@ -621,9 +626,9 @@ const typeVarLabel = (type: Type, usage: Usage): string => {
   return `[${serializeType(type)}] ${names.length === 0 ? '(no direct term)' : names.join('  •  ')}`
 }
 
-const rootLabel = (root: SignatureRoot, usage: Usage) => `${typeVarLabel(root.type, usage)}  (depth ${root.depth}, polarity ${root.polarity})`
+const rootLabel = (root: Root, usage: Usage) => `${typeVarLabel(root.type, usage)}  (depth ${root.depth}, polarity ${root.polarity})`
 
-const dumpRoots = (roots: ReadonlyArray<SignatureRoot>, usage: Usage): ReadonlyArray<string> => roots.flatMap((root) => [
+const dumpRoots = (roots: ReadonlyArray<Root>, usage: Usage): ReadonlyArray<string> => roots.flatMap((root) => [
   `  ${rootLabel(root, usage)}`,
   `    = ${serializeCompact(root.compact, root.polarity)}`,
 ])
@@ -715,6 +720,7 @@ export const dumpPipelineDebug = ({ generateCode, globalsTypes, signatures, term
     '',
     '=== SIMPLIFY ===',
     ...dumpRounds('simplify', trace.rounds, usage),
+    '',
     '=== UNION SPLIT (new variable per callback parameter position) ===',
     ...(trace.collapsed.size === 0 ? ['  (nothing to split)'] : [...Array.from(trace.collapsed, ([cover, members]) => `  $${cover} ⊒ ${members.map((id) => `$${id}`).join(' ⊔ ')}`), '', ...dumpRounds('post-collapse simplify', trace.collapseRounds, usage)]),
     '',

@@ -1,5 +1,6 @@
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
+import { getArrowIteratingExpressions } from './frontend/arrow-iterating-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
@@ -10,9 +11,10 @@ import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarity.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
-import { buildTermsTypes, traceSignatures } from './frontend/builder.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
+import { buildTermsTypes } from './frontend/signatures/traverse.ts'
+import { traceSignatures } from './frontend/signatures/trace.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
@@ -113,6 +115,13 @@ export const compileSourceCode = (sourceCode: string) => {
       // throw arrowAwaitingExpressions
     }
 
+    const arrowIteratingExpressions = getArrowIteratingExpressions(deeplyArrowExpressions, rootConst)
+
+    if (arrowIteratingExpressions.length > 0) {
+      throw new Error('Iterating arrow expression')
+      // throw arrowIteratingExpressions
+    }
+
     const nonAsyncArrowAwaits = getNonAsyncArrowAwaits(rootConst)
 
     if (nonAsyncArrowAwaits.size > 0) {
@@ -151,7 +160,10 @@ export const compileSourceCode = (sourceCode: string) => {
 
     for (const [term, type] of termsTypes.entries()) {
       if (isArrowExpression(term)) {
-        polarityCalculateTypes.set(type, { depth: termsDepths.get(term) ?? 0, polarity: positivePolarity })
+        polarityCalculateTypes.set(type, {
+          depth: termsDepths.get(term) ?? 0,
+          polarity: positivePolarity,
+        })
       }
     }
 

@@ -52,7 +52,7 @@ export const semicolonToken = createToken({ name: 'semicolon', pattern: /;/u })
 
 export const whiteSpaceToken = createToken({ group: Lexer.SKIPPED, name: 'whitespace', pattern: /[ \t\r\n]+/u })
 
-// eslint-disable-next-line security/detect-unsafe-regex -- Ok here
+// eslint-disable-next-line security/detect-unsafe-regex -- ok here
 export const numberToken = createToken({ name: 'number', pattern: /-?\d+(?:\.\d+)?/u })
 
 export const allTokens = [

@@ -21,6 +21,8 @@ type TraverseState = {
 
 const withNamespaces = (state: TraverseState, namespaces: ReadonlyArray<Namespace>) => ({ ...state, namespaces })
 
+const withNewNamespace = (state: TraverseState) => withNamespaces(state, addNewNamespace(state.namespaces))
+
 const newNamespace = () => new Map<string, ParameterDeclaration | VarDeclarator>()
 
 const addNewNamespace = (namespaces: ReadonlyArray<Namespace>) => [...namespaces, newNamespace()]
@@ -109,8 +111,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'basic-for-statement': {
-      const newNamespaces = addNewNamespace(state.namespaces)
-      const newState = withNamespaces(state, newNamespaces)
+      const newState = withNewNamespace(state)
 
       if (O.isSome(term.init)) {
         if (isArray(term.init)) {
@@ -136,8 +137,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'block-statement': {
-      const newNamespaces = addNewNamespace(state.namespaces)
-      const newState = withNamespaces(state, newNamespaces)
+      const newState = withNewNamespace(state)
 
       for (const statement of term.statements) {
         traverseTerm(newState, statement)
@@ -179,8 +179,20 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'for-of-declarator': {
+      return F.never()
+    }
+
     case 'for-of-statement': {
-      return term satisfies never
+      traverseTerm(state, term.iterable)
+
+      const newState = withNewNamespace(state)
+
+      addNamespaceEntry(newState.namespaces, term.declarator.name, term.declarator)
+
+      traverseTerm(newState, term.body)
+
+      break
     }
 
     case 'function-call-expression': {

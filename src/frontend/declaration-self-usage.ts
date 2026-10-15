@@ -22,7 +22,7 @@ const selfUsage = (declaration: VarDeclarator, usage: Expression) => [declaratio
 
 // SECTION Utils
 
-const withDeclarationTerm = (state: TraverseState, declarationTerm: Option<VarDeclarator>) => ({ ...state, declarationTerm })
+const withDeclaratorTerm = (state: TraverseState, declarationTerm: Option<VarDeclarator>) => ({ ...state, declarationTerm })
 
 // SECTION Methods
 
@@ -44,7 +44,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'arrow-expression': {
-      const newState = withDeclarationTerm(state, O.none)
+      const newState = withDeclaratorTerm(state, O.none)
 
       traverseTerm(newState, term.body)
 
@@ -101,7 +101,9 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'const-declarator': {
-      traverseTerm(withDeclarationTerm(state, term), term.value)
+      const newState = withDeclaratorTerm(state, term)
+
+      traverseTerm(newState, term.value)
 
       break
     }
@@ -139,8 +141,19 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'for-of-declarator': {
+      return F.never()
+    }
+
     case 'for-of-statement': {
-      return term satisfies never
+      assert(O.isNone(state.declarationTerm))
+
+      const newState = withDeclaratorTerm(state, term.declarator)
+
+      traverseTerm(newState, term.iterable)
+      traverseTerm(newState, term.body)
+
+      break
     }
 
     case 'function-call-expression': {
@@ -167,7 +180,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'let-declarator': {
-      traverseTerm(withDeclarationTerm(state, term), term.value)
+      traverseTerm(withDeclaratorTerm(state, term), term.value)
 
       break
     }

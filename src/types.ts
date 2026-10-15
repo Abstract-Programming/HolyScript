@@ -2,36 +2,44 @@ import { memoizeW } from './utils.ts'
 
 // MODULE Type variables
 
-// SECTION Types
+// SECTION Basic Types
 
-export type TypeVar = {
-  readonly depth: number
-  readonly id: number
-  readonly kind: 'var'
+export type TypeVar = Readonly<{
+  depth: number
+  id: number
+  kind: 'var'
   lowerBounds: Array<Type>
   upperBounds: Array<Type>
-}
+}>
 
-export type ArrowType = {
-  readonly kind: 'arrow'
-  readonly params: ReadonlyArray<Type>
-  readonly result: Type
-}
+export type ArrowType = Readonly<{
+  kind: 'arrow'
+  params: ReadonlyArray<Type>
+  result: Type
+}>
 
-export type PromiseType = {
-  readonly inner: Type
-  readonly kind: 'promise'
-}
+export type PromiseType = Readonly<{
+  inner: Type
+  kind: 'promise'
+}>
 
-export type VoidType = {
-  readonly kind: 'void'
-}
+export type VoidType = Readonly<{
+  kind: 'void'
+}>
 
-export type BooleanType = {
-  readonly kind: 'boolean'
-}
+export type BooleanType = Readonly<{
+  kind: 'boolean'
+}>
+
+// SECTION Composite types
 
 export type Type = ArrowType | BooleanType | PromiseType | TypeVar | VoidType
+
+export type PrimitiveType = BooleanType | VoidType
+
+// SECTION Utility types
+
+export type Kind<T extends Type> = T['kind']
 
 // SECTION Constructors
 
@@ -45,7 +53,7 @@ export const typeVar = (id: number, depth: number): TypeVar => ({
 
 export const arrowType = (params: ReadonlyArray<Type>, result: Type): ArrowType => ({ kind: 'arrow', params, result })
 
-export const promiseType = (inner: Type) => isPromiseType(inner) ? inner : _promiseType(inner)
+export const promiseType = (inner: Type): PromiseType => isPromiseType(inner) ? inner : _promiseType(inner)
 
 const _promiseType = (inner: Type): PromiseType => ({ inner, kind: 'promise' })
 
@@ -71,15 +79,15 @@ export const typesEqual = (type1: Type, type2: Type) => serializeType(type1) ===
 
 // SECTION Serialization
 
-const serializeTypeVar = (type: TypeVar) => `$${type.id}`
+const serializeTypeVar = (type: TypeVar): string => `$${type.id}`
 
-const serializeArrowType = (type: ArrowType) => `(${type.params.map(serializeType).join(', ')}) => ${serializeType(type.result)}`
+const serializeArrowType = (type: ArrowType): string => `(${type.params.map(serializeType).join(', ')}) => ${serializeType(type.result)}`
 
-const serializePromiseType = (type: PromiseType) => `Promise<${serializeType(type.inner)}>`
+const serializePromiseType = (type: PromiseType): string => `Promise<${serializeType(type.inner)}>`
 
-const serializeBooleanType = (_type: BooleanType) => 'boolean'
+const serializeBooleanType = (_type: BooleanType): string => 'boolean'
 
-const serializeVoidType = (_type: VoidType) => 'void'
+const serializeVoidType = (_type: VoidType): string => 'void'
 
 const _serializeType = (type: Type): string => {
   switch (type.kind) {
@@ -110,21 +118,3 @@ const _serializeType = (type: Type): string => {
 }
 
 export const serializeType = memoizeW(_serializeType)
-
-// SECTION Library
-
-export const uniqueTypes = <T extends Type>(types: ReadonlyArray<T>): Array<T> => {
-  const added = new Set<string>()
-
-  return types.filter((type) => {
-    const serialized = serializeType(type)
-
-    if (added.has(serialized)) {
-      return false
-    }
-
-    added.add(serialized)
-
-    return true
-  })
-}

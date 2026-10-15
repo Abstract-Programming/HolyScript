@@ -140,8 +140,15 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    case 'for-of-declarator': {
+      return F.never()
+    }
+
     case 'for-of-statement': {
-      return term satisfies never
+      traverseTerm(state, term.iterable)
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'function-call-expression': {
