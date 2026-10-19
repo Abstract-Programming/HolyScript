@@ -11,7 +11,15 @@ export const createDisjointSets = () => {
   const find = (id: number): number => {
     const next = parent.get(id)
 
-    return O.isSome(next) ? find(next) : id
+    if (O.isSome(next)) {
+      const root = find(next)
+
+      parent.set(id, root)
+
+      return root
+    }
+
+    return id
   }
 
   const union = (into: number, from: number) => {

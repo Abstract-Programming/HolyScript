@@ -1,12 +1,8 @@
-import { isArrowType, isBooleanType, isPromiseType, isTypeVar, isVoidType } from '../../types.ts'
-import type { ArrowType, PromiseType, Type, TypeVar } from '../../types.ts'
-import { createApps, createCompact, mergeCompacts } from './compact.ts'
-import { flipPolarity, isPositivePolarity } from '../../polarity.ts'
-import * as F from '@awerlogus/data-types/lib/function.js'
+import { applicationTypeGroup, functionTypeGroup, mergeTypeGroups, primitiveTypeGroup, typeGroup, TypeGroup, variableTypeGroup } from '../../type-groups.ts'
+import { ArrowType, isArrowType, isBooleanType, isPromiseType, isTypeVar, isVoidType, PromiseType, Type, TypeVar } from '../../types.ts'
+import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
+import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import type { Compact, Prim } from './compact.ts'
-import type { Polarity } from '../../polarity.ts'
-import { occurrenceKey } from './atoms.ts'
 
 // MODULE Compaction
 
@@ -15,19 +11,19 @@ import { occurrenceKey } from './atoms.ts'
 type CompactState = {
   depth: number
   /** ключ (id, pol) → глубина по конструкторам (→, Promise), на которой переменная начала раскрываться */
-  inProcess: Map<string, number>
+  inProcess: Map<OccurrenceKey, number>
 }
 
 // SECTION Library
 
-const compactTypeVar = (state: CompactState, type: TypeVar, polarity: Polarity): Compact => {
+const compactTypeVar = (state: CompactState, type: TypeVar, polarity: Polarity): TypeGroup => {
   const key = occurrenceKey(type.id, polarity)
   const seenAt = state.inProcess.get(key)
 
   if (O.isSome(seenAt)) {
     // α ≤ β ≤ α без конструктора между ними: тривиальный цикл, информации не несёт
     if (seenAt === state.depth) {
-      return createCompact()
+      return typeGroup()
     }
 
     // тот же (id, pol) через → / Promise: настоящий бесконечный тип
@@ -37,29 +33,24 @@ const compactTypeVar = (state: CompactState, type: TypeVar, polarity: Polarity):
   state.inProcess.set(key, state.depth)
 
   const bounds = (isPositivePolarity(polarity) ? type.lowerBounds : type.upperBounds).reduce(
-    (a, b) => mergeCompacts(a, compactType(state, b, polarity), polarity),
-    createCompact(),
+    (a, b) => mergeTypeGroups(a, compactType(state, b, polarity), polarity),
+    typeGroup(),
   )
 
   state.inProcess.delete(key)
 
-  return mergeCompacts({ ...createCompact(), vars: new Set([type.id]) }, bounds, polarity)
+  return mergeTypeGroups(variableTypeGroup(type.id), bounds, polarity)
 }
 
-const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): Compact => ({
-  ...createCompact(),
-  func: {
-    params: type.params.map((param) => compactType(state, param, flipPolarity(polarity))),
-    result: compactType(state, type.result, polarity),
-  },
+const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): TypeGroup => functionTypeGroup({
+  params: type.params.map((param) => compactType(state, param, flipPolarity(polarity))),
+  result: compactType(state, type.result, polarity),
 })
 
-const compactPromise = (state: CompactState, type: PromiseType, polarity: Polarity): Compact => ({
-  ...createCompact(),
-  apps: createApps({ args: [compactType(state, type.inner, polarity)], kind: 'promise' }),
-})
+const compactPromise = (state: CompactState, type: PromiseType, polarity: Polarity): TypeGroup =>
+  applicationTypeGroup('promise', [compactType(state, type.inner, polarity)])
 
-const compactType = (state: CompactState, type: Type, polarity: Polarity): Compact => {
+const compactType = (state: CompactState, type: Type, polarity: Polarity): TypeGroup => {
   if (isTypeVar(type)) {
     return compactTypeVar(state, type, polarity)
   }
@@ -85,16 +76,14 @@ const compactType = (state: CompactState, type: Type, polarity: Polarity): Compa
   }
 
   if (isBooleanType(type)) {
-    return { ...createCompact(), prims: new Set<Prim>(['boolean']) }
+    return primitiveTypeGroup('boolean')
   }
 
   if (isVoidType(type)) {
-    return { ...createCompact(), prims: new Set<Prim>(['void']) }
+    return primitiveTypeGroup('void')
   }
 
-  return F.absurd(type)
+  return type satisfies never
 }
 
 export const compact = (type: Type, polarity: Polarity) => compactType({ depth: 0, inProcess: new Map() }, type, polarity)
-
-// // MODULE Co-occurrence analysis

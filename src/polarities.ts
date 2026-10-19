@@ -10,11 +10,13 @@ export const negativePolarity = '-'
 
 export const positivePolarity = '+'
 
-// SECTION Library
+// SECTION Predicates
 
 export const isNegativePolarity = (polarity: Polarity) => polarity === negativePolarity
 
 export const isPositivePolarity = (polarity: Polarity) => polarity === positivePolarity
+
+// SECTION Library
 
 export const flipPolarity = (polarity: Polarity): Polarity => {
   switch (polarity) {

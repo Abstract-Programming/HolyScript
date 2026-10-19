@@ -1,6 +1,7 @@
-import { occurrenceKey, primAtom, varAtom } from './atoms.ts'
-import { walkCompact } from './compact.ts'
-import type { Atom } from './atoms.ts'
+import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
+import { Atom, primitiveAtom, variableAtom } from '../../atoms.ts'
+import * as O from '@awerlogus/data-types/lib/option.js'
+import { walkTypeGroup } from '../../type-groups.ts'
 import type { Root } from './roots.ts'
 
 // MODULE Analyze
@@ -8,7 +9,7 @@ import type { Root } from './roots.ts'
 // SECTION Types
 
 /** (id, pol) → атомы, стоящие в одной группе при КАЖДОМ вхождении. Атом: `varAtom(id)` | `primAtom(prim)`. */
-export type Cooccurrences = Map<string, Set<Atom>>
+export type Cooccurrences = Map<OccurrenceKey, ReadonlySet<Atom>>
 
 // SECTION Library
 
@@ -16,17 +17,17 @@ export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
   const cooccurrences: Cooccurrences = new Map()
 
   for (const root of roots) {
-    walkCompact(root.compact, root.polarity, (c, polarity) => {
-      const atoms: Array<Atom> = [
-        ...Array.from(c.vars, varAtom),
-        ...Array.from(c.prims, primAtom),
-      ]
+    walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+      const atoms = new Set<Atom>([
+        ...Array.from(group.variables, variableAtom),
+        ...Array.from(group.primitives, primitiveAtom),
+      ])
 
-      for (const v of c.vars) {
-        const k = occurrenceKey(v, polarity)
-        const prev = cooccurrences.get(k)
+      for (const variable of group.variables) {
+        const key = occurrenceKey(variable, polarity)
+        const prev = cooccurrences.get(key)
 
-        cooccurrences.set(k, prev ? new Set(atoms.filter((a) => prev.has(a))) : new Set(atoms))
+        cooccurrences.set(key, O.isSome(prev) ? atoms.intersection(prev) : atoms)
       }
     })
   }

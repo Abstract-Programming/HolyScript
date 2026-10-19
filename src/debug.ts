@@ -1,15 +1,16 @@
+import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, Substitution, substitutionPrimitive, variableSubstitutionId } from './substitutions.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
-import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarity.ts'
-import { appTraits, argPolarity, Compact } from './frontend/signatures/compact.ts'
+import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarities.ts'
+import { Atom, isVariableAtom, primitiveAtomKind, variableAtomId } from './atoms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
-import { SimplifyRound, Substitution } from './frontend/signatures/simplify.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
+import { SimplifyRound } from './frontend/signatures/simplify.ts'
 import { SignaturesTrace } from './frontend/signatures/trace.ts'
 import { Cooccurrences } from './frontend/signatures/analyze.ts'
-import { Atom, atomLabel } from './frontend/signatures/atoms.ts'
-import { Owners, Root } from './frontend/signatures/roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { ResolvedType } from './resolved-types.ts'
+import { Root } from './frontend/signatures/roots.ts'
+import { TypeGroup } from './type-groups.ts'
 
 // MODULE Debug
 
@@ -38,6 +39,8 @@ const serializeBasicFor = (term: BasicForStatement, offset: number): string => {
 
   return `for (${init}; ${condition}; ${update}) ${serializeTerm(term.body, offset)}`
 }
+
+export const atomLabel = (atom: Atom) => isVariableAtom(atom) ? `$${variableAtomId(atom)}` : primitiveAtomKind(atom)
 
 const serializeTerm = (term: TraversableTerm, offset = 0): string => {
   switch (term.type) {
@@ -87,8 +90,12 @@ const serializeTerm = (term: TraversableTerm, offset = 0): string => {
       return serializeTerm(term.expression, offset)
     }
 
+    case 'for-of-declarator': {
+      return term.name
+    }
+
     case 'for-of-statement': {
-      return `for (const ${term.identifier} of ${serializeTerm(term.iterable, offset)}) ${serializeTerm(term.body, offset)}`
+      return `for (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable, offset)}) ${serializeTerm(term.body, offset)}`
     }
 
     case 'function-call-expression': {
@@ -192,8 +199,12 @@ const summarizeTermLine = (term: TraversableTerm): string => {
       return serializeTerm(term.expression)
     }
 
+    case 'for-of-declarator': {
+      return term.name
+    }
+
     case 'for-of-statement': {
-      return `for (const ${term.identifier} of ${serializeTerm(term.iterable)}) …`
+      return `for (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable)}) …`
     }
 
     case 'function-call-expression': {
@@ -280,6 +291,7 @@ const childTerms = (term: TraversableTerm): ReadonlyArray<TraversableTerm> => {
 
     case 'const-declarator':
     case 'empty-return-statement':
+    case 'for-of-declarator':
     case 'let-declarator':
     case 'ref-expression':
     case 'regular-parameter-declaration': {
@@ -299,7 +311,7 @@ const childTerms = (term: TraversableTerm): ReadonlyArray<TraversableTerm> => {
     }
 
     case 'for-of-statement': {
-      return [term.iterable, term.body]
+      return [term.declarator, term.iterable, term.body]
     }
 
     case 'function-call-expression': {
@@ -550,12 +562,12 @@ type Usage = ReadonlyMap<number, ReadonlyArray<string>>
 
 const sortById = <T>(entries: Iterable<readonly [number, T]>) => Array.from(entries).sort(([x], [y]) => x - y)
 
-const serializeCompact = (compact: Compact, polarity: Polarity): string => {
+const serializeTypeGroup = (typeGroup: TypeGroup, polarity: Polarity): string => {
   const members = [
-    ...Array.from(compact.vars).toSorted((x, y) => x - y).map((id) => `$${id}`),
-    ...Array.from(compact.prims).toSorted((x, y) => x.localeCompare(y)),
-    ...O.toArray(O.map(compact.func, (func) => `((${func.params.map((param) => serializeCompact(param, flipPolarity(polarity))).join(', ')}) => ${serializeCompact(func.result, polarity)})`)),
-    ...Array.from(compact.apps, ([kind, args]) => `${appTraits[kind].name}<${args.map((arg, index) => serializeCompact(arg, argPolarity(kind, index, polarity))).join(', ')}>`),
+    ...Array.from(typeGroup.variables).sort((x, y) => x - y).map((id) => `$${id}`),
+    ...Array.from(typeGroup.primitives).sort((x, y) => x.localeCompare(y)),
+    ...O.toArray(O.map(typeGroup.function, (func) => `((${func.params.map((param) => serializeTypeGroup(param, flipPolarity(polarity))).join(', ')}) => ${serializeTypeGroup(func.result, polarity)})`)),
+    ...Array.from(typeGroup.applications, ([kind, args]) => `${kind}<${args.map((arg) => serializeTypeGroup(arg, positivePolarity)).join(', ')}>`),
   ]
 
   if (members.length === 0) {
@@ -601,23 +613,19 @@ const serializeResolved = (type: ResolvedType): string => {
 }
 
 const describeSubstitution = (substitution: Substitution): string => {
-  switch (substitution.kind) {
-    case 'prim': {
-      return substitution.prim
-    }
-
-    case 'remove': {
-      return 'removed'
-    }
-
-    case 'var': {
-      return `$${substitution.id}`
-    }
-
-    default: {
-      return substitution satisfies never
-    }
+  if (isPrimitiveSubstitution(substitution)) {
+    return substitutionPrimitive(substitution)
   }
+
+  if (isRemoveSubstitution(substitution)) {
+    return 'removed'
+  }
+
+  if (isVariableSubstitution(substitution)) {
+    return `$${variableSubstitutionId(substitution)}`
+  }
+
+  return substitution satisfies never
 }
 
 const typeVarLabel = (type: Type, usage: Usage): string => {
@@ -630,7 +638,7 @@ const rootLabel = (root: Root, usage: Usage) => `${typeVarLabel(root.type, usage
 
 const dumpRoots = (roots: ReadonlyArray<Root>, usage: Usage): ReadonlyArray<string> => roots.flatMap((root) => [
   `  ${rootLabel(root, usage)}`,
-  `    = ${serializeCompact(root.compact, root.polarity)}`,
+  `    = ${serializeTypeGroup(root.typeGroup, root.polarity)}`,
 ])
 
 const dumpCooccurrences = (cooccurrences: Cooccurrences): ReadonlyArray<string> => {
@@ -684,7 +692,7 @@ const dumpPolarities = (cooccurrences: Cooccurrences): ReadonlyArray<string> => 
   return polarities.size === 0 ? ['  (none)'] : sortById(polarities).map(([id, set]) => `  $${id}  ${polarityWord(set)}`)
 }
 
-const dumpOwners = (owners: Owners, usage: Usage): ReadonlyArray<string> =>
+const dumpOwners = (owners: ReadonlyMap<number, Root>, usage: Usage): ReadonlyArray<string> =>
   owners.size === 0 ? ['  (none)'] : sortById(owners).map(([id, root]) => `  $${id} → ${rootLabel(root, usage)}`)
 
 const dumpBounds = (bounds: ReadonlyMap<number, ReadonlyArray<Atom>>): ReadonlyArray<string> =>

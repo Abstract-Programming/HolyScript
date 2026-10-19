@@ -3,7 +3,7 @@ import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstSt
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { isArray, zipArrays } from './utils.ts'
+import { isArray, zipArraysMin } from './utils.ts'
 import { Type, TypeVar } from './types.ts'
 import assert from 'node:assert'
 
@@ -207,7 +207,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
       const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
-      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArrays(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'assignment-expression': {

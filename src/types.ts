@@ -37,9 +37,7 @@ export type Type = ArrowType | BooleanType | PromiseType | TypeVar | VoidType
 
 export type PrimitiveType = BooleanType | VoidType
 
-// SECTION Utility types
-
-export type Kind<T extends Type> = T['kind']
+export type ApplicableType = PromiseType
 
 // SECTION Constructors
 

@@ -1,11 +1,15 @@
-import { appsOf, appTraits, cloneCompact, collectVars, createApps, mapCompact, walkCompact } from './compact.ts'
+import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { isPositivePolarity, positivePolarity } from '../../polarities.ts'
+import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { isPositivePolarity } from '../../polarity.ts'
-import type { App, Compact } from './compact.ts'
-import { compact } from './compaction.ts'
-import type { Root } from './roots.ts'
+import * as S from '@awerlogus/data-types/lib/set.js'
+import { collectVars, type Root } from './roots.ts'
 
 // MODULE App bound inlining
+
+// SECTION Types
+
+type Occurrence = { demand: boolean, group: TypeGroup, root: Root }
 
 // SECTION Library
 
@@ -16,49 +20,63 @@ import type { Root } from './roots.ts'
  * Только для корней глубины 0: внешняя переменная не должна оказаться в более глубокой области.
  */
 export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
-  type Occurrence = { demand: boolean, group: Compact, root: Root }
-
   const negative = new Map<number, Array<Occurrence>>()
   const positive = new Map<number, Array<Occurrence>>()
 
   for (const root of roots) {
-    walkCompact(root.compact, root.polarity, (group, polarity, role) => {
+    walkTypeGroup(root.typeGroup, root.polarity, (group, polarity, role) => {
       const occurrences = isPositivePolarity(polarity) ? positive : negative
 
       // demand: позитивная группа, стоящая параметром функции (то есть спрос колбэка)
       const demand = role === 'param' && isPositivePolarity(polarity)
 
-      for (const id of group.vars) {
-        occurrences.set(id, [...(occurrences.get(id) ?? []), { demand, group, root }])
+      for (const id of group.variables) {
+        MA.add(occurrences, id, { demand, group, root })
       }
     })
   }
 
   const dropped = new Set<number>()
-  const additions = new Map<Compact, App>()
+  const additions = new Map<TypeGroup, TypeGroup['applications']>()
 
-  for (const id of Array.from(negative.keys()).toSorted((x, y) => x - y)) {
-    const [only, ...rest] = negative.get(id) ?? []
-    const demanded = positive.get(id) ?? []
+  for (const id of Array.from(negative.keys()).sort((x, y) => x - y)) {
+    const negativeOccurrences = negative.get(id)
 
-    const [shape, ...otherShapes] = O.isSome(only) ? appsOf(only.group) : []
-
-    if (O.isNone(only) || rest.length > 0 || O.isNone(shape) || otherShapes.length > 0 || !appTraits[shape.kind].unionInlinable || only.root.depth !== 0 || demanded.length === 0) {
+    if (O.isNone(negativeOccurrences) || negativeOccurrences.length !== 1) {
       continue
     }
 
-    const fits = demanded.every(({ demand, group, root }) => demand && root.depth === 0 && group.vars.size + group.prims.size >= 2 && group.apps.size === 0 && !additions.has(group))
+    const [only] = negativeOccurrences
 
-    const shapeVars = new Set(shape.args.flatMap((arg) => Array.from(collectVars(arg, new Set()))))
+    if (only.root.depth !== 0 || only.group.applications.size !== 1) {
+      continue
+    }
 
-    if (!fits || shapeVars.has(id) || Array.from(shapeVars).some((w) => dropped.has(w))) {
+    const [[shapeKind, shapeArgs]] = only.group.applications
+
+    const demanded = positive.get(id)
+
+    if (O.isNone(demanded) || demanded.length === 0) {
+      continue
+    }
+
+    const fits = demanded.every(({ demand, group, root }) => !additions.has(group)
+      && group.variables.size + group.primitives.size >= 2
+      && group.applications.size === 0
+      && root.depth === 0
+      && demand,
+    )
+
+    const shapeVars = new Set(shapeArgs.flatMap((arg) => Array.from(collectVars(arg, new Set()))))
+
+    if (!fits || shapeVars.has(id) || S.some(shapeVars, S.hasCR(dropped))) {
       continue
     }
 
     dropped.add(id)
 
     for (const { group } of demanded) {
-      additions.set(group, shape)
+      additions.set(group, new Map([[shapeKind, shapeArgs]]))
     }
   }
 
@@ -66,16 +84,16 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
     return roots
   }
 
-  const rewrite = (root: Compact) => mapCompact(root, (c, mapped) => {
+  const rewrite = (root: TypeGroup) => mapTypeGroup(root, (c, mapped) => {
     const addition = additions.get(c)
 
     return {
-      apps: O.isSome(addition) ? createApps({ args: addition.args.map(cloneCompact), kind: addition.kind }) : mapped.apps,
-      func: mapped.func,
-      prims: c.prims,
-      vars: new Set(Array.from(c.vars).filter((id) => !dropped.has(id))),
+      applications: addition ?? mapped.applications,
+      function: mapped.func,
+      primitives: c.primitives,
+      variables: c.variables.difference(dropped),
     }
-  })
+  }, positivePolarity)
 
-  return roots.map((root) => ({ ...root, compact: rewrite(root.compact) }))
+  return roots.map((root) => ({ ...root, typeGroup: rewrite(root.typeGroup) }))
 }

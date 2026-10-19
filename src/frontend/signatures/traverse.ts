@@ -1,11 +1,12 @@
-import { arrowType, booleanType, isArrowType, isPrimitiveType, isPromiseType, isTypeVar, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
+import { ApplicableType, arrowType, booleanType, isArrowType, isPrimitiveType, isPromiseType, isTypeVar, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
-import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarity.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
+import type { Option } from '@awerlogus/data-types/lib/option.js'
+import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
-import type { AppKind } from './compact.ts'
 import { isArray } from '../../utils.ts'
 import assert from 'node:assert'
 
@@ -24,6 +25,15 @@ type TraverseState = {
   readonly termsTypes: Map<TraversableTerm, TypeVar>
   readonly traversedPairs: Set<string>
 }
+
+type ShapeKind = 'arrow' | ApplicableType['kind']
+
+// SECTION Library
+
+const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : O.none
+
+/** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
+const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(a) && O.isSome(b) && a !== b
 
 // SECTION Utils
 
@@ -98,21 +108,16 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
   return type satisfies never
 }
 
-type ShapeKind = 'arrow' | AppKind
-
-const typeShapeKind = (type: Type): ShapeKind | undefined => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : undefined
-
-/** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
-const shapesConflict = (a: ShapeKind | undefined, b: ShapeKind | undefined) => O.isSome(a) && O.isSome(b) && a !== b
-
 const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type) => {
   if (typeVariable.upperBounds.some((b) => typesEqual(b, bound))) {
     return
   }
 
   // значение не может иметь две несовместимые формы (функция и промис): такое пересечение нельзя получить ни из какого выражения
-  if (typeVariable.upperBounds.some((b) => shapesConflict(typeShapeKind(b), typeShapeKind(bound)))) {
-    throw new Error('Arrow to Promise equality')
+  const conflicting = typeVariable.upperBounds.find((b) => shapesConflict(typeShapeKind(b), typeShapeKind(b)))
+
+  if (O.isSome(conflicting)) {
+    throw new Error(`${typeShapeKind(bound) ?? ''} to ${typeShapeKind(conflicting) ?? ''} equality`)
   }
 
   typeVariable.upperBounds.push(bound)
@@ -365,6 +370,10 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       traverseTerm(state, term.expression)
 
       break
+    }
+
+    case 'for-of-declarator': {
+      return F.never()
     }
 
     case 'for-of-statement': {

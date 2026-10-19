@@ -1,0 +1,157 @@
+import { flipPolarity, isPositivePolarity, Polarity, positivePolarity } from './polarities.ts'
+import type { Option } from '@awerlogus/data-types/lib/option.js'
+import { ApplicableType, PrimitiveType } from './types.ts'
+import * as O from '@awerlogus/data-types/lib/option.js'
+import { zipArraysMax, zipArraysMin } from './utils.ts'
+import * as S from '@awerlogus/data-types/lib/set.js'
+import assert from 'node:assert'
+
+// MODULE Type groups
+
+// SECTION Types
+
+type FunctionPart = Readonly<{ params: ReadonlyArray<TypeGroup>, result: TypeGroup }>
+
+type ApplicationsPart = ReadonlyMap<ApplicableType['kind'], ReadonlyArray<TypeGroup>>
+
+type PrimitivesPart = ReadonlySet<PrimitiveType['kind']>
+
+type VariablesPart = ReadonlySet<number>
+
+/** Одна группа: один ⊔ (positivePolarity) или один ⊓ (negativePolarity). */
+export type TypeGroup = {
+  applications: ApplicationsPart
+  function?: FunctionPart
+  primitives: PrimitivesPart
+  variables: VariablesPart
+}
+
+// SECTION Constructors
+
+export const typeGroup = (): TypeGroup => ({ applications: new Map(), function: O.none, primitives: new Set(), variables: new Set() })
+
+export const variableTypeGroup = (id: number): TypeGroup => ({ ...typeGroup(), variables: new Set([id]) })
+
+export const functionTypeGroup = (func: FunctionPart): TypeGroup => ({ ...typeGroup(), function: func })
+
+export const applicationTypeGroup = (kind: ApplicableType['kind'], inner: ReadonlyArray<TypeGroup>): TypeGroup =>
+  ({ ...typeGroup(), applications: new Map([[kind, inner]]) })
+
+export const primitiveTypeGroup = (kind: PrimitiveType['kind']): TypeGroup => ({ ...typeGroup(), primitives: new Set([kind]) })
+
+// SECTION Type groups merge
+
+const mergeApplicationParts = (a: ApplicationsPart, b: ApplicationsPart, polarity: Polarity): ApplicationsPart => {
+  const merged = new Map(a)
+
+  for (const [kind, args] of b) {
+    const mine = merged.get(kind)
+
+    if (O.isNone(mine)) {
+      merged.set(kind, args)
+
+      continue
+    }
+
+    assert(mine.length === args.length)
+
+    // TODO: Replace to switch
+    const _ = kind satisfies 'promise'
+
+    merged.set(kind, zipArraysMin(mine, args, (x, y) => mergeTypeGroups(x, y, polarity)))
+  }
+
+  return merged
+}
+
+const mergeFunctionParts = (a: Option<FunctionPart>, b: Option<FunctionPart>, polarity: Polarity): Option<FunctionPart> => {
+  if (O.isNone(a)) {
+    return b
+  }
+
+  if (O.isNone(b)) {
+    return a
+  }
+
+  if (a.params.length !== b.params.length && !isPositivePolarity(polarity)) {
+    throw new Error('Arrow cardinality error')
+  }
+
+  return {
+    // Объединение значений: функция с меньшим числом параметров годится везде, где передаётся больше (лишние аргументы игнорируются),
+    // поэтому её недостающие параметры — пустые группы. Пересечение — это вызовы одного значения с разным числом аргументов: ошибка.
+    params: zipArraysMax(a.params, b.params, (x, y) => mergeTypeGroups(x ?? typeGroup(), y ?? typeGroup(), flipPolarity(polarity))),
+    result: mergeTypeGroups(a.result, b.result, polarity),
+  }
+}
+
+const mergePrimitiveParts = (a: PrimitivesPart, b: PrimitivesPart): PrimitivesPart => S.union(a, b)
+
+const mergeVariableParts = (a: VariablesPart, b: VariablesPart): VariablesPart => S.union(a, b)
+
+/**
+ * Слияние двух групп одной полярности `pol`.
+ * Атомы объединяются как множества (и для ⊔, и для ⊓).
+ * (a→b) ⊔ (c→d) = (a⊓c)→(b⊔d);  (a→b) ⊓ (c→d) = (a⊔c)→(b⊓d):
+ * параметры сливаются с противоположной полярностью.
+ * Аргументы конструкторов сливаются по их вариантности (Promise ковариантен: полярность сохраняется).
+ */
+export const mergeTypeGroups = (a: TypeGroup, b: TypeGroup, polarity: Polarity): TypeGroup => ({
+  applications: mergeApplicationParts(a.applications, b.applications, polarity),
+  function: mergeFunctionParts(a.function, b.function, polarity),
+  primitives: mergePrimitiveParts(a.primitives, b.primitives),
+  variables: mergeVariableParts(a.variables, b.variables),
+})
+
+// MODULE Type group traverse
+
+// SECTION Types
+
+/** Роль группы в родителе: корень, параметр функции, результат функции или аргумент конструктора. */
+type GroupRole = 'arg' | 'param' | 'result' | 'root'
+
+// SECTION traverse logic
+
+export const walkTypeGroup = (group: TypeGroup, polarity: Polarity, visit: (group: TypeGroup, polarity: Polarity, role: GroupRole) => void, role: GroupRole = 'root') => {
+  visit(group, polarity, role)
+
+  if (O.isSome(group.function)) {
+    for (const param of group.function.params) {
+      walkTypeGroup(param, flipPolarity(polarity), visit, 'param')
+    }
+
+    walkTypeGroup(group.function.result, polarity, visit, 'result')
+  }
+
+  for (const [kind, args] of group.applications) {
+    // TODO: Replace to switch
+    const _ = kind satisfies 'promise'
+
+    for (const arg of args) {
+      walkTypeGroup(arg, positivePolarity, visit, 'arg')
+    }
+  }
+}
+
+/** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и применения конструкторов и полярность группы. */
+export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mapped: { applications: ApplicationsPart, func: Option<FunctionPart> }, polarity: Polarity) => TypeGroup, polarity: Polarity): TypeGroup => {
+  const applications = new Map<ApplicableType['kind'], ReadonlyArray<TypeGroup>>()
+
+  for (const [kind, args] of group.applications) {
+    // TODO: Replace to switch
+    const _ = kind satisfies 'promise'
+
+    applications.set(kind, args.map((arg) => mapTypeGroup(arg, rebuild, positivePolarity)))
+  }
+
+  const func = O.map(group.function, (f) => ({
+    params: f.params.map((param) => mapTypeGroup(param, rebuild, flipPolarity(polarity))),
+    result: mapTypeGroup(f.result, rebuild, polarity),
+  }))
+
+  return rebuild(group, { applications, func }, polarity)
+}
+
+// SECTION Library
+
+export const cloneTypeGroup = (group: TypeGroup): TypeGroup => group //1mapTypeGroup(root, (c, mapped) => ({ ...mapped, primitives: new Set(c.primitives), variables: new Set(c.variables) }))
