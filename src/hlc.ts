@@ -84,7 +84,7 @@ const findHolyScriptFiles = (fileOrDir: string): Array<string> => {
   return []
 }
 
-const compileFile = (filePath: string) => {
+const compileFile = (filePath: string, debug = false) => {
   const tsFile = filePath.replace(/\.hl$/u, '.hl.ts')
   const relativePath = path.relative(process.cwd(), filePath)
 
@@ -106,7 +106,7 @@ const compileFile = (filePath: string) => {
 
   const sourceCode = E.get(sourceCodeResult)
 
-  const compiledContent = `${fileHeader}\n\n${compileSourceCode(sourceCode) ?? 'undefined'}`
+  const compiledContent = `${fileHeader}\n\n${compileSourceCode(sourceCode, { debug }) ?? 'undefined'}`
 
   const writeResult = writeFile(tsFile, compiledContent)
 
@@ -157,7 +157,7 @@ const printResults = (results: Array<CompilationResult>): void => {
   console.log(`Summary: ${summary.compiled} compiled, ${summary.errors} errors`)
 }
 
-export const compile = (input: string): Array<CompilationResult> => {
+export const compile = (input: string, debug = false): Array<CompilationResult> => {
   const files = findHolyScriptFiles(input)
 
   if (files.length === 0) {
@@ -168,20 +168,25 @@ export const compile = (input: string): Array<CompilationResult> => {
     }]
   }
 
-  return files.map(compileFile).filter(O.isSome)
+  return files.map((file) => compileFile(file, debug)).filter(O.isSome)
 }
 
-const validateArgs = (args: Array<string>): string => {
-  if (args.length === 0) {
-    console.log('Usage: hlc <file-or-directory>')
+const debugFlags = new Set(['--debug', '-d'])
+
+const validateArgs = (args: Array<string>) => {
+  const debug = args.some((arg) => debugFlags.has(arg))
+  const positional = args.filter((arg) => !debugFlags.has(arg))
+
+  if (positional.length === 0) {
+    console.log('Usage: hlc [-d | --debug] <file-or-directory>')
 
     process.exit(1)
   }
 
-  return args[0]
+  return { debug, input: positional[0] }
 }
 
-const input = validateArgs(process.argv.slice(2))
-const results = compile(input)
+const { debug, input } = validateArgs(process.argv.slice(2))
+const results = compile(input, debug)
 
 printResults(results)

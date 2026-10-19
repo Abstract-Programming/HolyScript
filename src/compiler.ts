@@ -30,13 +30,22 @@ import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
 import { emitRoot } from './frontend/signatures/emit.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
+import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
 import { Type } from './types.ts'
 
-export const compileSourceCode = (sourceCode: string) => {
+export type CompilerOptions = { debug: boolean }
+
+export const compileSourceCode = (sourceCode: string, compilerOptions?: CompilerOptions) => {
+  const dump = (value: string) => {
+    if (O.isSome(compilerOptions) && compilerOptions.debug) {
+      console.log(value)
+    }
+  }
+
   const lexerResult = getTokensFromSourceCode(sourceCode)
 
   if (lexerResult.errors.length > 0) {
@@ -159,7 +168,7 @@ export const compileSourceCode = (sourceCode: string) => {
       refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, rootConst,
     )
 
-    console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
+    dump(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
     const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
 
@@ -185,7 +194,7 @@ export const compileSourceCode = (sourceCode: string) => {
       typeGroup: compact(type, polarity),
     }))
 
-    console.log(dumpCompactedSection(usage, compacted))
+    dump(dumpCompactedSection(usage, compacted))
 
     const rounds: Array<SimplifyRound> = []
     const collapseRounds: Array<SimplifyRound> = []
@@ -193,13 +202,13 @@ export const compileSourceCode = (sourceCode: string) => {
     const inlinedRoots = inlineAppBounds(simplified)
     const preSplit = inlinedRoots === simplified ? simplified : simplify(inlinedRoots, collapseRounds)
 
-    console.log(dumpPolaritiesSection(rounds))
-    console.log(dumpSimplifySection(usage, rounds))
+    dump(dumpPolaritiesSection(rounds))
+    dump(dumpSimplifySection(usage, rounds))
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preSplit)
     const finalRoots = splitRoots === preSplit ? preSplit : simplify(splitRoots, collapseRounds)
 
-    console.log(dumpUnionSplitSection(usage, collapsed, collapseRounds))
+    dump(dumpUnionSplitSection(usage, collapsed, collapseRounds))
 
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
@@ -218,19 +227,19 @@ export const compileSourceCode = (sourceCode: string) => {
       absorbed = kept
     }
 
-    console.log(dumpOwnersSection(usage, owners))
-    console.log(dumpCooccurrencesSection(finalCooccurrences))
-    console.log(dumpAbsorbedSection(absorbed))
+    dump(dumpOwnersSection(usage, owners))
+    dump(dumpCooccurrencesSection(finalCooccurrences))
+    dump(dumpAbsorbedSection(absorbed))
 
     const bounds = computeBounds(finalCooccurrences, owners, absorbed)
 
-    console.log(dumpBoundsSection(bounds))
+    dump(dumpBoundsSection(bounds))
 
     const shapes = computeShapeBounds(emittedRoots, owners)
     const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth))
     const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
-    console.log(dumpSignaturesSection(usage, signatures))
+    dump(dumpSignaturesSection(usage, signatures))
 
     const refsToGlobal = new Set<RefExpression>()
 
@@ -249,7 +258,7 @@ export const compileSourceCode = (sourceCode: string) => {
       termsTypes,
     }
 
-    console.log(dumpGeneratedCodeSection(() => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]]))))
+    dump(dumpGeneratedCodeSection(() => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]]))))
 
     return E.right(([rootConst, codegenData] as const))
   })
