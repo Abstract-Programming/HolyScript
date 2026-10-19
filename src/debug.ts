@@ -5,7 +5,6 @@ import { Atom, isVariableAtom, primitiveAtomKind, variableAtomId } from './atoms
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
 import { SimplifyRound } from './frontend/signatures/simplify.ts'
-import { SignaturesTrace } from './frontend/signatures/trace.ts'
 import { Cooccurrences } from './frontend/signatures/analyze.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { ResolvedType } from './resolved-types.ts'
@@ -451,7 +450,7 @@ const collectReachableTypeVars = (
 }
 
 // Map TypeVar id → list of human-readable usage labels.
-const buildTypeVarUsage = (
+export const buildTypeVarUsage = (
   termsTypes: ReadonlyMap<TraversableTerm, TypeVar>,
   globalsTypes: ReadonlyMap<string, TypeVar>,
 ): Map<number, Array<string>> => {
@@ -549,16 +548,9 @@ export const dumpDebug = ({ globalsTypes, root, termsTypes }: DebugInput): strin
 // SECTION Pipeline dump
 
 // Всё, что идёт после построения bounds: склейка → упрощение → владельцы → границы → сигнатуры → код.
+// Каждая секция печатается сразу, как только данные для неё готовы, — накопление промежуточных результатов не нужно.
 
-type PipelineDebugInput = {
-  generateCode: () => string
-  globalsTypes: ReadonlyMap<string, TypeVar>
-  signatures: ReadonlyMap<Type, EmittedSignature>
-  termsTypes: ReadonlyMap<TraversableTerm, TypeVar>
-  trace: SignaturesTrace
-}
-
-type Usage = ReadonlyMap<number, ReadonlyArray<string>>
+export type Usage = ReadonlyMap<number, ReadonlyArray<string>>
 
 const sortById = <T>(entries: Iterable<readonly [number, T]>) => Array.from(entries).sort(([x], [y]) => x - y)
 
@@ -715,39 +707,48 @@ const generateCodeSafely = (generate: () => string) => {
   }
 }
 
-export const dumpPipelineDebug = ({ generateCode, globalsTypes, signatures, termsTypes, trace }: PipelineDebugInput): string => {
-  const usage = buildTypeVarUsage(termsTypes, globalsTypes)
-  const [firstRound] = trace.rounds
+const section = (title: string, body: ReadonlyArray<string>) => [`=== ${title} ===`, ...body].join('\n')
 
-  return [
-    '=== COMPACT (roots after bounds coalescing) ===',
-    ...dumpRoots(trace.compacted, usage),
-    '',
-    '=== VARIABLE POLARITIES (derived from compacted roots) ===',
-    ...(O.isSome(firstRound) ? dumpPolarities(firstRound.cooccurrences) : ['  (none)']),
-    '',
-    '=== SIMPLIFY ===',
-    ...dumpRounds('simplify', trace.rounds, usage),
-    '',
-    '=== UNION SPLIT (new variable per callback parameter position) ===',
-    ...(trace.collapsed.size === 0 ? ['  (nothing to split)'] : [...Array.from(trace.collapsed, ([cover, members]) => `  $${cover} ⊒ ${members.map((id) => `$${id}`).join(' ⊔ ')}`), '', ...dumpRounds('post-collapse simplify', trace.collapseRounds, usage)]),
-    '',
-    '=== OWNERS (var → root that declares its generic) ===',
-    ...dumpOwners(trace.owners, usage),
-    '',
-    '=== CO-OCCURRENCE (final) ===',
-    ...dumpCooccurrences(trace.finalCooccurrences),
-    '',
-    '=== UNION SLOTS (absorbed var → slot) ===',
-    ...(trace.absorbed.size === 0 ? ['  (none)'] : Array.from(trace.absorbed, ([id, slot]) => `  $${id} → $${slot}`)),
-    '',
-    '=== EXTENDS BOUNDS ===',
-    ...dumpBounds(trace.bounds),
-    '',
-    '=== SIGNATURES ===',
-    ...dumpSignatures(signatures, usage),
-    '',
-    '=== GENERATED CODE ===',
-    generateCodeSafely(generateCode),
-  ].join('\n')
+export const dumpCompactedSection = (usage: Usage, compacted: ReadonlyArray<Root>) =>
+  section('COMPACT (roots after bounds coalescing)', dumpRoots(compacted, usage))
+
+export const dumpPolaritiesSection = (rounds: ReadonlyArray<SimplifyRound>) => {
+  const [firstRound] = rounds
+
+  return section('VARIABLE POLARITIES (derived from compacted roots)', O.isSome(firstRound) ? dumpPolarities(firstRound.cooccurrences) : ['  (none)'])
 }
+
+export const dumpSimplifySection = (usage: Usage, rounds: ReadonlyArray<SimplifyRound>) =>
+  section('SIMPLIFY', dumpRounds('simplify', rounds, usage))
+
+export const dumpUnionSplitSection = (
+  usage: Usage,
+  collapsed: ReadonlyMap<number, ReadonlyArray<number>>,
+  collapseRounds: ReadonlyArray<SimplifyRound>,
+) => section('UNION SPLIT (new variable per callback parameter position)', collapsed.size === 0
+  ? ['  (nothing to split)']
+  : [
+      ...Array.from(collapsed, ([cover, members]) => `  $${cover} ⊒ ${members.map((id) => `$${id}`).join(' ⊔ ')}`),
+      '',
+      ...dumpRounds('post-collapse simplify', collapseRounds, usage),
+    ])
+
+export const dumpOwnersSection = (usage: Usage, owners: ReadonlyMap<number, Root>) =>
+  section('OWNERS (var → root that declares its generic)', dumpOwners(owners, usage))
+
+export const dumpCooccurrencesSection = (cooccurrences: Cooccurrences) =>
+  section('CO-OCCURRENCE (final)', dumpCooccurrences(cooccurrences))
+
+export const dumpAbsorbedSection = (absorbed: ReadonlyMap<number, number>) =>
+  section('UNION SLOTS (absorbed var → slot)', absorbed.size === 0
+    ? ['  (none)']
+    : Array.from(absorbed, ([id, slot]) => `  $${id} → $${slot}`))
+
+export const dumpBoundsSection = (bounds: ReadonlyMap<number, ReadonlyArray<Atom>>) =>
+  section('EXTENDS BOUNDS', dumpBounds(bounds))
+
+export const dumpSignaturesSection = (usage: Usage, signatures: ReadonlyMap<Type, EmittedSignature>) =>
+  section('SIGNATURES', dumpSignatures(signatures, usage))
+
+export const dumpGeneratedCodeSection = (generateCode: () => string) =>
+  section('GENERATED CODE', [generateCodeSafely(generateCode)])

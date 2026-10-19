@@ -1,31 +1,40 @@
+import { buildTypeVarUsage, dumpAbsorbedSection, dumpBoundsSection, dumpCompactedSection, dumpCooccurrencesSection, dumpDebug, dumpGeneratedCodeSection, dumpOwnersSection, dumpPolaritiesSection, dumpSignaturesSection, dumpSimplifySection, dumpUnionSplitSection } from './debug.ts'
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowIteratingExpressions } from './frontend/arrow-iterating-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
+import { computeAbsorption, dropAbsorbed } from './frontend/signatures/absorption.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
-import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
-import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
-import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
+import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
+import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
+import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
+import { computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
+import { inlineAppBounds } from './frontend/signatures/inline-app-bounds.ts'
+import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
+import { computeShapeBounds } from './frontend/signatures/shape-bounds.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
+import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsTypes } from './frontend/signatures/traverse.ts'
-import { traceSignatures } from './frontend/signatures/trace.ts'
+import { mergeTwins } from './frontend/signatures/merge-twins.ts'
+import { computeBounds } from './frontend/signatures/bounds.ts'
+import { compact } from './frontend/signatures/compaction.ts'
 import { getTermsDepths } from './frontend/terms-depths.ts'
+import { analyze } from './frontend/signatures/analyze.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
+import { emitRoot } from './frontend/signatures/emit.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
 import { Type } from './types.ts'
-
-// import { dumpDebug, dumpPipelineDebug } from './debug.ts'
 
 export const compileSourceCode = (sourceCode: string) => {
   const lexerResult = getTokensFromSourceCode(sourceCode)
@@ -44,16 +53,16 @@ export const compileSourceCode = (sourceCode: string) => {
     return
   }
 
-  const root = parseRootCstNode(E.get(cstParseResult))
+  const rootTerm = parseRootCstNode(E.get(cstParseResult))
 
-  const duplicateRootConstants = findDuplicateRootConstants(root)
+  const duplicateRootConstants = findDuplicateRootConstants(rootTerm)
 
   if (duplicateRootConstants.length > 0) {
     throw new Error('Duplicate root constants')
     // throw duplicateRootConstants
   }
 
-  const a = root.statements.map((rootConst) => {
+  const a = rootTerm.statements.map((rootConst) => {
     const duplicateDeclarations = findDuplicateDeclarations(rootConst)
 
     if (duplicateDeclarations.length > 0) {
@@ -150,7 +159,7 @@ export const compileSourceCode = (sourceCode: string) => {
       refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, rootConst,
     )
 
-    // console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
+    console.log(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
     const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
 
@@ -167,7 +176,62 @@ export const compileSourceCode = (sourceCode: string) => {
       }
     }
 
-    const { signatures, trace } = traceSignatures(polarityCalculateTypes)
+    const usage = buildTypeVarUsage(termsTypes, globalsTypes)
+
+    const compacted: ReadonlyArray<Root> = Array.from(polarityCalculateTypes, ([type, { depth, polarity }]) => ({
+      depth,
+      polarity,
+      type,
+      typeGroup: compact(type, polarity),
+    }))
+
+    console.log(dumpCompactedSection(usage, compacted))
+
+    const rounds: Array<SimplifyRound> = []
+    const collapseRounds: Array<SimplifyRound> = []
+    const simplified = simplify(compacted, rounds)
+    const inlinedRoots = inlineAppBounds(simplified)
+    const preSplit = inlinedRoots === simplified ? simplified : simplify(inlinedRoots, collapseRounds)
+
+    console.log(dumpPolaritiesSection(rounds))
+    console.log(dumpSimplifySection(usage, rounds))
+
+    const { introduced: collapsed, roots: splitRoots } = splitUnions(preSplit)
+    const finalRoots = splitRoots === preSplit ? preSplit : simplify(splitRoots, collapseRounds)
+
+    console.log(dumpUnionSplitSection(usage, collapsed, collapseRounds))
+
+    const finalCooccurrences = analyze(finalRoots)
+    // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
+
+    let absorbed = computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots)
+    let emittedRoots: ReadonlyArray<Root> = finalRoots
+    let owners = computeOwners(finalRoots)
+
+    for (let stable = false; !stable;) {
+      emittedRoots = finalRoots.map((root) => ({ ...root, typeGroup: dropAbsorbed(root.typeGroup, root.polarity, absorbed) }))
+      owners = computeOwners(emittedRoots)
+
+      const kept = new Map(Array.from(absorbed).filter(([id, slot]) => rankOf(owners)(id) === rankOf(owners)(slot)))
+
+      stable = kept.size === absorbed.size
+      absorbed = kept
+    }
+
+    console.log(dumpOwnersSection(usage, owners))
+    console.log(dumpCooccurrencesSection(finalCooccurrences))
+    console.log(dumpAbsorbedSection(absorbed))
+
+    const bounds = computeBounds(finalCooccurrences, owners, absorbed)
+
+    console.log(dumpBoundsSection(bounds))
+
+    const shapes = computeShapeBounds(emittedRoots, owners)
+    const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth))
+    const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
+
+    console.log(dumpSignaturesSection(usage, signatures))
+
     const refsToGlobal = new Set<RefExpression>()
 
     for (const [ref, term] of refsDeclarations) {
@@ -185,13 +249,7 @@ export const compileSourceCode = (sourceCode: string) => {
       termsTypes,
     }
 
-    // console.log(dumpPipelineDebug({
-    //   generateCode: () => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]])),
-    //   globalsTypes,
-    //   signatures,
-    //   termsTypes,
-    //   trace,
-    // }))
+    console.log(dumpGeneratedCodeSection(() => codegen(new Map([[rootConst, { ...codegenData, instantiatedGenericIds: new Map(), nextId: 1 }]]))))
 
     return E.right(([rootConst, codegenData] as const))
   })
