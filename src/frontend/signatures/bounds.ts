@@ -1,18 +1,19 @@
-import { atomId, isVarAtom, occurrenceId, occurrenceKey, varAtom } from './atoms.ts'
+import { Atom, isVariableAtom, variableAtom, variableAtomId } from '../../atoms.ts'
+import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import { negativePolarity } from '../../polarity.ts'
+import { negativePolarity } from '../../polarities.ts'
 import type { Cooccurrences } from './analyze.ts'
-import type { Owners } from './roots.ts'
-import type { Atom } from './atoms.ts'
-import { rankOf } from './roots.ts'
+import { rankOf, Root } from './roots.ts'
 
 // MODULE Bounds
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<Atom>> => {
-  const bounds = new Map<number, ReadonlyArray<Atom>>()
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<Atom>> => {
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
+  const bounds = new Map<number, ReadonlyArray<Atom>>()
+
+  const rank = rankOf(owners)
 
   for (const id of ids) {
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
@@ -22,11 +23,11 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
     }
 
     const atoms = Array.from(negative).filter((atom) => {
-      if (!isVarAtom(atom)) {
+      if (!isVariableAtom(atom)) {
         return true
       }
 
-      const w = atomId(atom)
+      const w = variableAtomId(atom)
 
       if (w === id) {
         return false
@@ -34,11 +35,11 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
 
       // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
       // выводятся одновременно и независимы, их пересечение остаётся пересечением
-      return rankOf(owners)(w) < rankOf(owners)(id)
+      return rank(w) < rank(id)
     })
 
     const slot = absorbed.get(id)
-    const all = O.isSome(slot) && !atoms.includes(varAtom(slot)) ? [...atoms, varAtom(slot)] : atoms
+    const all = O.isSome(slot) && !atoms.includes(variableAtom(slot)) ? [...atoms, variableAtom(slot)] : atoms
 
     if (all.length > 0) {
       bounds.set(id, all)
@@ -47,7 +48,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Owners, abso
 
   // транзитивная редукция: `$a extends $b & $c`, если `$b extends $c`, достаточно `$a extends $b`
   const reach = (atom: Atom, seen: Set<Atom> = new Set()): Set<Atom> => {
-    for (const next of isVarAtom(atom) ? bounds.get(atomId(atom)) ?? [] : []) {
+    for (const next of isVariableAtom(atom) ? bounds.get(variableAtomId(atom)) ?? [] : []) {
       if (!seen.has(next)) {
         seen.add(next)
         reach(next, seen)

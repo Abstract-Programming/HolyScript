@@ -1,5 +1,5 @@
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
-import { isPositivePolarity, positivePolarity } from '../../polarities.ts'
+import { isPositivePolarity, Polarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
@@ -67,7 +67,11 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
       && demand,
     )
 
-    const shapeVars = new Set(shapeArgs.flatMap((arg) => Array.from(collectVars(arg, new Set()))))
+    const shapeVars = new Set<number>()
+
+    for (const shapeArg of shapeArgs) {
+      collectVars(shapeArg, shapeVars)
+    }
 
     if (!fits || shapeVars.has(id) || S.some(shapeVars, S.hasCR(dropped))) {
       continue
@@ -84,7 +88,7 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
     return roots
   }
 
-  const rewrite = (root: TypeGroup) => mapTypeGroup(root, (c, mapped) => {
+  const rewrite = (root: TypeGroup, polarity: Polarity) => mapTypeGroup(root, (c, mapped) => {
     const addition = additions.get(c)
 
     return {
@@ -93,7 +97,7 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
       primitives: c.primitives,
       variables: c.variables.difference(dropped),
     }
-  }, positivePolarity)
+  }, polarity)
 
-  return roots.map((root) => ({ ...root, typeGroup: rewrite(root.typeGroup) }))
+  return roots.map((root) => ({ ...root, typeGroup: rewrite(root.typeGroup, root.polarity) }))
 }

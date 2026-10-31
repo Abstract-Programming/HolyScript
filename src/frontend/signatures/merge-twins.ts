@@ -1,4 +1,6 @@
 import { getUniqueResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion } from '../../resolved-types.ts'
+import * as MA from '@awerlogus/data-types/lib/map-array.js'
+import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { EmittedSignature } from './signatures.ts'
 
@@ -12,27 +14,24 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
       return resolvedArrow(type.params.map((param) => substituteGenerics(param, replacements)), substituteGenerics(type.result, replacements))
     }
 
-    case 'generic': {
-      return resolvedGeneric(replacements.get(type.id) ?? type.id, type.upperBound)
-    }
-
-    case 'intersection': {
-      return resolvedIntersection(type.members.map((member) => substituteGenerics(member, replacements)))
-    }
-
-    case 'promise': {
-      return resolvedPromise(substituteGenerics(type.inner, replacements))
-    }
-
-    case 'union': {
-      return resolvedUnion(type.members.map((member) => substituteGenerics(member, replacements)))
-    }
-
     case 'boolean':
     case 'never':
     case 'unknown':
     case 'void': {
       return type
+    }
+
+    case 'generic': {
+      return resolvedGeneric(replacements.get(type.id) ?? type.id, type.upperBound)
+    }
+    case 'intersection': {
+      return resolvedIntersection(type.members.map((member) => substituteGenerics(member, replacements)))
+    }
+    case 'promise': {
+      return resolvedPromise(substituteGenerics(type.inner, replacements))
+    }
+    case 'union': {
+      return resolvedUnion(type.members.map((member) => substituteGenerics(member, replacements)))
     }
 
     default: {
@@ -48,13 +47,14 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
 export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: ReadonlyArray<number>): ReadonlyArray<EmittedSignature> => {
   // id → номера пересечений, в которые generic входит напрямую; -1 — любое другое вхождение
   const places = new Map<number, Array<number>>()
+
   let nextNode = 0
 
   const nodeMembers = new Map<number, Set<number>>()
 
   const place = (id: number, node: number) => {
-    places.set(id, [...(places.get(id) ?? []), node])
-    nodeMembers.set(node, new Set([...(nodeMembers.get(node) ?? []), id]))
+    MS.add(nodeMembers, node, id)
+    MA.add(places, id, node)
   }
 
   const walk = (t: ResolvedType): void => {
@@ -66,12 +66,18 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
         return
       }
 
+      case 'boolean':
+      case 'never':
+      case 'unknown':
+      case 'void': {
+        return
+      }
+
       case 'generic': {
         place(t.id, -1)
 
         return
       }
-
       case 'intersection': {
         const node = nextNode++
 
@@ -85,23 +91,14 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
 
         return
       }
-
       case 'promise': {
         walk(t.inner)
 
         return
       }
-
       case 'union': {
         t.members.forEach(walk)
 
-        return
-      }
-
-      case 'boolean':
-      case 'never':
-      case 'unknown':
-      case 'void': {
         return
       }
 
@@ -133,7 +130,7 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
         continue
       }
 
-      const dominant = signature.generics.find((other) => other.id !== generic.id && !dropped.has(other.id) && mine.every((node) => nodeMembers.get(node)?.has(other.id) === true) && (isResolvedUnknown(generic.upperBound) || resolvedTypesEqual(generic.upperBound, other.upperBound)))
+      const dominant = signature.generics.find((other) => other.id !== generic.id && !dropped.has(other.id) && mine.every((node) => Boolean(nodeMembers.get(node)?.has(other.id))) && (isResolvedUnknown(generic.upperBound) || resolvedTypesEqual(generic.upperBound, other.upperBound)))
 
       if (O.isSome(dominant)) {
         replacements.set(generic.id, dominant.id)
@@ -153,7 +150,7 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
     return O.isSome(next) ? final(next) : id
   }
 
-  replacements.forEach((_, id) => replacements.set(id, final(id)))
+  replacements.forEach((_, id) => { replacements.set(id, final(id)) })
 
   return signatures.map((signature) => ({
     generics: signature.generics.filter((generic) => !replacements.has(generic.id)).map((generic) => ({ id: generic.id, upperBound: substituteGenerics(generic.upperBound, replacements) })),

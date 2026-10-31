@@ -1,4 +1,4 @@
-import { PrimitiveType } from './types'
+import { PrimitiveType } from './types.ts'
 
 // MODULE Substitutions
 

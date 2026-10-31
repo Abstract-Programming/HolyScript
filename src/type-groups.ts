@@ -10,13 +10,13 @@ import assert from 'node:assert'
 
 // SECTION Types
 
-type FunctionPart = Readonly<{ params: ReadonlyArray<TypeGroup>, result: TypeGroup }>
+export type FunctionPart = Readonly<{ params: ReadonlyArray<TypeGroup>, result: TypeGroup }>
 
-type ApplicationsPart = ReadonlyMap<ApplicableType['kind'], ReadonlyArray<TypeGroup>>
+export type ApplicationsPart = ReadonlyMap<ApplicableType['kind'], ReadonlyArray<TypeGroup>>
 
-type PrimitivesPart = ReadonlySet<PrimitiveType['kind']>
+export type PrimitivesPart = ReadonlySet<PrimitiveType['kind']>
 
-type VariablesPart = ReadonlySet<number>
+export type VariablesPart = ReadonlySet<number>
 
 /** Одна группа: один ⊔ (positivePolarity) или один ⊓ (negativePolarity). */
 export type TypeGroup = {
@@ -30,7 +30,9 @@ export type TypeGroup = {
 
 export const typeGroup = (): TypeGroup => ({ applications: new Map(), function: O.none, primitives: new Set(), variables: new Set() })
 
-export const variableTypeGroup = (id: number): TypeGroup => ({ ...typeGroup(), variables: new Set([id]) })
+export const variablesTypeGroup = (ids: ReadonlySet<number>): TypeGroup => ({ ...typeGroup(), variables: ids })
+
+export const variableTypeGroup = (id: number): TypeGroup => variablesTypeGroup(new Set([id]))
 
 export const functionTypeGroup = (func: FunctionPart): TypeGroup => ({ ...typeGroup(), function: func })
 

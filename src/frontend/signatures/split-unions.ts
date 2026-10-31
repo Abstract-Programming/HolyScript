@@ -1,12 +1,14 @@
-import { flipPolarity, isPositivePolarity, negativePolarity } from '../../polarity.ts'
-import { appsOf, argPolarity, collectVars, mapCompact } from './compact.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
+import { collectVars, computeOwners, type Root } from './roots.ts'
+import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
+import * as MA from '@awerlogus/data-types/lib/map-array.js'
+import * as MS from '@awerlogus/data-types/lib/map-set.js'
+import * as MM from '@awerlogus/data-types/lib/map-map.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { createDisjointSets } from './disjoint-sets.ts'
-import { occurrenceKey, varAtom } from './atoms.ts'
-import type { Polarity } from '../../polarity.ts'
-import type { Owners, Root } from './roots.ts'
-import type { Compact } from './compact.ts'
-import { compact } from './compaction.ts'
+import * as S from '@awerlogus/data-types/lib/set.js'
+import { occurrenceKey } from '../../occurrences.ts'
+import { variableAtom } from '../../atoms.ts'
 import { analyze } from './analyze.ts'
 
 // MODULE Union split
@@ -24,68 +26,78 @@ export type UnionSplit = {
   roots: ReadonlyArray<Root>
 }
 
+type Candidate = { group: TypeGroup, ids: ReadonlyArray<number>, sameDepth: boolean }
+
 // SECTION Library
 
-export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSplit => {
-  type Candidate = { group: Compact, ids: ReadonlyArray<number>, sameDepth: boolean }
-
+export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
+  const owners = computeOwners(roots)
   const candidates: Array<Candidate> = []
-  const positiveGroups = new Map<number, Set<Compact>>()
+  const positiveGroups = new Map<number, Set<TypeGroup>>()
   // группы с промисом: переменные группы и переменные внутри промиса
   const shapedGroups: Array<{ shape: ReadonlySet<number>, vars: ReadonlySet<number> }> = []
 
   // depth — глубина стрелки, в чьей собственной сигнатуре лежит группа; split нужен, только если владелец переменных — эта же стрелка
-  const collect = (group: Compact, depth: number) => {
+  const collectGroupCandidates = (group: TypeGroup, depth: number) => {
     const byOwner = new Map<Root, Array<number>>()
 
-    for (const id of group.vars) {
+    for (const id of group.variables) {
       const owner = owners.get(id)
 
       if (O.isSome(owner)) {
-        byOwner.set(owner, [...(byOwner.get(owner) ?? []), id])
+        MA.add(byOwner, owner, id)
       }
     }
 
     for (const [owner, ids] of byOwner) {
-      if (ids.length >= 2) {
+      if (ids.length > 1) {
         candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth })
       }
     }
   }
 
-  const visit = (c: Compact, polarity: Polarity, depth: number, spine: boolean) => {
+  const visit = (group: TypeGroup, polarity: Polarity, depth: number, spine: boolean) => {
     if (isPositivePolarity(polarity)) {
-      for (const id of c.vars) {
-        positiveGroups.set(id, (positiveGroups.get(id) ?? new Set()).add(c))
+      for (const id of group.variables) {
+        MS.add(positiveGroups, id, group)
       }
     }
 
-    for (const { args } of appsOf(c)) {
-      shapedGroups.push({ shape: new Set(args.flatMap((arg) => Array.from(collectVars(arg, new Set())))), vars: c.vars })
+    for (const [, args] of group.applications) {
+      const shape = new Set<number>()
+
+      for (const arg of args) {
+        collectVars(arg, shape)
+      }
+
+      shapedGroups.push({ shape, vars: group.variables })
     }
 
-    if (O.isSome(c.func)) {
-      for (const param of c.func.params) {
+    if (O.isSome(group.function)) {
+      for (const param of group.function.params) {
         if (!isPositivePolarity(polarity)) {
-          collect(param, depth)
+          collectGroupCandidates(param, depth)
         }
 
         visit(param, flipPolarity(polarity), depth, false)
       }
 
       // результат-стрелка лежит на уровень глубже
-      visit(c.func.result, polarity, spine && isPositivePolarity(polarity) ? depth + 1 : depth, spine)
+      visit(group.function.result, polarity, depth + Number(spine && isPositivePolarity(polarity)), spine)
     }
 
-    for (const { args, kind } of appsOf(c)) {
-      args.forEach((arg, index) => {
-        visit(arg, argPolarity(kind, index, polarity), depth, spine)
-      })
+    for (const [kind, args] of group.applications) {
+      // TODO: fix after promise is not only app
+      const _ = kind satisfies 'promise'
+
+      for (const arg of args) {
+        visit(arg, positivePolarity, depth, spine)
+      }
     }
   }
 
   for (const root of roots) {
-    visit(root.compact, root.polarity, root.depth, root.depth > 0)
+    visit(root.typeGroup, root.polarity, root.depth, root.depth > 0)
   }
 
   // Участник исчезает только если все его позитивные вхождения — в разделяемых группах; иначе группа склеивается в одну переменную.
@@ -96,7 +108,10 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
   let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate)))
 
   for (let changed = true; changed;) {
-    const next = new Set(Array.from(eligible).filter(({ ids }) => ids.every((id) => Array.from(positiveGroups.get(id) ?? []).every((group) => Array.from(eligible).some((candidate) => candidate.group === group && candidate.ids.includes(id))))))
+    const next = S.filter(eligible, ({ ids }) => ids.every((id) =>
+      S.every(positiveGroups.get(id) ?? new Set<TypeGroup>(), (group) =>
+        S.some(eligible, (candidate) =>
+          candidate.group === group && candidate.ids.includes(id)))))
 
     changed = next.size !== eligible.size
     eligible = next
@@ -113,21 +128,27 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
   const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
 
-    return O.isNone(negative) || ids.every((other) => negative.has(varAtom(other)))
+    return O.isNone(negative) || ids.every((other) => negative.has(variableAtom(other)))
   })
 
   for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && indistinguishable(candidate.ids))) {
     const [head, ...tail] = ids
 
     for (const id of tail) {
-      merged = disjointSets.union(head ?? id, id) || merged
+      merged ||= disjointSets.union(head, id)
     }
   }
 
-  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.compact, new Set())))) + 1
+  const allIds = new Set<number>()
+
+  for (const root of roots) {
+    collectVars(root.typeGroup, allIds)
+  }
+
+  let nextId = Math.max(0, ...allIds) + 1
 
   const introduced = new Map<number, ReadonlyArray<number>>()
-  const groupMembers = new Map<Compact, Map<number, number>>()
+  const groupMembers = new Map<TypeGroup, Map<number, number>>()
   const memberCovers = new Map<number, Set<number>>()
 
   // одна и та же позиция присутствует в компактах нескольких корней (вложенная стрелка), поэтому покрытие ключуется составом union'а
@@ -139,17 +160,13 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
 
     if (!coverByMembers.has(key)) {
       coverByMembers.set(key, cover)
-      nextId += 1
       introduced.set(cover, ids)
+      nextId += 1
     }
 
-    const members = groupMembers.get(group) ?? new Map<number, number>()
-
-    groupMembers.set(group, members)
-
     for (const id of ids) {
-      members.set(id, cover)
-      memberCovers.set(id, new Set([...(memberCovers.get(id) ?? []), cover]))
+      MM.insert(groupMembers, group, id, cover)
+      MS.add(memberCovers, id, cover)
     }
   }
 
@@ -157,22 +174,22 @@ export const splitUnions = (roots: ReadonlyArray<Root>, owners: Owners): UnionSp
     return { introduced, roots }
   }
 
-  const rewrite = (root: Root) => mapCompact(root.compact, (c, mapped, polarity) => {
-    const members = groupMembers.get(c)
-    const vars = new Set<number>()
+  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
+    const members = groupMembers.get(group)
+    const variables = new Set<number>()
 
-    for (const id of c.vars) {
-      vars.add(members?.get(id) ?? disjointSets.find(id))
+    for (const id of group.variables) {
+      variables.add(members?.get(id) ?? disjointSets.find(id))
 
       if (!isPositivePolarity(polarity)) {
         for (const cover of memberCovers.get(id) ?? []) {
-          vars.add(cover)
+          variables.add(cover)
         }
       }
     }
 
-    return { ...mapped, prims: c.prims, vars }
+    return { ...mapped, primitives: group.primitives, variables }
   }, root.polarity)
 
-  return { introduced, roots: roots.map((root) => ({ ...root, compact: rewrite(root) })) }
+  return { introduced, roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })) }
 }

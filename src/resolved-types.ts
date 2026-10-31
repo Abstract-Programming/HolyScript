@@ -255,6 +255,30 @@ export const uniqueResolvedTypes = <T extends ResolvedType>(types: ReadonlyArray
   })
 }
 
+export const primitiveKindToResoledType = (kind: ResolvedPrimitive['kind']): ResolvedPrimitive => {
+  switch (kind) {
+    case 'boolean': {
+      return resolvedBoolean
+    }
+
+    case 'never': {
+      return resolvedNever
+    }
+
+    case 'unknown': {
+      return resolvedUnknown
+    }
+
+    case 'void': {
+      return resolvedVoid
+    }
+
+    default: {
+      return kind satisfies never
+    }
+  }
+}
+
 // SECTION Generic extraction
 
 const genericsOfResolvedGeneric = (type: ResolvedGeneric): Array<ResolvedGeneric> => [type]

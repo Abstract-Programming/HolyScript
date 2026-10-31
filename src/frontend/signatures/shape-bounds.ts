@@ -1,11 +1,9 @@
-import { appsOf, appTraits, collectPositiveVars, collectVars, createApps, createCompact, walkCompact } from './compact.ts'
-import { flipPolarity, isPositivePolarity } from '../../polarity.ts'
-import * as F from '@awerlogus/data-types/lib/function.js'
+import { applicationTypeGroup, functionTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
+import { collectPositiveVars, collectVars, rankOf, Root } from './roots.ts'
+import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
-import type { Compact, Func } from './compact.ts'
-import type { Polarity } from '../../polarity.ts'
-import type { Owners, Root } from './roots.ts'
-import { rankOf } from './roots.ts'
+import * as S from '@awerlogus/data-types/lib/set.js'
 
 // MODULE Shape bounds
 
@@ -17,7 +15,7 @@ import { rankOf } from './roots.ts'
  * Тогда `d(b)` при `b: $2 & ((p0: $1) => unknown)` не даёт `never` у вызывающего: несовместимый `$2` отвергается при инстанцировании.
  */
 export type ShapeBounds = {
-  bounds: ReadonlyMap<number, ReadonlyArray<Compact>>
+  bounds: ReadonlyMap<number, ReadonlyArray<TypeGroup>>
   /** Func / тело промиса, которые уже выражены через границу и не эмитятся в группе */
   implied: ReadonlySet<object>
   /** generic'и, не попадающие в результат ни одной стрелки: вместо `extends` подставляется сама форма */
@@ -26,66 +24,64 @@ export type ShapeBounds = {
 
 // SECTION Library
 
-export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): ShapeBounds => {
+export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<number, Root>): ShapeBounds => {
   const rank = rankOf(owners)
-  const bounds = new Map<number, Array<Compact>>()
+  const bounds = new Map<number, Array<TypeGroup>>()
   const implied = new Set<object>()
 
   const isInScope = (id: number, w: number) => owners.get(w) === owners.get(id) || rank(w) < rank(id) || (rank(w) === 0 && rank(id) === 0)
 
-  const tryBound = (id: number, key: object, shape: Compact) => {
+  const tryBound = (id: number, key: object, shape: TypeGroup) => {
     const used = collectVars(shape, new Set())
 
-    if (used.has(id) || !Array.from(used).every((w) => isInScope(id, w))) {
+    if (used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
       return
     }
 
-    bounds.set(id, [...(bounds.get(id) ?? []), shape])
+    MA.add(bounds, id, shape)
     implied.add(key)
   }
 
-  const walk = (root: Root, start: Compact, startPolarity: Polarity) => {
-    walkCompact(start, startPolarity, (c, polarity) => {
+  const walk = (root: Root, start: TypeGroup, startPolarity: Polarity) => {
+    walkTypeGroup(start, startPolarity, (group, polarity) => {
       if (isPositivePolarity(polarity)) {
         return
       }
 
       // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
-      for (const id of Array.from(c.vars).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
+      for (const id of Array.from(group.variables).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
         if (owners.get(id) === root) {
           continue
         }
 
-        if (O.isSome(c.func)) {
-          tryBound(id, c.func, { ...createCompact(), func: c.func })
+        if (O.isSome(group.function)) {
+          tryBound(id, group.function, functionTypeGroup(group.function))
         }
 
-        for (const app of appsOf(c)) {
-          tryBound(id, app.args, { ...createCompact(), apps: createApps(app) })
+        for (const [kind, args] of group.applications) {
+          tryBound(id, args, applicationTypeGroup(kind, args))
         }
       }
     })
   }
 
   // собственная сигнатура корня: параметры целиком, у результата только цепочка промисов (результат-стрелку эмитит её корень)
-  const walkResult = (root: Root, c: Compact, polarity: Polarity) => {
-    for (const { args, kind } of appsOf(c)) {
-      args.forEach((arg, index) => {
-        if (appTraits[kind].variances[index] === 'covariant') {
-          walkResult(root, arg, polarity)
-        }
-      })
+  const walkResult = (root: Root, group: TypeGroup, polarity: Polarity) => {
+    for (const args of group.applications.values()) {
+      for (const arg of args) {
+        walkResult(root, arg, polarity)
+      }
     }
   }
 
   for (const root of roots) {
     if (root.depth === 0) {
-      walk(root, root.compact, root.polarity)
+      walk(root, root.typeGroup, root.polarity)
 
       continue
     }
 
-    const { func } = root.compact
+    const func = root.typeGroup.function
 
     if (O.isSome(func)) {
       for (const param of func.params) {
@@ -101,7 +97,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Owners): 
 
   for (const root of roots) {
     if (root.depth > 0) {
-      collectPositiveVars(root.compact, root.polarity, flowsOut)
+      collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
     }
   }
 
