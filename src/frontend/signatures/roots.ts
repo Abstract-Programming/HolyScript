@@ -89,7 +89,7 @@ export const collectOwnPositiveVars = ({ depth, polarity, typeGroup }: Root): Se
     }
 
     // результат-стрелку эмитит собственный корень
-    if (isPositivePolarity(polarity)) {
+    if (isPositivePolarity(polarity) && O.isSome(typeGroup.function.result.function)) {
       for (const id of typeGroup.function.result.variables) {
         found.add(id)
       }

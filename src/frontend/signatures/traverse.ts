@@ -243,7 +243,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const type = getTermTypeU(state, arrow)
     const paramTypes = arrow.params.map(getTermTypeUC(state))
-    const returnType = newTypeVar(state, type.depth)
+    const returnType = newTypeVar(state, type.depth + 1)
     const resultType = arrow.async ? promiseType(returnType) : returnType
 
     constrain(state, arrowType(paramTypes, resultType), type)
