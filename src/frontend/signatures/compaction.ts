@@ -1,5 +1,5 @@
-import { applicationTypeGroup, functionTypeGroup, mergeTypeGroups, primitiveTypeGroup, typeGroup, TypeGroup, variableTypeGroup } from '../../type-groups.ts'
-import { ArrowType, isArrowType, isBooleanType, isPromiseType, isTypeVar, isVoidType, PromiseType, Type, TypeVar } from '../../types.ts'
+import { applicationArgPolarity, applicationTypeGroup, functionTypeGroup, mergeTypeGroups, primitiveTypeGroup, typeGroup, TypeGroup, variableTypeGroup } from '../../type-groups.ts'
+import { ApplicableType, ArrowType, isArrowType, isBooleanType, isIterableType, isPromiseType, isTypeVar, isVoidType, Type, TypeVar } from '../../types.ts'
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
 import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -47,8 +47,8 @@ const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): 
   result: compactType(state, type.result, polarity),
 })
 
-const compactPromise = (state: CompactState, type: PromiseType, polarity: Polarity): TypeGroup =>
-  applicationTypeGroup('promise', [compactType(state, type.inner, polarity)])
+const compactApplication = (state: CompactState, type: ApplicableType, polarity: Polarity): TypeGroup =>
+  applicationTypeGroup(type.kind, [compactType(state, type.inner, applicationArgPolarity(type.kind, polarity))])
 
 const compactType = (state: CompactState, type: Type, polarity: Polarity): TypeGroup => {
   if (isTypeVar(type)) {
@@ -65,10 +65,10 @@ const compactType = (state: CompactState, type: Type, polarity: Polarity): TypeG
     return result
   }
 
-  if (isPromiseType(type)) {
+  if (isPromiseType(type) || isIterableType(type)) {
     state.depth++
 
-    const result = compactPromise(state, type, polarity)
+    const result = compactApplication(state, type, polarity)
 
     state.depth--
 

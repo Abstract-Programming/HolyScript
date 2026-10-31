@@ -1,6 +1,6 @@
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { collectVars, computeOwners, type Root } from './roots.ts'
-import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
+import { applicationArgPolarity, mapTypeGroup, TypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as MM from '@awerlogus/data-types/lib/map-map.js'
@@ -87,11 +87,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     }
 
     for (const [kind, args] of group.applications) {
-      // TODO: fix after promise is not only app
-      const _ = kind satisfies 'promise'
-
       for (const arg of args) {
-        visit(arg, positivePolarity, depth, spine)
+        visit(arg, applicationArgPolarity(kind, polarity), depth, spine)
       }
     }
   }

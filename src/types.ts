@@ -23,6 +23,11 @@ export type PromiseType = Readonly<{
   kind: 'promise'
 }>
 
+export type IterableType = Readonly<{
+  inner: Type
+  kind: 'iterable'
+}>
+
 export type VoidType = Readonly<{
   kind: 'void'
 }>
@@ -33,11 +38,11 @@ export type BooleanType = Readonly<{
 
 // SECTION Composite types
 
-export type Type = ArrowType | BooleanType | PromiseType | TypeVar | VoidType
+export type Type = ArrowType | BooleanType | IterableType | PromiseType | TypeVar | VoidType
 
 export type PrimitiveType = BooleanType | VoidType
 
-export type ApplicableType = PromiseType
+export type ApplicableType = IterableType | PromiseType
 
 // SECTION Constructors
 
@@ -55,6 +60,8 @@ export const promiseType = (inner: Type): PromiseType => isPromiseType(inner) ? 
 
 const _promiseType = (inner: Type): PromiseType => ({ inner, kind: 'promise' })
 
+export const iterableType = (inner: Type): IterableType => ({ inner, kind: 'iterable' })
+
 export const booleanType: BooleanType = { kind: 'boolean' }
 
 export const voidType: VoidType = { kind: 'void' }
@@ -66,6 +73,8 @@ export const isTypeVar = (type: Type) => type.kind === 'var'
 export const isArrowType = (type: Type) => type.kind === 'arrow'
 
 export const isPromiseType = (type: Type) => type.kind === 'promise'
+
+export const isIterableType = (type: Type) => type.kind === 'iterable'
 
 export const isBooleanType = (type: Type) => type.kind === 'boolean'
 
@@ -83,6 +92,8 @@ const serializeArrowType = (type: ArrowType): string => `(${type.params.map(seri
 
 const serializePromiseType = (type: PromiseType): string => `Promise<${serializeType(type.inner)}>`
 
+const serializeIterableType = (type: IterableType): string => `Iterable<${serializeType(type.inner)}>`
+
 const serializeBooleanType = (_type: BooleanType): string => 'boolean'
 
 const serializeVoidType = (_type: VoidType): string => 'void'
@@ -95,6 +106,10 @@ const _serializeType = (type: Type): string => {
 
     case 'boolean': {
       return serializeBooleanType(type)
+    }
+
+    case 'iterable': {
+      return serializeIterableType(type)
     }
 
     case 'promise': {

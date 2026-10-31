@@ -1,4 +1,4 @@
-import { getUniqueResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion } from '../../resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedUnknown, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion } from '../../resolved-types.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -26,6 +26,9 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
     }
     case 'intersection': {
       return resolvedIntersection(type.members.map((member) => substituteGenerics(member, replacements)))
+    }
+    case 'iterable': {
+      return resolvedIterable(substituteGenerics(type.inner, replacements))
     }
     case 'promise': {
       return resolvedPromise(substituteGenerics(type.inner, replacements))
@@ -91,6 +94,7 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
 
         return
       }
+      case 'iterable':
       case 'promise': {
         walk(t.inner)
 

@@ -1,4 +1,4 @@
-import { getUniqueResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -46,6 +46,8 @@ const serializeResolvedUnknownToCode = (_type: ResolvedUnknown): string => 'unkn
 
 const serializeResolvedNeverToCode = (_type: ResolvedNever): string => 'never'
 
+const serializeResolvedIterableToCode = (type: ResolvedIterable, state: CodegenData): string => `Iterable<${serializeResolvedTypeToCode(type.inner, state)}>`
+
 const serializeResolvedPromiseToCode = (type: ResolvedPromise, state: CodegenData): string => `Promise<${serializeResolvedTypeToCode(type.inner, state)}>`
 
 export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenData): string => {
@@ -64,6 +66,10 @@ export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenDa
 
     case 'intersection': {
       return serializeResolvedIntersectionToCode(type, state)
+    }
+
+    case 'iterable': {
+      return serializeResolvedIterableToCode(type, state)
     }
 
     case 'never': {
@@ -254,8 +260,12 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       return `${codegenNode(term.expression, state, offset)};`
     }
 
+    case 'for-of-declarator': {
+      return F.never()
+    }
+
     case 'for-of-statement': {
-      return term satisfies never
+      return `for (const ${term.declarator.name} of ${codegenNode(term.iterable, state, offset)})${isBlockStatement(term.body) ? ' ' : `\n${' '.repeat(offset + 2)}`}${codegenNode(term.body, state, offset)}`
     }
 
     case 'function-call-expression': {

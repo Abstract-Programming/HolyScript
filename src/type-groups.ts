@@ -57,9 +57,6 @@ const mergeApplicationParts = (a: ApplicationsPart, b: ApplicationsPart, polarit
 
     assert(mine.length === args.length)
 
-    // TODO: Replace to switch
-    const _ = kind satisfies 'promise'
-
     merged.set(kind, zipArraysMin(mine, args, (x, y) => mergeTypeGroups(x, y, polarity)))
   }
 
@@ -114,9 +111,30 @@ type GroupRole = 'arg' | 'param' | 'result' | 'root'
 
 // SECTION traverse logic
 
-/** Полярность аргумента конструктора относительно полярности его группы (Promise ковариантен). */
-const applicationArgPolarity = (kind: ApplicableType['kind'], polarity: Polarity): Polarity => {
+/**
+ * Подстановка `$1 | Ctor<$1>` вместо `$2 extends Ctor<$1>` проверена только для Promise:
+ * TS сначала сопоставляет значение с `Promise<$1>`, остаток достаётся самой переменной.
+ */
+export const isUnionInlinableApplication = (kind: ApplicableType['kind']): boolean => {
   switch (kind) {
+    case 'promise': {
+      return true
+    }
+
+    case 'iterable': {
+      return false
+    }
+
+    default: {
+      return kind satisfies never
+    }
+  }
+}
+
+/** Полярность аргумента конструктора относительно полярности его группы (Promise ковариантен). */
+export const applicationArgPolarity = (kind: ApplicableType['kind'], polarity: Polarity): Polarity => {
+  switch (kind) {
+    case 'iterable':
     case 'promise': {
       return polarity
     }

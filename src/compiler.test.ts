@@ -5312,3 +5312,221 @@ Deno.test('Case 223 test', async () => {
     $a({ d: d3, e })
   `)
 })
+
+Deno.test('Case 224 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      for (const c of b) {
+        c()
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = (b: Iterable<(() => unknown)>) => {
+      for (const c of b) {
+        c();
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a([() => 1])
+    $a(new Set([() => {}]))
+    $a([])
+    // @ts-expect-error elements must be callbacks
+    $a([1])
+  `)
+})
+
+Deno.test('Case 225 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      for (const c of b) {
+        d(c)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      d: ((p0: $1) => unknown)
+    }
+
+    export const $a = <$1>($: $A<$1>) => (b: Iterable<$1>) => {
+      for (const c of b) {
+        $.d(c);
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const d: (x: number) => void
+
+    $a({ d })([1, 2])
+    $a({ d })(new Set([3]))
+    // @ts-expect-error d accepts only numbers
+    $a({ d })(['x'])
+  `)
+})
+
+Deno.test('Case 226 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      for (const c of b) {
+        d(c)
+      }
+      for (const e of b) {
+        f(e)
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2> = {
+      d: ((p0: $1) => unknown)
+      f: ((p0: $2) => unknown)
+    }
+
+    export const $a = <$1, $2>($: $A<$1, $2>) => (b: Iterable<$1 & $2>) => {
+      for (const c of b) {
+        $.d(c);
+      }
+      for (const e of b) {
+        $.f(e);
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const d: (x: number) => void
+    declare const f: (x: number | string) => void
+
+    $a({ d, f })([1])
+    // @ts-expect-error elements go to d too, which accepts only numbers
+    $a({ d, f })(['x'])
+  `)
+})
+
+Deno.test('Case 227 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      for (const c of b) {
+        for (const e of c) {
+          d(e)
+        }
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      d: ((p0: $1) => unknown)
+    }
+
+    export const $a = <$1>($: $A<$1>) => (b: Iterable<Iterable<$1>>) => {
+      for (const c of b) {
+        for (const e of c) {
+          $.d(e);
+        }
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const d: (x: number) => void
+
+    $a({ d })([[1], [2, 3]])
+    $a({ d })([])
+    // @ts-expect-error b must be an iterable of iterables
+    $a({ d })([1])
+  `)
+})
+
+Deno.test('Case 228 test', async () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for (const c of b) {
+        await c()
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = async (b: Iterable<(() => Promise<unknown>)>) => {
+      for (const c of b) {
+        (await c());
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a([async () => 1])
+    $a([() => Promise.resolve()])
+    // @ts-expect-error callbacks must return promises
+    $a([() => 1])
+  `)
+})
+
+Deno.test('Case 229 test', () => {
+  const sourceCode = `
+    const a = () => {
+      for (const c of (x) => x) {
+        d(c)
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Iterating arrow expression')
+})
+
+Deno.test('Case 230 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      for (const c of b) {
+        d(c)
+      }
+      b()
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow to Iterable equality')
+})
+
+Deno.test('Case 231 test', () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for (const c of b) {
+        d(c)
+      }
+      await b
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Iterable to Promise equality')
+})

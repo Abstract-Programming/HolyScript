@@ -1,4 +1,4 @@
-import { ApplicableType, arrowType, booleanType, isArrowType, isPrimitiveType, isPromiseType, isTypeVar, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
+import { ApplicableType, arrowType, booleanType, isArrowType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -30,7 +30,7 @@ type ShapeKind = 'arrow' | ApplicableType['kind']
 
 // SECTION Library
 
-const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : O.none
+const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : isIterableType(type) ? 'iterable' : O.none
 
 /** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
 const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(a) && O.isSome(b) && a !== b
@@ -99,6 +99,12 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     const newInner = extrudeBound(state, type.inner, targetDepth, polarity)
 
     return newInner === type.inner ? type : promiseType(newInner)
+  }
+
+  if (isIterableType(type)) {
+    const newInner = extrudeBound(state, type.inner, targetDepth, polarity)
+
+    return newInner === type.inner ? type : iterableType(newInner)
   }
 
   if (isPrimitiveType(type)) {
@@ -380,7 +386,16 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     }
 
     case 'for-of-statement': {
-      // TODO: Implement
+      traverseTerm(state, term.iterable)
+      setTermNewType(state, term.declarator)
+
+      const iterableTypeVar = getTermTypeU(state, term.iterable)
+      const elementType = getTermTypeU(state, term.declarator)
+
+      constrain(state, iterableTypeVar, iterableType(elementType))
+
+      traverseTerm(state, term.body)
+
       break
     }
 

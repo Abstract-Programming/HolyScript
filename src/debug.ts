@@ -10,7 +10,7 @@ import { Cooccurrences } from './frontend/signatures/analyze.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { ResolvedType } from './resolved-types.ts'
 import { Root } from './frontend/signatures/roots.ts'
-import { TypeGroup } from './type-groups.ts'
+import { applicationArgPolarity, TypeGroup } from './type-groups.ts'
 
 // MODULE Debug
 
@@ -409,6 +409,7 @@ const collectReachableTypeVars = (
         return
       }
 
+      case 'iterable':
       case 'promise': {
         walk(type.inner)
 
@@ -560,7 +561,7 @@ const serializeTypeGroup = (typeGroup: TypeGroup, polarity: Polarity): string =>
     ...Array.from(typeGroup.variables).sort((x, y) => x - y).map((id) => `$${id}`),
     ...Array.from(typeGroup.primitives).sort((x, y) => x.localeCompare(y)),
     ...O.toArray(O.map(typeGroup.function, (func) => `((${func.params.map((param) => serializeTypeGroup(param, flipPolarity(polarity))).join(', ')}) => ${serializeTypeGroup(func.result, polarity)})`)),
-    ...Array.from(typeGroup.applications, ([kind, args]) => `${kind}<${args.map((arg) => serializeTypeGroup(arg, positivePolarity)).join(', ')}>`),
+    ...Array.from(typeGroup.applications, ([kind, args]) => `${kind}<${args.map((arg) => serializeTypeGroup(arg, applicationArgPolarity(kind, polarity))).join(', ')}>`),
   ]
 
   if (members.length === 0) {
@@ -589,6 +590,10 @@ const serializeResolved = (type: ResolvedType): string => {
 
     case 'intersection': {
       return type.members.map((member) => member.kind === 'union' ? `(${serializeResolved(member)})` : serializeResolved(member)).join(' & ')
+    }
+
+    case 'iterable': {
+      return `Iterable<${serializeResolved(type.inner)}>`
     }
 
     case 'promise': {

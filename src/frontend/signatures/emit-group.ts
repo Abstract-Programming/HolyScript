@@ -1,7 +1,7 @@
-import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
+import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
-import { FunctionPart, TypeGroup, variablesTypeGroup } from '../../type-groups.ts'
+import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup } from '../../type-groups.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
@@ -108,10 +108,11 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
 
 /** Как собрать итоговый тип из применения конструктора. */
 const appResolvers: Record<ApplicableType['kind'], (args: ReadonlyArray<ResolvedType>) => ResolvedType> = {
+  iterable: (args) => resolvedIterable(args[0] ?? resolvedUnknown),
   promise: (args) => resolvedPromise(args[0] ?? resolvedUnknown),
 }
 
-const emitApp = (state: EmitState, kind: ApplicableType['kind'], args: ReadonlyArray<TypeGroup>, polarity: Polarity) => appResolvers[kind](args.map((arg) => emitGroup(state, arg, polarity)))
+const emitApp = (state: EmitState, kind: ApplicableType['kind'], args: ReadonlyArray<TypeGroup>, polarity: Polarity) => appResolvers[kind](args.map((arg) => emitGroup(state, arg, applicationArgPolarity(kind, polarity))))
 
 export const emitGroup = (state: EmitState, group: TypeGroup, polarity: Polarity, keepImplied = false): ResolvedType => {
   // `V extends X` уже влечёт `V & X`, поэтому X в негативной группе с V не повторяем

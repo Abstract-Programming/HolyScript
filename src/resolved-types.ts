@@ -21,6 +21,11 @@ export type ResolvedPromise = Readonly<{
   kind: 'promise'
 }>
 
+export type ResolvedIterable = Readonly<{
+  inner: ResolvedType
+  kind: 'iterable'
+}>
+
 export type ResolvedUnion = Readonly<{
   kind: 'union'
   members: ReadonlyArray<ResolvedType>
@@ -46,6 +51,7 @@ export type ResolvedType =
   | ResolvedBoolean
   | ResolvedGeneric
   | ResolvedIntersection
+  | ResolvedIterable
   | ResolvedNever
   | ResolvedPromise
   | ResolvedUnion
@@ -111,6 +117,8 @@ export const resolvedPromise = (inner: ResolvedType): ResolvedPromise => {
   }
 }
 
+export const resolvedIterable = (inner: ResolvedType): ResolvedIterable => ({ inner, kind: 'iterable' })
+
 export const resolvedUnion = (members: ReadonlyArray<ResolvedType>): ResolvedType => {
   const innerMembers = members.flatMap((member) => isResolvedUnion(member) ? member.members : [member])
   const uniqueMembers = uniqueResolvedTypes(innerMembers).filter((type) => !isResolvedNever(type))
@@ -157,6 +165,8 @@ export const isResolvedArrow = (type: ResolvedType) => type.kind === 'arrow'
 
 export const isResolvedPromise = (type: ResolvedType) => type.kind === 'promise'
 
+export const isResolvedIterable = (type: ResolvedType) => type.kind === 'iterable'
+
 export const isResolvedUnion = (type: ResolvedType) => type.kind === 'union'
 
 export const isResolvedIntersection = (type: ResolvedType) => type.kind === 'intersection'
@@ -176,6 +186,8 @@ export const resolvedTypesEqual = (type1: ResolvedType, type2: ResolvedType) => 
 const serializeResolvedGeneric = (type: ResolvedGeneric): string => `$${type.id}`
 
 const serializeResolvedArrow = (type: ResolvedArrow): string => `(${type.params.map(serializeResolvedType).join(', ')}) => ${serializeResolvedType(type.result)}`
+
+const serializeResolvedIterable = (type: ResolvedIterable): string => `Iterable<${serializeResolvedType(type.inner)}>`
 
 const serializeResolvedPromise = (type: ResolvedPromise): string => `Promise<${serializeResolvedType(type.inner)}>`
 
@@ -207,6 +219,10 @@ const _serializeResolvedType = (type: ResolvedType): string => {
 
     case 'intersection': {
       return serializeResolvedIntersection(type)
+    }
+
+    case 'iterable': {
+      return serializeResolvedIterable(type)
     }
 
     case 'never': {
@@ -289,6 +305,8 @@ const genericsOfResolvedUnion = (type: ResolvedUnion): Array<ResolvedGeneric> =>
 
 const genericOfResolvedIntersection = (type: ResolvedIntersection): Array<ResolvedGeneric> => type.members.flatMap(getResolvedTypeGenerics)
 
+const genericsOfResolvedIterable = (type: ResolvedIterable): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
+
 const genericsOfResolvedPromise = (type: ResolvedPromise): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
 
 const genericsOfResolvedBoolean: Array<ResolvedGeneric> = []
@@ -315,6 +333,10 @@ const getResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => 
 
     case 'intersection': {
       return genericOfResolvedIntersection(type)
+    }
+
+    case 'iterable': {
+      return genericsOfResolvedIterable(type)
     }
 
     case 'never': {
