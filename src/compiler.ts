@@ -36,7 +36,7 @@ import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
-import { Type } from './types.ts'
+import { isTypeVar, Type } from './types.ts'
 
 export type CompilerOptions = { debug: boolean }
 
@@ -221,7 +221,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const signatureVars = new Set(activeRoots(compactedRoots).flatMap((root) => Array.from(collectVars(root.typeGroup))))
 
     const compacted: ReadonlyArray<Root> = compactedRoots.map((root) => root.passenger
-      ? { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => ({ ...mapped, primitives: group.primitives, variables: new Set(Array.from(group.variables).filter((id) => signatureVars.has(id))) }), root.polarity) }
+      ? { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => ({ ...mapped, primitives: group.primitives, variables: new Set(Array.from(group.variables).filter((id) => signatureVars.has(id) && id !== (isTypeVar(root.type) ? root.type.id : -1))) }), root.polarity) }
       : root)
 
     dump(dumpCompactedSection(usage, compacted))

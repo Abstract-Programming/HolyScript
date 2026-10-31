@@ -5257,8 +5257,8 @@ Deno.test('Case 221 test', async () => {
       d: $1 & (() => unknown)
     }
 
-    export const $a = <$1>($: $A<$1>) => <$2, $3>(b: ((p0: $1 | ((p0: $2 & ((p0: $3) => $2), p1: $3) => $2)) => unknown)) => {
-      b((c: $2 & ((p0: $3) => $2), d: $3) => {
+    export const $a = <$1>($: $A<$1>) => <$2 extends ((p0: $3) => $4), $3, $4 extends $2>(b: ((p0: $1 | ((p0: $2, p1: $3) => $2)) => unknown)) => {
+      b((c: $2, d: $3) => {
         return c;
         return c(d);
       });
@@ -5688,4 +5688,39 @@ Deno.test('Case 239 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+})
+
+Deno.test('Case 240 test', async () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      if (x) {
+        return b
+      }
+
+      return c
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A = {
+      x: boolean
+    }
+
+    export const $a = ($: $A) => <$1, $2>(b: $1, c: $2) => {
+      if ($.x) {
+        return b;
+      }
+      return c;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a({ x: true })(1, 'x')
+    $a({ x: true })(1, 2)
+  `)
 })
