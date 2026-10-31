@@ -149,8 +149,9 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'for-of-statement': {
       assert(O.isNone(state.declarationTerm))
 
-      // переменная цикла появляется в области видимости только в теле, поэтому в iterable на неё сослаться нельзя
-      traverseTerm(state, term.iterable)
+      const newState = withDeclaratorTerm(state, term.declarator)
+
+      traverseTerm(newState, term.iterable)
       traverseTerm(state, term.body)
 
       break

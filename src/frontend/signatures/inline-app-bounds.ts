@@ -1,4 +1,4 @@
-import { isUnionInlinableApplication, mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { isUnionInlineableApplication, mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { isPositivePolarity, Polarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -54,7 +54,7 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
 
     const [[shapeKind, shapeArgs]] = only.group.applications
 
-    if (!isUnionInlinableApplication(shapeKind)) {
+    if (!isUnionInlineableApplication(shapeKind)) {
       continue
     }
 

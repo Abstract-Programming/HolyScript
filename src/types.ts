@@ -91,6 +91,8 @@ export const isVoidType = (type: Type) => type.kind === 'void'
 
 export const isPrimitiveType = (type: Type) => isBooleanType(type) || isVoidType(type)
 
+export const isApplicableType = (type: Type) => isPromiseType(type) || isIterableType(type) || isAsyncIterableType(type)
+
 export const typesEqual = (type1: Type, type2: Type) => serializeType(type1) === serializeType(type2)
 
 // SECTION Serialization

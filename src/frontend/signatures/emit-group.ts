@@ -1,7 +1,7 @@
 import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
-import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup } from '../../type-groups.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
 import * as S from '@awerlogus/data-types/lib/set.js'

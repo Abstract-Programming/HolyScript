@@ -1,6 +1,6 @@
-import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
-import { collectVars, computeOwners, type Root } from './roots.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import { applicationArgPolarity, mapTypeGroup, TypeGroup } from '../../type-groups.ts'
+import { collectVars, computeOwners, type Root } from './roots.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as MM from '@awerlogus/data-types/lib/map-map.js'

@@ -7,7 +7,7 @@ import * as F from '@awerlogus/data-types/lib/function.js'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as M from '@awerlogus/data-types/lib/map.js'
-import { isArray } from '../../utils.ts'
+import { capitalize, isArray } from '../../utils.ts'
 import assert from 'node:assert'
 
 // MODULE Traverser
@@ -30,7 +30,7 @@ type ShapeKind = 'arrow' | ApplicableType['kind']
 
 // SECTION Library
 
-const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : isIterableType(type) ? 'iterable' : isAsyncIterableType(type) ? 'async-iterable' : O.none
+const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) || isPromiseType(type) || isIterableType(type) || isAsyncIterableType(type) ? type.kind : O.none
 
 /** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
 const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(a) && O.isSome(b) && a !== b
@@ -130,7 +130,9 @@ const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
 
   if (O.isSome(conflicting)) {
     // порядок видов в сообщении не зависит от порядка появления границ: `Arrow to Promise equality`
-    const [first, second] = [typeShapeKind(bound), typeShapeKind(conflicting)].map((kind) => (kind ?? '').split('-').map((word) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`).join('')).toSorted()
+    const [first, second] = [typeShapeKind(bound), typeShapeKind(conflicting)]
+      .map((kind) => O.isSome(kind) ? kind.split('-').map(capitalize).join('') : '')
+      .toSorted((x, y) => x.localeCompare(y))
 
     throw new Error(`${first} to ${second} equality`)
   }
