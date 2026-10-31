@@ -1,6 +1,6 @@
 import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, primitiveSubstitution, removeSubstitution, Substitution, substitutionPrimitive, variableSubstitution, variableSubstitutionId } from '../../substitutions.ts'
 import { isPrimitiveAtom, isVariableAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
-import { negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
+import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
 import { activeRoots, computeOwners, rankOf, Root } from './roots.ts'
@@ -164,7 +164,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
     const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeOwners(current)))
 
-    current = current.map((root) => ({ ...root, typeGroup: applySubstitutions(root.typeGroup, root.passenger ? passengerSubs : substitutions, root.polarity) }))
+    current = current.map((root) => ({ ...root, typeGroup: applySubstitutions(root.typeGroup, root.passenger && isPositivePolarity(root.polarity) ? passengerSubs : substitutions, root.polarity) }))
 
     rounds.push({ cooccurrences, roots: current, substitutions })
   }

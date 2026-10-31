@@ -1,4 +1,4 @@
-import { getUniqueResolvedTypeGenerics, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -14,6 +14,7 @@ import assert from 'node:assert'
 export type CodegenData = {
   globalsTypes: ReadonlyMap<string, TypeVar>
   instantiatedGenericIds: Map<number, number>
+  letUpperTypes: ReadonlyMap<Term, Type>
   nextId: number
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
@@ -291,7 +292,10 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
 
       assert(O.isSome(letType))
 
-      const annotation = getSignature(letType, state).type
+      const lower = getSignature(letType, state).type
+      const upperType = state.letUpperTypes.get(term)
+      const upper = O.isSome(upperType) ? getSignature(upperType, state).type : resolvedUnknown
+      const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : resolvedIntersection([lower, upper])
 
       // `unknown` значит, что вывод ничего не знает о типе (всё упрощено до одной полярности): тогда TS выводит тип по инициализатору, как раньше
       return `${term.name}${isResolvedUnknown(annotation) ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`

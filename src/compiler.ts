@@ -10,7 +10,7 @@ import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
-import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression } from './terms.ts'
+import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression, Term } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { activeRoots, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
 import { mapTypeGroup } from './type-groups.ts'
@@ -172,6 +172,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
     const polarityCalculateTypes = new Map<Type, { depth: number, passenger: boolean, polarity: Polarity }>()
+    const letUpperTypes = new Map<Term, Type>()
 
     for (const globalType of globalsTypes.values()) {
       polarityCalculateTypes.set(globalType, { depth: 0, passenger: false, polarity: negativePolarity })
@@ -179,10 +180,21 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     for (const [term, type] of termsTypes.entries()) {
       if (isLetDeclarator(term)) {
+        // нижние границы (union того, что кладут в let) и верхние (пересечение того, что требуют от let): тип let — их пересечение
+        const upperKey = { ...type }
+
+        letUpperTypes.set(term, upperKey)
+
         polarityCalculateTypes.set(type, {
           depth: termsDepths.get(term) ?? 0,
           passenger: true,
           polarity: positivePolarity,
+        })
+
+        polarityCalculateTypes.set(upperKey, {
+          depth: termsDepths.get(term) ?? 0,
+          passenger: true,
+          polarity: negativePolarity,
         })
       }
 
@@ -273,6 +285,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       nextId: 1,
       refsToGlobal,
       signatures,
+      letUpperTypes,
       termsTypes,
     }
 
