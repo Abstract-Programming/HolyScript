@@ -23,6 +23,11 @@ export type PromiseType = Readonly<{
   kind: 'promise'
 }>
 
+export type AsyncIterableType = Readonly<{
+  inner: Type
+  kind: 'async-iterable'
+}>
+
 export type IterableType = Readonly<{
   inner: Type
   kind: 'iterable'
@@ -38,11 +43,11 @@ export type BooleanType = Readonly<{
 
 // SECTION Composite types
 
-export type Type = ArrowType | BooleanType | IterableType | PromiseType | TypeVar | VoidType
+export type Type = ArrowType | AsyncIterableType | BooleanType | IterableType | PromiseType | TypeVar | VoidType
 
 export type PrimitiveType = BooleanType | VoidType
 
-export type ApplicableType = IterableType | PromiseType
+export type ApplicableType = AsyncIterableType | IterableType | PromiseType
 
 // SECTION Constructors
 
@@ -60,6 +65,8 @@ export const promiseType = (inner: Type): PromiseType => isPromiseType(inner) ? 
 
 const _promiseType = (inner: Type): PromiseType => ({ inner, kind: 'promise' })
 
+export const asyncIterableType = (inner: Type): AsyncIterableType => ({ inner, kind: 'async-iterable' })
+
 export const iterableType = (inner: Type): IterableType => ({ inner, kind: 'iterable' })
 
 export const booleanType: BooleanType = { kind: 'boolean' }
@@ -73,6 +80,8 @@ export const isTypeVar = (type: Type) => type.kind === 'var'
 export const isArrowType = (type: Type) => type.kind === 'arrow'
 
 export const isPromiseType = (type: Type) => type.kind === 'promise'
+
+export const isAsyncIterableType = (type: Type) => type.kind === 'async-iterable'
 
 export const isIterableType = (type: Type) => type.kind === 'iterable'
 
@@ -92,6 +101,8 @@ const serializeArrowType = (type: ArrowType): string => `(${type.params.map(seri
 
 const serializePromiseType = (type: PromiseType): string => `Promise<${serializeType(type.inner)}>`
 
+const serializeAsyncIterableType = (type: AsyncIterableType): string => `AsyncIterable<${serializeType(type.inner)}>`
+
 const serializeIterableType = (type: IterableType): string => `Iterable<${serializeType(type.inner)}>`
 
 const serializeBooleanType = (_type: BooleanType): string => 'boolean'
@@ -102,6 +113,10 @@ const _serializeType = (type: Type): string => {
   switch (type.kind) {
     case 'arrow': {
       return serializeArrowType(type)
+    }
+
+    case 'async-iterable': {
+      return serializeAsyncIterableType(type)
     }
 
     case 'boolean': {

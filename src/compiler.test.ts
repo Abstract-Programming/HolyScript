@@ -5530,3 +5530,98 @@ Deno.test('Case 231 test', () => {
 
   assertThrows(() => compileSourceCode(sourceCode), Error, 'Iterable to Promise equality')
 })
+
+Deno.test('Case 232 test', async () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for await (const c of b) {
+        await c()
+      }
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = async (b: AsyncIterable<(() => Promise<unknown>)>) => {
+      for await (const c of b) {
+        (await c());
+      }
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    async function* g() { yield async () => 1 }
+    $a(g())
+    // @ts-expect-error sync iterable is not async iterable
+    $a([async () => 1])
+  `)
+})
+
+Deno.test('Case 233 test', () => {
+  const sourceCode = `
+    const a = (b) => {
+      for await (const c of b) {
+        d(c)
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Non async arrow awaits')
+})
+
+Deno.test('Case 234 test', () => {
+  const sourceCode = `
+    const a = async () => {
+      for await (const c of (x) => x) {
+        d(c)
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Iterating arrow expression')
+})
+
+Deno.test('Case 235 test', () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for await (const c of b) {
+        d(c)
+      }
+      for (const e of b) {
+        d(e)
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'AsyncIterable to Iterable equality')
+})
+
+Deno.test('Case 236 test', () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for await (const c of b) {
+        d(c)
+      }
+      b()
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow to AsyncIterable equality')
+})
+
+Deno.test('Case 237 test', () => {
+  const sourceCode = `
+    const a = async (b) => {
+      for await (const c of b) {
+        d(c)
+      }
+      await b
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'AsyncIterable to Promise equality')
+})

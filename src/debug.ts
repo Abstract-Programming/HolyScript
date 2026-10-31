@@ -94,6 +94,10 @@ const serializeTerm = (term: TraversableTerm, offset = 0): string => {
       return term.name
     }
 
+    case 'for-await-of-statement': {
+      return `for await (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable, offset)}) ${serializeTerm(term.body, offset)}`
+    }
+
     case 'for-of-statement': {
       return `for (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable, offset)}) ${serializeTerm(term.body, offset)}`
     }
@@ -203,6 +207,10 @@ const summarizeTermLine = (term: TraversableTerm): string => {
       return term.name
     }
 
+    case 'for-await-of-statement': {
+      return `for await (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable)}) …`
+    }
+
     case 'for-of-statement': {
       return `for (const ${serializeTerm(term.declarator)} of ${serializeTerm(term.iterable)}) …`
     }
@@ -310,6 +318,7 @@ const childTerms = (term: TraversableTerm): ReadonlyArray<TraversableTerm> => {
       return [term.expression]
     }
 
+    case 'for-await-of-statement':
     case 'for-of-statement': {
       return [term.declarator, term.iterable, term.body]
     }
@@ -409,6 +418,7 @@ const collectReachableTypeVars = (
         return
       }
 
+      case 'async-iterable':
       case 'iterable':
       case 'promise': {
         walk(type.inner)
@@ -590,6 +600,10 @@ const serializeResolved = (type: ResolvedType): string => {
 
     case 'intersection': {
       return type.members.map((member) => member.kind === 'union' ? `(${serializeResolved(member)})` : serializeResolved(member)).join(' & ')
+    }
+
+    case 'async-iterable': {
+      return `AsyncIterable<${serializeResolved(type.inner)}>`
     }
 
     case 'iterable': {

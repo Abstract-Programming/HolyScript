@@ -1,4 +1,4 @@
-import { ApplicableType, arrowType, booleanType, isArrowType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
+import { ApplicableType, arrowType, asyncIterableType, booleanType, isArrowType, isAsyncIterableType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -30,7 +30,7 @@ type ShapeKind = 'arrow' | ApplicableType['kind']
 
 // SECTION Library
 
-const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : isIterableType(type) ? 'iterable' : O.none
+const typeShapeKind = (type: Type): Option<ShapeKind> => isArrowType(type) ? 'arrow' : isPromiseType(type) ? 'promise' : isIterableType(type) ? 'iterable' : isAsyncIterableType(type) ? 'async-iterable' : O.none
 
 /** Формы, которые не могут принадлежать одному значению. Сейчас любые две разные; подтипы (Array ⊂ Iterable) будут исключением здесь. */
 const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(a) && O.isSome(b) && a !== b
@@ -107,6 +107,12 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     return newInner === type.inner ? type : iterableType(newInner)
   }
 
+  if (isAsyncIterableType(type)) {
+    const newInner = extrudeBound(state, type.inner, targetDepth, polarity)
+
+    return newInner === type.inner ? type : asyncIterableType(newInner)
+  }
+
   if (isPrimitiveType(type)) {
     return type
   }
@@ -124,7 +130,7 @@ const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
 
   if (O.isSome(conflicting)) {
     // порядок видов в сообщении не зависит от порядка появления границ: `Arrow to Promise equality`
-    const [first, second] = [typeShapeKind(bound), typeShapeKind(conflicting)].map((kind) => `${kind?.slice(0, 1).toUpperCase() ?? ''}${kind?.slice(1) ?? ''}`).toSorted()
+    const [first, second] = [typeShapeKind(bound), typeShapeKind(conflicting)].map((kind) => (kind ?? '').split('-').map((word) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`).join('')).toSorted()
 
     throw new Error(`${first} to ${second} equality`)
   }
@@ -383,6 +389,20 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'for-of-declarator': {
       return F.never()
+    }
+
+    case 'for-await-of-statement': {
+      traverseTerm(state, term.iterable)
+      setTermNewType(state, term.declarator)
+
+      const iterableTypeVar = getTermTypeU(state, term.iterable)
+      const elementType = getTermTypeU(state, term.declarator)
+
+      constrain(state, iterableTypeVar, asyncIterableType(elementType))
+
+      traverseTerm(state, term.body)
+
+      break
     }
 
     case 'for-of-statement': {

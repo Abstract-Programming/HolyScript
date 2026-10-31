@@ -1,4 +1,4 @@
-import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
+import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup } from '../../type-groups.ts'
@@ -108,6 +108,7 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
 
 /** Как собрать итоговый тип из применения конструктора. */
 const appResolvers: Record<ApplicableType['kind'], (args: ReadonlyArray<ResolvedType>) => ResolvedType> = {
+  'async-iterable': (args) => resolvedAsyncIterable(args[0] ?? resolvedUnknown),
   iterable: (args) => resolvedIterable(args[0] ?? resolvedUnknown),
   promise: (args) => resolvedPromise(args[0] ?? resolvedUnknown),
 }

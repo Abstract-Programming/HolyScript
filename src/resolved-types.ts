@@ -21,6 +21,11 @@ export type ResolvedPromise = Readonly<{
   kind: 'promise'
 }>
 
+export type ResolvedAsyncIterable = Readonly<{
+  inner: ResolvedType
+  kind: 'async-iterable'
+}>
+
 export type ResolvedIterable = Readonly<{
   inner: ResolvedType
   kind: 'iterable'
@@ -48,6 +53,7 @@ export type ResolvedVoid = Readonly<{ kind: 'void' }>
 
 export type ResolvedType =
   | ResolvedArrow
+  | ResolvedAsyncIterable
   | ResolvedBoolean
   | ResolvedGeneric
   | ResolvedIntersection
@@ -117,6 +123,8 @@ export const resolvedPromise = (inner: ResolvedType): ResolvedPromise => {
   }
 }
 
+export const resolvedAsyncIterable = (inner: ResolvedType): ResolvedAsyncIterable => ({ inner, kind: 'async-iterable' })
+
 export const resolvedIterable = (inner: ResolvedType): ResolvedIterable => ({ inner, kind: 'iterable' })
 
 export const resolvedUnion = (members: ReadonlyArray<ResolvedType>): ResolvedType => {
@@ -165,6 +173,8 @@ export const isResolvedArrow = (type: ResolvedType) => type.kind === 'arrow'
 
 export const isResolvedPromise = (type: ResolvedType) => type.kind === 'promise'
 
+export const isResolvedAsyncIterable = (type: ResolvedType) => type.kind === 'async-iterable'
+
 export const isResolvedIterable = (type: ResolvedType) => type.kind === 'iterable'
 
 export const isResolvedUnion = (type: ResolvedType) => type.kind === 'union'
@@ -187,6 +197,8 @@ const serializeResolvedGeneric = (type: ResolvedGeneric): string => `$${type.id}
 
 const serializeResolvedArrow = (type: ResolvedArrow): string => `(${type.params.map(serializeResolvedType).join(', ')}) => ${serializeResolvedType(type.result)}`
 
+const serializeResolvedAsyncIterable = (type: ResolvedAsyncIterable): string => `AsyncIterable<${serializeResolvedType(type.inner)}>`
+
 const serializeResolvedIterable = (type: ResolvedIterable): string => `Iterable<${serializeResolvedType(type.inner)}>`
 
 const serializeResolvedPromise = (type: ResolvedPromise): string => `Promise<${serializeResolvedType(type.inner)}>`
@@ -207,6 +219,10 @@ const _serializeResolvedType = (type: ResolvedType): string => {
   switch (type.kind) {
     case 'arrow': {
       return serializeResolvedArrow(type)
+    }
+
+    case 'async-iterable': {
+      return serializeResolvedAsyncIterable(type)
     }
 
     case 'boolean': {
@@ -305,6 +321,8 @@ const genericsOfResolvedUnion = (type: ResolvedUnion): Array<ResolvedGeneric> =>
 
 const genericOfResolvedIntersection = (type: ResolvedIntersection): Array<ResolvedGeneric> => type.members.flatMap(getResolvedTypeGenerics)
 
+const genericsOfResolvedAsyncIterable = (type: ResolvedAsyncIterable): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
+
 const genericsOfResolvedIterable = (type: ResolvedIterable): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
 
 const genericsOfResolvedPromise = (type: ResolvedPromise): Array<ResolvedGeneric> => getResolvedTypeGenerics(type.inner)
@@ -321,6 +339,10 @@ const getResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => 
   switch (type.kind) {
     case 'arrow': {
       return genericsOfResolvedArrow(type)
+    }
+
+    case 'async-iterable': {
+      return genericsOfResolvedAsyncIterable(type)
     }
 
     case 'boolean': {

@@ -97,6 +97,9 @@ export type StatementCstNode = Cst<'statement', (
     'expression-statement': [ExpressionStatementCstNode]
   }
   | {
+    'for-await-of-statement': [ForAwaitOfStatementCstNode]
+  }
+  | {
     'for-of-statement': [ForOfStatementCstNode]
   }
   | {
@@ -181,6 +184,12 @@ export type BasicForStatementCstNode = Cst<'basic-for-statement', {
   'for-init-statements'?: [ForInitStatementsCstNode]
   'for-update-statements'?: [ForUpdateStatementsCstNode]
   'let-statement'?: [LetStatementCstNode]
+  'statement': [StatementCstNode]
+}>
+
+export type ForAwaitOfStatementCstNode = Cst<'for-await-of-statement', {
+  'expression': [ExpressionCstNode]
+  'identifier': [IdentifierCstNode]
   'statement': [StatementCstNode]
 }>
 
@@ -373,6 +382,7 @@ class HolyScriptCstParser extends CstParser {
         { ALT: () => this.SUBRULE(ifStatement) },
         { ALT: () => this.SUBRULE(whileStatement) },
         { ALT: () => this.SUBRULE(doWhileStatement) },
+        { ALT: () => this.SUBRULE(forAwaitOfStatement) },
         { ALT: () => this.SUBRULE(forOfStatement) },
         { ALT: () => this.SUBRULE(basicForStatement) },
         { ALT: () => this.SUBRULE(blockStatement) },
@@ -446,6 +456,18 @@ class HolyScriptCstParser extends CstParser {
       this.CONSUME(leftParenToken)
       this.SUBRULE(expression)
       this.CONSUME(rightParenToken)
+    })
+
+    const forAwaitOfStatement = this.RULE('for-await-of-statement', () => {
+      this.CONSUME(forToken)
+      this.CONSUME(awaitToken)
+      this.CONSUME(leftParenToken)
+      this.CONSUME(constToken)
+      this.CONSUME(identifierToken)
+      this.CONSUME(ofToken)
+      this.SUBRULE(expression)
+      this.CONSUME(rightParenToken)
+      this.SUBRULE(statement)
     })
 
     const forOfStatement = this.RULE('for-of-statement', () => {

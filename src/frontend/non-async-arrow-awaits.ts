@@ -1,4 +1,4 @@
-import type { ArrowExpression, Expression, RootConstStatement, TraversableTerm } from '../terms.ts'
+import type { ArrowExpression, Expression, ForAwaitOfStatement, RootConstStatement, TraversableTerm } from '../terms.ts'
 import type { Option } from '@awerlogus/data-types/lib/option.js'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -9,7 +9,7 @@ import { isArray } from '../utils.ts'
 
 type TraverseState = {
   readonly currentArrow: Option<ArrowExpression>
-  readonly nonAsyncArrowAwaits: Map<ArrowExpression, Array<Expression>>
+  readonly nonAsyncArrowAwaits: Map<ArrowExpression, Array<Expression | ForAwaitOfStatement>>
 }
 
 // SECTION Utils
@@ -19,7 +19,7 @@ const withCurrentArrow = (state: TraverseState, currentArrow: ArrowExpression) =
 // SECTION Methods
 
 export const getNonAsyncArrowAwaits = (term: RootConstStatement) => {
-  const nonAsyncArrowAwaits = new Map<ArrowExpression, Array<Expression>>()
+  const nonAsyncArrowAwaits = new Map<ArrowExpression, Array<Expression | ForAwaitOfStatement>>()
 
   traverseTerm({ currentArrow: O.none, nonAsyncArrowAwaits }, term)
 
@@ -122,6 +122,17 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'for-of-declarator': {
       return F.never()
+    }
+
+    case 'for-await-of-statement': {
+      traverseTerm(state, term.iterable)
+      traverseTerm(state, term.body)
+
+      if (O.isSome(state.currentArrow) && !state.currentArrow.async) {
+        MA.add(state.nonAsyncArrowAwaits, state.currentArrow, term)
+      }
+
+      break
     }
 
     case 'for-of-statement': {

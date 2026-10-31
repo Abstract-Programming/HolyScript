@@ -26,6 +26,8 @@ export type EmptyReturnStatement = Readonly<{ type: 'empty-return-statement' }>
 
 export type ExpressionStatement = Readonly<{ expression: Expression, type: 'expression-statement' }>
 
+export type ForAwaitOfStatement = Readonly<{ body: Statement, declarator: ForOfDeclarator, iterable: Expression, type: 'for-await-of-statement' }>
+
 export type ForOfDeclarator = Readonly<{ name: string, type: 'for-of-declarator' }>
 
 export type ForOfStatement = Readonly<{ body: Statement, declarator: ForOfDeclarator, iterable: Expression, type: 'for-of-statement' }>
@@ -80,6 +82,7 @@ export type Statement =
   | DoWhileStatement
   | EmptyReturnStatement
   | ExpressionStatement
+  | ForAwaitOfStatement
   | ForOfStatement
   | IfStatement
   | LetStatement
@@ -102,6 +105,7 @@ export type TraversableTerm =
   | DoWhileStatement
   | EmptyReturnStatement
   | ExpressionStatement
+  | ForAwaitOfStatement
   | ForOfDeclarator
   | ForOfStatement
   | FunctionCallExpression
@@ -144,6 +148,8 @@ export const doWhileStatement = (body: BlockStatement, condition: Expression): D
 export const emptyReturnStatement: EmptyReturnStatement = { type: 'empty-return-statement' }
 
 export const expressionStatementCstNode = (expression: Expression): ExpressionStatement => ({ expression, type: 'expression-statement' })
+
+export const forAwaitOfStatement = (declarator: ForOfDeclarator, iterable: Expression, body: Statement): ForAwaitOfStatement => ({ body, declarator, iterable, type: 'for-await-of-statement' })
 
 export const forOfDeclarator = (name: string): ForOfDeclarator => ({ name, type: 'for-of-declarator' })
 
@@ -197,6 +203,8 @@ export const isEmptyReturnStatement = (term: Term) => term.type === 'empty-retur
 
 export const isExpressionStatement = (term: Term) => term.type === 'expression-statement'
 
+export const isForAwaitOfStatement = (term: Term) => term.type === 'for-await-of-statement'
+
 export const isForOfStatement = (term: Term) => term.type === 'for-of-statement'
 
 export const isFunctionCallExpression = (term: Term) => term.type === 'function-call-expression'
@@ -246,6 +254,7 @@ export const isStatement = (term: Term) =>
   isConstStatement(term) ||
   isBlockStatement(term) ||
   isWhileStatement(term) ||
+  isForAwaitOfStatement(term) ||
   isForOfStatement(term) ||
   isLetStatement(term) ||
   isIfStatement(term)

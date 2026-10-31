@@ -125,6 +125,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       return F.never()
     }
 
+    case 'for-await-of-statement':
     case 'for-of-statement': {
       traverseTerm(state, term.iterable)
       traverseTerm(state, term.body)

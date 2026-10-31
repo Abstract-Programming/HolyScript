@@ -1,5 +1,5 @@
 import { applicationArgPolarity, applicationTypeGroup, functionTypeGroup, mergeTypeGroups, primitiveTypeGroup, typeGroup, TypeGroup, variableTypeGroup } from '../../type-groups.ts'
-import { ApplicableType, ArrowType, isArrowType, isBooleanType, isIterableType, isPromiseType, isTypeVar, isVoidType, Type, TypeVar } from '../../types.ts'
+import { ApplicableType, ArrowType, isArrowType, isAsyncIterableType, isBooleanType, isIterableType, isPromiseType, isTypeVar, isVoidType, Type, TypeVar } from '../../types.ts'
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
 import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -65,7 +65,7 @@ const compactType = (state: CompactState, type: Type, polarity: Polarity): TypeG
     return result
   }
 
-  if (isPromiseType(type) || isIterableType(type)) {
+  if (isPromiseType(type) || isIterableType(type) || isAsyncIterableType(type)) {
     state.depth++
 
     const result = compactApplication(state, type, polarity)

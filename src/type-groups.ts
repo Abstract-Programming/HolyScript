@@ -121,6 +121,7 @@ export const isUnionInlinableApplication = (kind: ApplicableType['kind']): boole
       return true
     }
 
+    case 'async-iterable':
     case 'iterable': {
       return false
     }
@@ -134,6 +135,7 @@ export const isUnionInlinableApplication = (kind: ApplicableType['kind']): boole
 /** Полярность аргумента конструктора относительно полярности его группы (Promise ковариантен). */
 export const applicationArgPolarity = (kind: ApplicableType['kind'], polarity: Polarity): Polarity => {
   switch (kind) {
+    case 'async-iterable':
     case 'iterable':
     case 'promise': {
       return polarity
