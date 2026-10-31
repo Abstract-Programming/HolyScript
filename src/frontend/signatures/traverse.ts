@@ -114,10 +114,13 @@ const addUpperBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
   }
 
   // значение не может иметь две несовместимые формы (функция и промис): такое пересечение нельзя получить ни из какого выражения
-  const conflicting = typeVariable.upperBounds.find((b) => shapesConflict(typeShapeKind(b), typeShapeKind(b)))
+  const conflicting = typeVariable.upperBounds.find((b) => shapesConflict(typeShapeKind(b), typeShapeKind(bound)))
 
   if (O.isSome(conflicting)) {
-    throw new Error(`${typeShapeKind(bound) ?? ''} to ${typeShapeKind(conflicting) ?? ''} equality`)
+    // порядок видов в сообщении не зависит от порядка появления границ: `Arrow to Promise equality`
+    const [first, second] = [typeShapeKind(bound), typeShapeKind(conflicting)].map((kind) => `${kind?.slice(0, 1).toUpperCase() ?? ''}${kind?.slice(1) ?? ''}`).toSorted()
+
+    throw new Error(`${first} to ${second} equality`)
   }
 
   typeVariable.upperBounds.push(bound)

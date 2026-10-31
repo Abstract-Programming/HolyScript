@@ -36,7 +36,7 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
     rootsVars.set(root, vars)
   }
 
-  const ids = new Set(...rootsVars.values())
+  const ids = new Set(Array.from(rootsVars.values()).flatMap((vars) => Array.from(vars)))
 
   let colors = new Map<number, number>()
 

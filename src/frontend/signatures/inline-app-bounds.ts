@@ -93,7 +93,7 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
 
     return {
       applications: addition ?? mapped.applications,
-      function: mapped.func,
+      function: mapped.function,
       primitives: c.primitives,
       variables: c.variables.difference(dropped),
     }

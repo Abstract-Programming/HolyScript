@@ -114,6 +114,19 @@ type GroupRole = 'arg' | 'param' | 'result' | 'root'
 
 // SECTION traverse logic
 
+/** Полярность аргумента конструктора относительно полярности его группы (Promise ковариантен). */
+const applicationArgPolarity = (kind: ApplicableType['kind'], polarity: Polarity): Polarity => {
+  switch (kind) {
+    case 'promise': {
+      return polarity
+    }
+
+    default: {
+      return kind satisfies never
+    }
+  }
+}
+
 export const walkTypeGroup = (group: TypeGroup, polarity: Polarity, visit: (group: TypeGroup, polarity: Polarity, role: GroupRole) => void, role: GroupRole = 'root') => {
   visit(group, polarity, role)
 
@@ -126,24 +139,18 @@ export const walkTypeGroup = (group: TypeGroup, polarity: Polarity, visit: (grou
   }
 
   for (const [kind, args] of group.applications) {
-    // TODO: Replace to switch
-    const _ = kind satisfies 'promise'
-
     for (const arg of args) {
-      walkTypeGroup(arg, positivePolarity, visit, 'arg')
+      walkTypeGroup(arg, applicationArgPolarity(kind, polarity), visit, 'arg')
     }
   }
 }
 
 /** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и применения конструкторов и полярность группы. */
-export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mapped: { applications: ApplicationsPart, func: Option<FunctionPart> }, polarity: Polarity) => TypeGroup, polarity: Polarity): TypeGroup => {
+export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mapped: { applications: ApplicationsPart, function: Option<FunctionPart> }, polarity: Polarity) => TypeGroup, polarity: Polarity): TypeGroup => {
   const applications = new Map<ApplicableType['kind'], ReadonlyArray<TypeGroup>>()
 
   for (const [kind, args] of group.applications) {
-    // TODO: Replace to switch
-    const _ = kind satisfies 'promise'
-
-    applications.set(kind, args.map((arg) => mapTypeGroup(arg, rebuild, positivePolarity)))
+    applications.set(kind, args.map((arg) => mapTypeGroup(arg, rebuild, applicationArgPolarity(kind, polarity))))
   }
 
   const func = O.map(group.function, (f) => ({
@@ -151,9 +158,10 @@ export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mappe
     result: mapTypeGroup(f.result, rebuild, polarity),
   }))
 
-  return rebuild(group, { applications, func }, polarity)
+  return rebuild(group, { applications, function: func }, polarity)
 }
 
 // SECTION Library
 
-export const cloneTypeGroup = (group: TypeGroup): TypeGroup => group //1mapTypeGroup(root, (c, mapped) => ({ ...mapped, primitives: new Set(c.primitives), variables: new Set(c.variables) }))
+export const cloneTypeGroup = (group: TypeGroup): TypeGroup =>
+  mapTypeGroup(group, (original, mapped) => ({ ...mapped, primitives: new Set(original.primitives), variables: new Set(original.variables) }), positivePolarity)

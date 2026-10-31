@@ -2,6 +2,7 @@ import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, 
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarities.ts'
 import { Atom, isVariableAtom, primitiveAtomKind, variableAtomId } from './atoms.ts'
+import { occurrenceId, occurrencePolarity } from './occurrences.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
 import { SimplifyRound } from './frontend/signatures/simplify.ts'
@@ -636,8 +637,8 @@ const dumpRoots = (roots: ReadonlyArray<Root>, usage: Usage): ReadonlyArray<stri
 const dumpCooccurrences = (cooccurrences: Cooccurrences): ReadonlyArray<string> => {
   const rows = Array.from(cooccurrences, ([key, atoms]) => ({
     atoms: Array.from(atoms, atomLabel),
-    id: Number(key.slice(0, -1)),
-    polarity: key.slice(-1),
+    id: occurrenceId(key),
+    polarity: occurrencePolarity(key),
   })).sort((x, y) => x.id - y.id || x.polarity.localeCompare(y.polarity))
 
   return rows.length === 0 ? ['  (none)'] : rows.map((row) => `  $${row.id} ${row.polarity}  { ${row.atoms.join(', ')} }`)
@@ -674,10 +675,10 @@ const dumpPolarities = (cooccurrences: Cooccurrences): ReadonlyArray<string> => 
   const polarities = new Map<number, Set<string>>()
 
   for (const key of cooccurrences.keys()) {
-    const id = Number(key.slice(0, -1))
+    const id = occurrenceId(key)
     const set = polarities.get(id) ?? new Set<string>()
 
-    set.add(key.slice(-1))
+    set.add(occurrencePolarity(key))
     polarities.set(id, set)
   }
 

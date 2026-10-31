@@ -71,9 +71,11 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
 
   const appVars = new Set<number>()
 
-  for (const [, [, args]] of apps.values()) {
-    for (const arg of args) {
-      collectVars(arg, appVars)
+  for (const applications of apps) {
+    for (const args of applications.values()) {
+      for (const arg of args) {
+        collectVars(arg, appVars)
+      }
     }
   }
 
