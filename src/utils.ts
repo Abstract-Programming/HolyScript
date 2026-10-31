@@ -48,3 +48,5 @@ export const memoizeW = <P extends Record<string, unknown>, R>(func: (arg: P) =>
     return result
   }
 }
+
+export const capitalize = (string: string): string => `${string.slice(0, 1).toUpperCase()}${string.slice(1)}`

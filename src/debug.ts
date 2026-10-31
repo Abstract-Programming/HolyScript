@@ -2,15 +2,15 @@ import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, 
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarities.ts'
 import { Atom, isVariableAtom, primitiveAtomKind, variableAtomId } from './atoms.ts'
-import { occurrenceId, occurrencePolarity } from './occurrences.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
+import { applicationArgPolarity, TypeGroup } from './type-groups.ts'
+import { occurrenceId, occurrencePolarity } from './occurrences.ts'
 import { serializeType, type Type, type TypeVar } from './types.ts'
 import { SimplifyRound } from './frontend/signatures/simplify.ts'
 import { Cooccurrences } from './frontend/signatures/analyze.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { ResolvedType } from './resolved-types.ts'
 import { Root } from './frontend/signatures/roots.ts'
-import { applicationArgPolarity, TypeGroup } from './type-groups.ts'
 
 // MODULE Debug
 

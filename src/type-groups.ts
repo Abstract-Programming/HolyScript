@@ -1,4 +1,4 @@
-import { flipPolarity, isPositivePolarity, Polarity, positivePolarity } from './polarities.ts'
+import { flipPolarity, isPositivePolarity, Polarity } from './polarities.ts'
 import type { Option } from '@awerlogus/data-types/lib/option.js'
 import { ApplicableType, PrimitiveType } from './types.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -57,7 +57,7 @@ const mergeApplicationParts = (a: ApplicationsPart, b: ApplicationsPart, polarit
 
     assert(mine.length === args.length)
 
-    merged.set(kind, zipArraysMin(mine, args, (x, y) => mergeTypeGroups(x, y, polarity)))
+    merged.set(kind, zipArraysMin(mine, args, (x, y) => mergeTypeGroups(x, y, applicationArgPolarity(kind, polarity))))
   }
 
   return merged
@@ -115,14 +115,14 @@ type GroupRole = 'arg' | 'param' | 'result' | 'root'
  * Подстановка `$1 | Ctor<$1>` вместо `$2 extends Ctor<$1>` проверена только для Promise:
  * TS сначала сопоставляет значение с `Promise<$1>`, остаток достаётся самой переменной.
  */
-export const isUnionInlinableApplication = (kind: ApplicableType['kind']): boolean => {
+export const isUnionInlineableApplication = (kind: ApplicableType['kind']): boolean => {
   switch (kind) {
-    case 'promise': {
-      return true
-    }
-
     case 'iterable': {
       return false
+    }
+
+    case 'promise': {
+      return true
     }
 
     default: {
@@ -178,8 +178,3 @@ export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mappe
 
   return rebuild(group, { applications, function: func }, polarity)
 }
-
-// SECTION Library
-
-export const cloneTypeGroup = (group: TypeGroup): TypeGroup =>
-  mapTypeGroup(group, (original, mapped) => ({ ...mapped, primitives: new Set(original.primitives), variables: new Set(original.variables) }), positivePolarity)

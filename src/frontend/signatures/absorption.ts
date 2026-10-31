@@ -3,7 +3,9 @@ import { collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
+import * as F from '@awerlogus/data-types/lib/function.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
+import * as I from '@awerlogus/data-types/lib/iterable.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { createDisjointSets } from './disjoint-sets.ts'
 import * as S from '@awerlogus/data-types/lib/set.js'
@@ -36,7 +38,7 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
     rootsVars.set(root, vars)
   }
 
-  const ids = new Set(Array.from(rootsVars.values()).flatMap((vars) => Array.from(vars)))
+  const ids = new Set(rootsVars.values().flatMap(F.id))
 
   let colors = new Map<number, number>()
 
@@ -46,10 +48,10 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
 
   const serialize = (c: TypeGroup, focus: number): string => {
     const parts = [
-      ...Array.from(c.variables, (id) => id === focus ? 'X' : `c${colors.get(id) ?? -1}`),
+      ...I.map(c.variables, (id) => id === focus ? 'X' : `c${colors.get(id) ?? -1}`),
       ...c.primitives,
-      ...Array.from(O.toArray(c.function), (f) => `(${f.params.map((param) => serialize(param, focus)).join(',')})=>${serialize(f.result, focus)}`),
-      ...Array.from(c.applications, ([kind, args]) => `${kind}<${args.map((arg) => serialize(arg, focus)).join(',')}>`),
+      ...O.toArray(c.function).map((f) => `(${f.params.map((param) => serialize(param, focus)).join(',')})=>${serialize(f.result, focus)}`),
+      ...c.applications.entries().map(([kind, args]) => `${kind}<${args.map((arg) => serialize(arg, focus)).join(',')}>`),
     ]
 
     parts.sort((x, y) => x.localeCompare(y))
