@@ -125,7 +125,14 @@ const passengerSubstitutions = (substitutions: ReadonlyMap<number, Substitution>
     const positive = cooccurrences.get(occurrenceKey(id, positivePolarity))
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
 
-    if (O.isSome(positive) || O.isNone(negative)) {
+    // односторонне позитивная переменная — сама только объединение своих границ, которые уже в группе: выбрасывается как в сигнатурах
+    if (O.isNone(negative)) {
+      result.set(id, substitution)
+
+      continue
+    }
+
+    if (O.isSome(positive)) {
       continue
     }
 
