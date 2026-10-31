@@ -1,6 +1,6 @@
 import { applicationTypeGroup, functionTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
-import { collectPositiveVars, collectVars, rankOf, Root } from './roots.ts'
+import { activeRoots, collectPositiveVars, collectVars, rankOf, Root } from './roots.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
@@ -74,7 +74,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
   }
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     if (root.depth === 0) {
       walk(root, root.typeGroup, root.polarity)
 
@@ -95,7 +95,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   // generic, который не встречается позитивно ни в одной стрелке, никуда не «утекает»: сужать его незачем
   const flowsOut = new Set<number>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     if (root.depth > 0) {
       collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
     }

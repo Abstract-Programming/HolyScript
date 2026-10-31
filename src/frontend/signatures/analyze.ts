@@ -2,7 +2,7 @@ import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
 import { Atom, primitiveAtom, variableAtom } from '../../atoms.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { walkTypeGroup } from '../../type-groups.ts'
-import type { Root } from './roots.ts'
+import { activeRoots, type Root } from './roots.ts'
 
 // MODULE Analyze
 
@@ -16,7 +16,7 @@ export type Cooccurrences = Map<OccurrenceKey, ReadonlySet<Atom>>
 export const analyze = (roots: ReadonlyArray<Root>): Cooccurrences => {
   const cooccurrences: Cooccurrences = new Map()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       const atoms = new Set<Atom>([
         ...Array.from(group.variables, variableAtom),

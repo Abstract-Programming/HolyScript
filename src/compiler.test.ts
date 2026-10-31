@@ -2835,7 +2835,7 @@ Deno.test('Case 130 test ', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      for (let b = $.c(); $.d(b); $.e(b)) {
+      for (let b: $1 = $.c(); $.d(b); $.e(b)) {
         $.f(b);
       }
     }
@@ -3346,7 +3346,7 @@ Deno.test('Case 154 test', async () => {
     export const $mapArray = <$1, $2, $3, $4, $5, $6, $7>($: $MapArray<$1, $2, $3, $4, $5, $6, $7>) => (array: $5 & $2, func: ((p0: $4) => $7)) => {
       const result = $.emptyArray();
       const end = $.length(array);
-      for (let i = $.start; !$.reached(i, end); i = $.next(i)) {
+      for (let i: $3 = $.start; !$.reached(i, end); i = $.next(i)) {
         $.push(result, func($.getByIndex(array, i)));
       }
       return result;
@@ -3985,7 +3985,7 @@ Deno.test('Case 177 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       while ($.d(b)) {
         b = $.e(b);
       }
@@ -4020,7 +4020,7 @@ Deno.test('Case 178 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       if ($.d(b)) {
         b = $.e;
       }
@@ -4285,7 +4285,7 @@ Deno.test('Case 189 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       b = $.d(b);
     }
   `)
@@ -4521,7 +4521,7 @@ Deno.test('Case 198 test', async () => {
     }
 
     export const $a = <$1 extends (() => unknown)>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       b = $.d;
       const e = b;
       e();
@@ -4565,7 +4565,7 @@ Deno.test('Case 199 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       b = $.d;
       const e = <$2 extends $1>(f: $2) => {
         b = f;
@@ -4627,7 +4627,7 @@ Deno.test('Case 201 test', async () => {
     }
 
     export const $a = ($: $A) => () => {
-      let c = $.d;
+      let c: boolean = $.d;
       c = $.b;
       if ($.b) { }
       return c;
@@ -4656,7 +4656,7 @@ Deno.test('Case 202 test', async () => {
     }
 
     export const $a = <$1 extends (() => unknown)>($: $A<$1>) => (b: $1) => {
-      let c = $.d;
+      let c: $1 = $.d;
       b();
       c = b;
       return c;
@@ -4685,7 +4685,7 @@ Deno.test('Case 203 test', async () => {
     }
 
     export const $a = <$1 extends (() => unknown)>($: $A<$1>) => (b: $1) => {
-      let c = $.d;
+      let c: $1 = $.d;
       b();
       c = b;
       return c;
@@ -4716,7 +4716,7 @@ Deno.test('Case 204 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       $.b();
-      let c = $.d;
+      let c: $1 = $.d;
       c = $.b;
       return c;
     }
@@ -4745,7 +4745,7 @@ Deno.test('Case 205 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let c = $.d;
+      let c: $1 = $.d;
       $.b(c);
       c = $.b;
       return c;
@@ -4959,7 +4959,7 @@ Deno.test('Case 213 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = (e: $1 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
@@ -4994,7 +4994,7 @@ Deno.test('Case 214 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = (e: $1 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
@@ -5032,7 +5032,7 @@ Deno.test('Case 215 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = <$2 extends $1>(e: $2 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
@@ -5071,7 +5071,7 @@ Deno.test('Case 216 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = (e: $1 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
@@ -5108,7 +5108,7 @@ Deno.test('Case 217 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = (e: $1 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
@@ -5141,7 +5141,7 @@ Deno.test('Case 218 test', async () => {
     }
 
     export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+      let b: $1 = $.c;
       const d = (e: $1) => {
         b = e;
       }
@@ -5624,4 +5624,68 @@ Deno.test('Case 237 test', () => {
   `
 
   assertThrows(() => compileSourceCode(sourceCode), Error, 'AsyncIterable to Promise equality')
+})
+
+Deno.test('Case 238 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      let c = b
+      c = d
+      for (const e of d) {
+        e(d)
+      }
+      return c
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1> = {
+      d: $1 & Iterable<((p0: $1) => unknown)>
+    }
+
+    export const $a = <$1>($: $A<$1>) => <$2>(b: $2) => {
+      let c: $2 | $1 = b;
+      c = $.d;
+      for (const e of $.d) {
+        e($.d);
+      }
+      return c;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+})
+
+Deno.test('Case 239 test', async () => {
+  const sourceCode = `
+    const a = (b, c) => {
+      let d = b
+      d = c
+
+      const e = (f) => {
+        d = f
+      }
+
+      return d
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = <$1>(b: $1, c: $1) => {
+      let d: $1 = b;
+      d = c;
+      const e = (f: $1) => {
+        d = f;
+      }
+      return d;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
 })

@@ -287,7 +287,14 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
     }
 
     case 'let-declarator': {
-      return `${term.name} = ${codegenNode(term.value, state, offset)}`
+      const letType = state.termsTypes.get(term)
+
+      assert(O.isSome(letType))
+
+      const annotation = getSignature(letType, state).type
+
+      // `unknown` значит, что вывод ничего не знает о типе (всё упрощено до одной полярности): тогда TS выводит тип по инициализатору, как раньше
+      return `${term.name}${isResolvedUnknown(annotation) ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`
     }
 
     case 'let-statement': {

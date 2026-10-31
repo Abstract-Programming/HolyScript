@@ -465,10 +465,12 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'let-declarator': {
       traverseTerm(state, term.value)
+      setTermNewType(state, term)
 
       const valueType = getTermTypeU(state, term.value)
+      const letType = getTermTypeU(state, term)
 
-      state.termsTypes.set(term, valueType)
+      constrain(state, valueType, letType)
 
       break
     }

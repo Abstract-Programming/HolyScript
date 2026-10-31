@@ -10,12 +10,16 @@ import assert from 'node:assert'
 
 export type Root = {
   depth: number
+  /** Пассажир (тип `let`): преобразуется вместе со всеми, но не участвует в анализе вхождений и не владеет generic'ами. */
+  passenger: boolean
   polarity: Polarity
   type: Type
   typeGroup: TypeGroup
 }
 
 // SECTION Library
+
+export const activeRoots = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => roots.filter((root) => !root.passenger)
 
 export const collectVars = (group: TypeGroup, into = new Set<number>()): Set<number> => {
   walkTypeGroup(group, positivePolarity, (inner) => {
@@ -102,7 +106,7 @@ export const collectOwnPositiveVars = ({ depth, polarity, typeGroup }: Root): Se
 export const computeOwners = (roots: ReadonlyArray<Root>): Map<number, Root> => {
   const owners = new Map<number, Root>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     // Корни глубины 0 — глобалы окружения. Вложенных стрелок-корней у них нет, поэтому их сигнатура — весь тип целиком.
     const ownVars = root.depth === 0
       ? collectVars(root.typeGroup)

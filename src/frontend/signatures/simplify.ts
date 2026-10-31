@@ -1,9 +1,9 @@
-import { isPrimitiveSubstitution, isVariableSubstitution, primitiveSubstitution, removeSubstitution, Substitution, substitutionPrimitive, variableSubstitution, variableSubstitutionId } from '../../substitutions.ts'
+import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, primitiveSubstitution, removeSubstitution, Substitution, substitutionPrimitive, variableSubstitution, variableSubstitutionId } from '../../substitutions.ts'
 import { isPrimitiveAtom, isVariableAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
 import { negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
-import { computeOwners, rankOf, Root } from './roots.ts'
+import { activeRoots, computeOwners, rankOf, Root } from './roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { analyze, Cooccurrences } from './analyze.ts'
 import { PrimitiveType } from '../../types.ts'
@@ -108,8 +108,38 @@ const applySubstitutions = (toGroup: TypeGroup, substitutions: ReadonlyMap<numbe
   return { ...mapped, primitives, variables }
 }, polarity)
 
-const applyRootSubstitutions = (root: Root, substitutions: ReadonlyMap<number, Substitution>) =>
-  ({ ...root, typeGroup: applySubstitutions(root.typeGroup, substitutions, root.polarity) })
+/**
+ * Переменная, убранная из-за одной (негативной) полярности, равна пересечению группы, где стоит. Пассажиру (позитивное вхождение) подходит любой член
+ * этой группы: значение ≤ переменной ≤ члену. Берём внешнего по рангу. Если члена нет, переменная остаётся без владельца и эмитится как `unknown`.
+ */
+const passengerSubstitutions = (substitutions: ReadonlyMap<number, Substitution>, cooccurrences: Cooccurrences, rank: (id: number) => number): ReadonlyMap<number, Substitution> => {
+  const result = new Map<number, Substitution>()
+
+  for (const [id, substitution] of substitutions) {
+    if (!isRemoveSubstitution(substitution)) {
+      result.set(id, substitution)
+
+      continue
+    }
+
+    const positive = cooccurrences.get(occurrenceKey(id, positivePolarity))
+    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+
+    if (O.isSome(positive) || O.isNone(negative)) {
+      continue
+    }
+
+    const [target] = Array.from(negative).filter(isVariableAtom).map(variableAtomId)
+      .filter((other) => other !== id && !isRemoveSubstitution(substitutions.get(other) ?? variableSubstitution(other)))
+      .toSorted((x, y) => rank(x) - rank(y) || x - y)
+
+    if (O.isSome(target)) {
+      result.set(id, variableSubstitution(target))
+    }
+  }
+
+  return result
+}
 
 /** Повторять, пока что-то упрощается: подстановка открывает новые совпадения. Каждый круг убирает ≥1 переменную. */
 export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound> = []): ReadonlyArray<Root> => {
@@ -125,7 +155,9 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
       return current
     }
 
-    current = current.map((root) => applyRootSubstitutions(root, substitutions))
+    const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeOwners(current)))
+
+    current = current.map((root) => ({ ...root, typeGroup: applySubstitutions(root.typeGroup, root.passenger ? passengerSubs : substitutions, root.polarity) }))
 
     rounds.push({ cooccurrences, roots: current, substitutions })
   }
