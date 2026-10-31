@@ -50,7 +50,7 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
  * Лишние generic'и: α стрелки, который везде стоит только членом пересечений, где есть и β той же стрелки (`α & β`), и не ограничивает ничего сверх β
  * (границы нет или она равна границе β). Пересечение даёт каждому члену весь кандидат, поэтому `α & β` равно β, и α заменяем на β везде.
  */
-export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: ReadonlyArray<number>): ReadonlyArray<EmittedSignature> => {
+export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: ReadonlyArray<number>, passengers: ReadonlyArray<boolean>): ReadonlyArray<EmittedSignature> => {
   // id → номера пересечений, в которые generic входит напрямую; -1 — любое другое вхождение
   const places = new Map<number, Array<number>>()
 
@@ -118,6 +118,10 @@ export const mergeTwins = (signatures: ReadonlyArray<EmittedSignature>, depths: 
 
   // результат стрелки (глубина ≥ 1) не источник вывода: его считает TS по телу, поэтому там α безопасно заменяется на β
   signatures.forEach((signature, i) => {
+    if (passengers[i] === true) {
+      return
+    }
+
     if ((depths[i] ?? 0) > 0 && signature.type.kind === 'arrow') {
       signature.type.params.forEach(walk)
     } else {

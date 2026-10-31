@@ -1,5 +1,5 @@
 import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
-import { collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
+import { activeRoots, collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
@@ -30,7 +30,7 @@ export const dropAbsorbed = (root: TypeGroup, rootPolarity: Polarity, absorbed: 
 const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> => {
   const rootsVars = new Map<Root, Set<number>>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     const vars = new Set<number>()
 
     collectVars(root.typeGroup, vars)
@@ -92,7 +92,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
   // все глобалы инстанцируются одним вызовом окружения, поэтому для них подходит положительное вхождение в любом глобале
   const ownPositive = new Set<number>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     for (const id of collectOwnPositiveVars(root)) {
       const owner = owners.get(id)
 
@@ -106,7 +106,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
 
   const deepest = new Map<number, number>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     for (const id of collectVars(root.typeGroup, new Set())) {
       deepest.set(id, Math.max(deepest.get(id) ?? 0, root.depth))
     }

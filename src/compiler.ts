@@ -10,9 +10,10 @@ import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
-import { ArrowExpression, isArrowExpression, RefExpression } from './terms.ts'
+import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
-import { computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
+import { activeRoots, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
+import { mapTypeGroup } from './type-groups.ts'
 import { inlineAppBounds } from './frontend/signatures/inline-app-bounds.ts'
 import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
 import { computeShapeBounds } from './frontend/signatures/shape-bounds.ts'
@@ -170,16 +171,25 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
-    const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
+    const polarityCalculateTypes = new Map<Type, { depth: number, passenger: boolean, polarity: Polarity }>()
 
     for (const globalType of globalsTypes.values()) {
-      polarityCalculateTypes.set(globalType, { depth: 0, polarity: negativePolarity })
+      polarityCalculateTypes.set(globalType, { depth: 0, passenger: false, polarity: negativePolarity })
     }
 
     for (const [term, type] of termsTypes.entries()) {
+      if (isLetDeclarator(term)) {
+        polarityCalculateTypes.set(type, {
+          depth: termsDepths.get(term) ?? 0,
+          passenger: true,
+          polarity: positivePolarity,
+        })
+      }
+
       if (isArrowExpression(term)) {
         polarityCalculateTypes.set(type, {
           depth: termsDepths.get(term) ?? 0,
+          passenger: false,
           polarity: positivePolarity,
         })
       }
@@ -187,12 +197,20 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const usage = buildTypeVarUsage(termsTypes, globalsTypes)
 
-    const compacted: ReadonlyArray<Root> = Array.from(polarityCalculateTypes, ([type, { depth, polarity }]) => ({
+    const compactedRoots = Array.from(polarityCalculateTypes, ([type, { depth, passenger, polarity }]) => ({
       depth,
+      passenger,
       polarity,
       type,
       typeGroup: compact(type, polarity),
     }))
+
+    // Переменные, которых нет ни в одной сигнатуре (сама let-переменная, промежуточные), в аннотацию не попадают: всё нужное несут их границы
+    const signatureVars = new Set(activeRoots(compactedRoots).flatMap((root) => Array.from(collectVars(root.typeGroup))))
+
+    const compacted: ReadonlyArray<Root> = compactedRoots.map((root) => root.passenger
+      ? { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => ({ ...mapped, primitives: group.primitives, variables: new Set(Array.from(group.variables).filter((id) => signatureVars.has(id))) }), root.polarity) }
+      : root)
 
     dump(dumpCompactedSection(usage, compacted))
 
@@ -236,7 +254,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpBoundsSection(bounds))
 
     const shapes = computeShapeBounds(emittedRoots, owners)
-    const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth))
+    const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
     const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
     dump(dumpSignaturesSection(usage, signatures))

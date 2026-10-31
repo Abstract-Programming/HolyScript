@@ -3,7 +3,7 @@ import { isPositivePolarity, Polarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
-import { collectVars, type Root } from './roots.ts'
+import { activeRoots, collectVars, type Root } from './roots.ts'
 
 // MODULE App bound inlining
 
@@ -23,7 +23,7 @@ export const inlineAppBounds = (roots: ReadonlyArray<Root>): ReadonlyArray<Root>
   const negative = new Map<number, Array<Occurrence>>()
   const positive = new Map<number, Array<Occurrence>>()
 
-  for (const root of roots) {
+  for (const root of activeRoots(roots)) {
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity, role) => {
       const occurrences = isPositivePolarity(polarity) ? positive : negative
 
