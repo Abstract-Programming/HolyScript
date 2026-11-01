@@ -1440,7 +1440,7 @@ Deno.test('Case 55 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: ((p0: $1 | $2) => unknown), c: $1, d: $2) => {
+    export const $a = <$1, $2 extends $1, $3 extends $1>(b: ((p0: $1) => unknown), c: $2, d: $3) => {
       b(c);
       b(d);
     }
@@ -1455,8 +1455,12 @@ Deno.test('Case 55 test', async () => {
     const f = (x: number | string) => x
 
     $a(f, 1, 'x')
+    $a(f, 'x', 1)
+    $a((x: 'a' | 'b') => x, 'a', 'b')
     // @ts-expect-error b must accept both arguments
     $a((x: number) => x, 1, 'x')
+    // @ts-expect-error b must accept both arguments
+    $a((x: number) => x, 'x', 1)
   `)
 })
 

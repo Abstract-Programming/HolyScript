@@ -3,7 +3,7 @@ import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowIteratingExpressions } from './frontend/arrow-iterating-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
-import { computeAbsorption, dropAbsorbed } from './frontend/signatures/absorption.ts'
+import { computeAbsorption, dropAbsorbed, introduceSlots } from './frontend/signatures/absorption.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
@@ -240,14 +240,15 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const preUnions = resultsSplit === preSplit ? preSplit : simplify(resultsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
-    const finalRoots = splitRoots === preUnions ? preUnions : simplify(splitRoots, collapseRounds)
+    const simplifiedRoots = splitRoots === preUnions ? preUnions : simplify(splitRoots, collapseRounds)
 
     dump(dumpUnionSplitSection(usage, collapsed, collapseRounds))
 
+    const { roots: finalRoots, slots } = introduceSlots(analyze(simplifiedRoots), computeOwners(simplifiedRoots), simplifiedRoots)
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
-    let absorbed = computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots)
+    let absorbed = new Map([...computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots), ...slots])
     let emittedRoots: ReadonlyArray<Root> = finalRoots
     let owners = computeOwners(finalRoots)
 

@@ -1,7 +1,7 @@
-import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { activeRoots, collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
-import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
+import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as F from '@awerlogus/data-types/lib/function.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
@@ -200,4 +200,120 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
   }
 
   return absorbed
+}
+
+/**
+ * Взаимозаменяемые переменные (один цвет), которые всегда встречаются позитивно только вместе (union `α | β` в параметре колбэка):
+ * ни одну нельзя сделать слотом, не нарушив симметрию. Вводится новая переменная-слот P: в union'е она заменяет участников,
+ * а каждый участник получает `extends P`. Слот выводится из колбэка, участники — из своих аргументов независимо.
+ * Для участников без общего owner'а (union в окружении) слот не нужен: они и так выводятся из разных глобалов.
+ */
+export const introduceSlots = (cooccurrences: Cooccurrences, owners: Map<number, Root>, roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, slots: ReadonlyMap<number, number> } => {
+  const rank = rankOf(owners)
+  const colors = computeSymmetryColors(roots)
+  const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId))).toSorted((x, y) => x - y)
+  const disjointSets = createDisjointSets()
+
+  for (const a of ids) {
+    for (const b of ids) {
+      if (a < b && colors.get(a) === colors.get(b) && rank(a) === rank(b) && owners.get(a) === owners.get(b) && (owners.get(a)?.depth ?? 0) > 0) {
+        const positiveA = cooccurrences.get(occurrenceKey(a, positivePolarity))
+        const positiveB = cooccurrences.get(occurrenceKey(b, positivePolarity))
+        const negativeA = cooccurrences.get(occurrenceKey(a, negativePolarity))
+        const negativeB = cooccurrences.get(occurrenceKey(b, negativePolarity))
+
+        if (O.isSome(positiveA) && O.isSome(positiveB) && O.isSome(negativeA) && O.isSome(negativeB) && positiveA.has(variableAtom(b)) && positiveB.has(variableAtom(a))) {
+          disjointSets.union(a, b)
+        }
+      }
+    }
+  }
+
+  const components = new Map<number, Array<number>>()
+
+  for (const id of ids) {
+    MA.add(components, disjointSets.find(id), id)
+  }
+
+  const allIds = new Set<number>()
+
+  for (const root of activeRoots(roots)) {
+    collectVars(root.typeGroup, allIds)
+  }
+
+  let nextId = Math.max(0, ...allIds) + 1
+
+  const slots = new Map<number, number>()
+  const memberSlot = new Map<number, number>()
+
+  // Слот имеет смысл, только если все позитивные вхождения участников — union'ы в параметрах колбэков собственной сигнатуры их владельца:
+  // там слот выводится контравариантно из аргумента-колбэка. Union в результате или во вложенной стрелке остаётся как есть.
+  const isSlotComponent = (members: ReadonlyArray<number>) => {
+    const [first] = members
+    const owner = O.isSome(first) ? owners.get(first) : O.none
+    const func = O.isSome(owner) ? owner.typeGroup.function : O.none
+
+    if (O.isNone(owner) || O.isNone(func)) {
+      return false
+    }
+
+    const own = new Set<TypeGroup>()
+
+    for (const param of func.params) {
+      walkTypeGroup(param, flipPolarity(owner.polarity), (group, polarity) => {
+        if (isPositivePolarity(polarity) && members.some((id) => group.variables.has(id))) {
+          own.add(group)
+        }
+      })
+    }
+
+    if (own.size === 0) {
+      return false
+    }
+
+    return activeRoots(roots).every((root) => {
+      let outside = false
+
+      walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+        if (isPositivePolarity(polarity) && !own.has(group) && members.some((id) => group.variables.has(id))) {
+          outside = true
+        }
+      })
+
+      return !outside
+    })
+  }
+
+  for (const members of components.values()) {
+    if (members.length > 1 && isSlotComponent(members)) {
+      for (const id of members) {
+        memberSlot.set(id, nextId)
+        slots.set(id, nextId)
+      }
+
+      nextId += 1
+    }
+  }
+
+  if (slots.size === 0) {
+    return { roots, slots }
+  }
+
+  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
+    const variables = new Set(group.variables)
+
+    if (isPositivePolarity(polarity)) {
+      for (const id of group.variables) {
+        const slot = memberSlot.get(id)
+
+        if (O.isSome(slot)) {
+          variables.add(slot)
+        }
+      }
+    }
+
+    return { ...mapped, primitives: group.primitives, variables }
+  }, root.polarity)
+
+  return { roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })), slots }
 }
