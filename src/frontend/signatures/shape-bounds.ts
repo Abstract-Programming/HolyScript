@@ -31,10 +31,10 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
 
   const isInScope = (id: number, w: number) => owners.get(w) === owners.get(id) || rank(w) < rank(id) || (rank(w) === 0 && rank(id) === 0)
 
-  const tryBound = (id: number, key: object, shape: TypeGroup) => {
+  const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean) => {
     const used = collectVars(shape, new Set())
 
-    if (used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
+    if ((own && used.size > 0) || used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
       return
     }
 
@@ -50,16 +50,18 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
 
       // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
       for (const id of Array.from(group.variables).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
-        if (owners.get(id) === root) {
+        const isOwn = owners.get(id) === root
+
+        if (isOwn && root.depth > 0) {
           continue
         }
 
         if (O.isSome(group.function)) {
-          tryBound(id, group.function, functionTypeGroup(group.function))
+          tryBound(id, group.function, functionTypeGroup(group.function), isOwn)
         }
 
         for (const [kind, args] of group.applications) {
-          tryBound(id, args, applicationTypeGroup(kind, args))
+          tryBound(id, args, applicationTypeGroup(kind, args), isOwn)
         }
       }
     })

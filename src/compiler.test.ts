@@ -4521,13 +4521,13 @@ Deno.test('Case 198 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2> = {
-      c: $1 & (() => unknown)
-      d: $2 & (() => unknown)
+    export type $A<$1 extends (() => unknown), $2 extends (() => unknown)> = {
+      c: $1
+      d: $2
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
-      let b: ($1 | $2) & (() => unknown) = $.c;
+    export const $a = <$1 extends (() => unknown), $2 extends (() => unknown)>($: $A<$1, $2>) => () => {
+      let b: $1 | $2 = $.c;
       b = $.d;
       const e = b;
       e();
@@ -4718,12 +4718,12 @@ Deno.test('Case 204 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2> = {
-      b: $1 & (() => unknown)
+    export type $A<$1 extends (() => unknown), $2> = {
+      b: $1
       d: $2
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+    export const $a = <$1 extends (() => unknown), $2>($: $A<$1, $2>) => () => {
       $.b();
       let c: $2 | $1 = $.d;
       c = $.b;
@@ -5230,11 +5230,11 @@ Deno.test('Case 221 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
-      d: $1 & (() => unknown)
+    export type $A<$1 extends (() => unknown)> = {
+      d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => <$2>(b: ((p0: $1 | ((p0: $2, p1: unknown) => $2)) => unknown)) => {
+    export const $a = <$1 extends (() => unknown)>($: $A<$1>) => <$2>(b: ((p0: $1 | ((p0: $2, p1: unknown) => $2)) => unknown)) => {
       b((c: $2, d: unknown) => {
         return c;
       });
@@ -5262,11 +5262,11 @@ Deno.test('Case 221 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
-      d: $1 & (() => unknown)
+    export type $A<$1 extends (() => unknown)> = {
+      d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => <$2 extends ((p0: $3) => $4), $3, $4 extends $2>(b: ((p0: $1 | ((p0: $2, p1: $3) => $2)) => unknown)) => {
+    export const $a = <$1 extends (() => unknown)>($: $A<$1>) => <$2 extends ((p0: $3) => $4), $3, $4 extends $2>(b: ((p0: $1 | ((p0: $2, p1: $3) => $2)) => unknown)) => {
       b((c: $2, d: $3) => {
         return c;
         return c(d);
