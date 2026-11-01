@@ -59,6 +59,18 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
     return `{${parts.join('|')}}`
   }
 
+  // Порядок параметров самой стрелки не различает переменные: `(b, c, d)` и `(b, d, c)` принимают одни и те же вызовы, если c и d симметричны по использованию.
+  // Параметры вложенных функций порядок сохраняют: он говорит, какой аргумент куда передан.
+  const serializeRoot = (c: TypeGroup, focus: number): string => {
+    if (O.isNone(c.function)) {
+      return serialize(c, focus)
+    }
+
+    const params = c.function.params.map((param) => serialize(param, focus)).sort((x, y) => x.localeCompare(y))
+
+    return `(${params.join(',')})=>${serialize(c.function.result, focus)}`
+  }
+
   for (let { size } = new Set(colors.values()), changed = true; changed;) {
     const interned = new Map<string, number>()
     const next = new Map<number, number>()
@@ -66,7 +78,7 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
     for (const id of ids) {
       const signature = [`own${colors.get(id) ?? ''}`, ...roots
         .filter((root) => MS.has(rootsVars, root, id))
-        .map((root) => `${root.depth}${root.polarity}${serialize(root.typeGroup, id)}`)
+        .map((root) => `${root.depth}${root.polarity}${serializeRoot(root.typeGroup, id)}`)
         .sort((x, y) => x.localeCompare(y))].join(';')
 
       next.set(id, interned.get(signature) ?? interned.set(signature, interned.size).size - 1)

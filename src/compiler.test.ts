@@ -1440,7 +1440,7 @@ Deno.test('Case 55 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2 extends $1>(b: ((p0: $1) => unknown), c: $1, d: $2) => {
+    export const $a = <$1, $2>(b: ((p0: $1 | $2) => unknown), c: $1, d: $2) => {
       b(c);
       b(d);
     }
