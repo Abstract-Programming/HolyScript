@@ -3333,17 +3333,17 @@ Deno.test('Case 154 test', async () => {
 `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $MapArray<$1, $2, $3, $4, $5, $6, $7> = {
+    export type $MapArray<$1, $2, $3, $4, $5, $6, $7 extends $3, $8> = {
       emptyArray: (() => $1)
       getByIndex: ((p0: $2, p1: $3) => $4)
       length: ((p0: $5) => $6)
-      next: ((p0: $3) => $3)
-      push: ((p0: $1, p1: $7) => unknown)
+      next: ((p0: $3) => $7)
+      push: ((p0: $1, p1: $8) => unknown)
       reached: ((p0: $3, p1: $6) => boolean)
       start: $3
     }
 
-    export const $mapArray = <$1, $2, $3, $4, $5, $6, $7>($: $MapArray<$1, $2, $3, $4, $5, $6, $7>) => (array: $5 & $2, func: ((p0: $4) => $7)) => {
+    export const $mapArray = <$1, $2, $3, $4, $5, $6, $7 extends $3, $8>($: $MapArray<$1, $2, $3, $4, $5, $6, $7, $8>) => (array: $5 & $2, func: ((p0: $4) => $8)) => {
       const result = $.emptyArray();
       const end = $.length(array);
       for (let i: $3 = $.start; !$.reached(i, end); i = $.next(i)) {
@@ -3978,13 +3978,13 @@ Deno.test('Case 177 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
+    export type $A<$1, $2 extends $1> = {
       c: $1
       d: ((p0: $1) => boolean)
-      e: ((p0: $1) => $1)
+      e: ((p0: $1) => $2)
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
+    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => () => {
       let b: $1 = $.c;
       while ($.d(b)) {
         b = $.e(b);
@@ -3997,6 +3997,12 @@ Deno.test('Case 177 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a({ c: 1, d: (x: number | string) => true, e: (x: number | string) => 'x' })
+    // @ts-expect-error d must accept everything b can hold
+    $a({ c: 1, d: (x: number) => true, e: (x: number | string) => 'x' })
+  `)
 })
 
 Deno.test('Case 178 test', async () => {
@@ -4012,15 +4018,15 @@ Deno.test('Case 178 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
+    export type $A<$1, $2, $3> = {
       c: $1
-      d: ((p0: $1) => boolean)
-      e: $1
-      f: $1
+      d: ((p0: $1 | $2 | $3) => boolean)
+      e: $2
+      f: $3
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
-      let b: $1 = $.c;
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => () => {
+      let b: $1 | $2 | $3 = $.c;
       if ($.d(b)) {
         b = $.e;
       }
@@ -4279,12 +4285,12 @@ Deno.test('Case 189 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
+    export type $A<$1, $2 extends $1> = {
       c: $1
-      d: ((p0: $1) => $1)
+      d: ((p0: $1) => $2)
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
+    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => () => {
       let b: $1 = $.c;
       b = $.d(b);
     }
@@ -4515,13 +4521,13 @@ Deno.test('Case 198 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends (() => unknown)> = {
-      c: $1
-      d: $1
+    export type $A<$1, $2> = {
+      c: $1 & (() => unknown)
+      d: $2 & (() => unknown)
     }
 
-    export const $a = <$1 extends (() => unknown)>($: $A<$1>) => () => {
-      let b: $1 = $.c;
+    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+      let b: ($1 | $2) & (() => unknown) = $.c;
       b = $.d;
       const e = b;
       e();
@@ -4537,7 +4543,10 @@ Deno.test('Case 198 test', async () => {
   await assertAcceptsCallers(compiledSourceCode, `
     const f = () => 1
 
+    const g = () => 'x'
+
     $a({ c: f, d: f })
+    $a({ c: f, d: g })
     // @ts-expect-error c must be callable
     $a({ c: 1, d: 1 })
     // @ts-expect-error d must be callable too
@@ -4709,14 +4718,14 @@ Deno.test('Case 204 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
+    export type $A<$1, $2> = {
       b: $1 & (() => unknown)
-      d: $1
+      d: $2
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
+    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
       $.b();
-      let c: $1 = $.d;
+      let c: $2 | $1 = $.d;
       c = $.b;
       return c;
     }
@@ -4739,13 +4748,13 @@ Deno.test('Case 205 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
-      b: $1 & ((p0: $1) => unknown)
-      d: $1
+    export type $A<$1 extends $2, $2> = {
+      b: $1 & ((p0: $2) => unknown)
+      d: $2
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
-      let c: $1 = $.d;
+    export const $a = <$1 extends $2, $2>($: $A<$1, $2>) => () => {
+      let c: $2 = $.d;
       $.b(c);
       c = $.b;
       return c;

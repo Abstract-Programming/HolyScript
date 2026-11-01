@@ -436,7 +436,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       const resultType = getTermTypeU(state, term)
 
       const paramTypes = argsTypes.map((argType) => {
-        const paramType = newTypeVar(state, funcType.depth)
+        // Параметр вызова — тоже соединение: равен ⊔ переданных аргументов
+        const paramType = newTypeVar(state, funcType.depth, true)
 
         constrain(state, argType, paramType)
 
