@@ -102,7 +102,17 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   // замена на общую переменную дала бы `$3 & Promise<$3>`, т.е. фактически never (для стрелок `$1 & (($1) => $1)` выполнимо).
   const interdependent = ({ ids }: Candidate) => shapedGroups.some(({ shape, vars }) => ids.some((id) => vars.has(id)) && ids.some((id) => shape.has(id)))
 
-  let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate)))
+  // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
+  // Иначе (`c: $1, d: $2` и union `$1 | $2` глубже) переменные принимают разные типы, и union остаётся как есть.
+  const cooccurrences = analyze(roots)
+
+  const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
+    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+
+    return O.isNone(negative) || ids.every((other) => negative.has(variableAtom(other)))
+  })
+
+  let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && indistinguishable(candidate.ids)))
 
   for (let changed = true; changed;) {
     const next = S.filter(eligible, ({ ids }) => ids.every((id) =>
@@ -117,16 +127,6 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   const disjointSets = createDisjointSets()
 
   let merged = false
-
-  // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
-  // Иначе (`c: $1, d: $2` и union `$1 | $2` глубже) переменные принимают разные типы, и union остаётся как есть.
-  const cooccurrences = analyze(roots)
-
-  const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
-    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
-
-    return O.isNone(negative) || ids.every((other) => negative.has(variableAtom(other)))
-  })
 
   for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && indistinguishable(candidate.ids))) {
     const [head, ...tail] = ids
