@@ -8,14 +8,15 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 
 // SECTION Types
 
-type Occurrence = { group: TypeGroup, root: Root }
+/** `slot` — группа-вход (глобал окружения целиком или параметр стрелки), `group` — результат её функции */
+type Occurrence = { group: TypeGroup, slot: TypeGroup }
 
 // SECTION Library
 
 /**
  * Общий результат нескольких функций-входов (`c: () => $1`, `d: () => $1`) заставил бы вызывающего передать функции с одинаковым результатом:
  * TS не собирает union из нескольких кандидатов. Каждому такому вхождению даём свою переменную, а позитивные вхождения становятся union'ом всех.
- * Разделяется только переменная, которая негативно стоит исключительно в результатах функций разных корней: тогда `v ≥ r₁, r₂` равносильно `r₁ ⊔ r₂`.
+ * Разделяется только переменная, которая негативно стоит исключительно в результатах функций разных входов (глобал или параметр стрелки): тогда `v ≥ r₁, r₂` равносильно `r₁ ⊔ r₂`.
  */
 export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
   const resultOccurrences = new Map<number, Array<Occurrence>>()
@@ -23,15 +24,19 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
   const positive = new Set<number>()
 
   for (const root of activeRoots(roots)) {
-    // результат функции самого глобала окружения: `c: () => $1`; вложенные в параметры колбэков результаты сюда не относятся
-    const direct = root.depth === 0 && !isPositivePolarity(root.polarity) ? O.toArray(root.typeGroup.function).map((func) => func.result) : []
+    // входы: глобал окружения целиком (`c: () => $1`) или параметры позитивной стрелки; вложенные в параметры колбэков результаты сюда не относятся
+    const slots = isPositivePolarity(root.polarity)
+      ? O.toArray(root.typeGroup.function).flatMap((func) => func.params)
+      : [root.typeGroup]
+
+    const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).map((func): [TypeGroup, TypeGroup] => [func.result, slot])))
 
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       for (const id of group.variables) {
         if (isPositivePolarity(polarity)) {
           positive.add(id)
-        } else if (direct.includes(group)) {
-          MA.add(resultOccurrences, id, { group, root })
+        } else if (direct.has(group)) {
+          MA.add(resultOccurrences, id, { group, slot: direct.get(group) as TypeGroup })
         } else {
           otherNegative.add(id)
         }
@@ -45,7 +50,7 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
   let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
 
   for (const [id, occurrences] of resultOccurrences) {
-    if (otherNegative.has(id) || !positive.has(id) || new Set(occurrences.map(({ root }) => root)).size < 2) {
+    if (otherNegative.has(id) || !positive.has(id) || new Set(occurrences.map(({ slot }) => slot)).size < 2) {
       continue
     }
 

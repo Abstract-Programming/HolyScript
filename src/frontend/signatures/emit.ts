@@ -10,6 +10,11 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 
 // MODULE Emit
 
+// SECTION Types
+
+/** Тип входа (глобала окружения или параметра стрелки) и глубина его переменной: в аннотацию let попадает только то, что объявлено не глубже let */
+export type KnownType = { depth: number, type: ResolvedType }
+
 // SECTION Library
 
 /**
@@ -31,9 +36,9 @@ const emitUpper = (state: EmitState): ResolvedType => {
 }
 
 /**
- * `known` — типы глобалов окружения по id их переменной: убранная упрощением переменная глобала в нижней границе let — это сам тип глобала.
+ * `known` — типы входов по id их переменной: убранная упрощением переменная входа в нижней границе let — это сам тип входа (если он объявлен не глубже let).
  */
-const emitPassenger = (state: EmitState, known: ReadonlyMap<number, ResolvedType>): ResolvedType => {
+const emitPassenger = (state: EmitState, known: ReadonlyMap<number, KnownType>): ResolvedType => {
   const { owners, root } = state
   const vars = collectVars(root.typeGroup)
 
@@ -43,8 +48,9 @@ const emitPassenger = (state: EmitState, known: ReadonlyMap<number, ResolvedType
   }
 
   const unowned = Array.from(root.typeGroup.variables).filter((id) => O.isNone(owners.get(id)))
+  const isKnown = (id: number) => (known.get(id)?.depth ?? Infinity) <= root.depth
 
-  if (Array.from(vars).some((id) => O.isNone(owners.get(id)) && !known.has(id)) || unowned.some((id) => !known.has(id))) {
+  if (Array.from(vars).some((id) => O.isNone(owners.get(id)) && !isKnown(id))) {
     return resolvedUnknown
   }
 
@@ -55,14 +61,14 @@ const emitPassenger = (state: EmitState, known: ReadonlyMap<number, ResolvedType
   }), root.polarity)
 
   const type = emitGroup(state, group, root.polarity)
-  const knownTypes = unowned.map((id) => known.get(id)).filter(O.isSome)
+  const knownTypes = unowned.map((id) => known.get(id)?.type).filter(O.isSome)
   const members = type.kind === 'never' ? knownTypes : [type, ...knownTypes]
 
   return members.length === 0 ? resolvedUnknown : resolvedUnion(members)
 }
 
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
-export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds, known: ReadonlyMap<number, ResolvedType> = new Map()): EmittedSignature => {
+export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds, known: ReadonlyMap<number, KnownType> = new Map()): EmittedSignature => {
   const state: EmitState = { bounds, generics: new Map(), owners, root, shapes }
 
   if (root.passenger) {

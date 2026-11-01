@@ -5758,3 +5758,30 @@ Deno.test('Case 241 test', async () => {
     const e: string | number = $a({ c, d })()
   `)
 })
+
+Deno.test('Case 242 test', async () => {
+  const sourceCode = `
+    const a = (c, d) => {
+      let b = c
+      b = d
+      return b()
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = <$1, $2>(c: (() => $1), d: (() => $2)) => {
+      let b: ((() => $1) | (() => $2)) & (() => unknown) = c;
+      b = d;
+      return b();
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const e: string | number = $a(() => 'x', () => 1)
+  `)
+})

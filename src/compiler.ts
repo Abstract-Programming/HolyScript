@@ -30,14 +30,16 @@ import { getTermsDepths } from './frontend/terms-depths.ts'
 import { analyze } from './frontend/signatures/analyze.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
-import { emitRoot } from './frontend/signatures/emit.ts'
+import { emitRoot, KnownType } from './frontend/signatures/emit.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
-import { isTypeVar, Type } from './types.ts'
+import { isTypeVar, Type, TypeVar } from './types.ts'
+import { ResolvedType } from './resolved-types.ts'
+import assert from 'node:assert'
 
 export type CompilerOptions = { debug: boolean }
 
@@ -271,8 +273,41 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const shapes = computeShapeBounds(emittedRoots, owners)
     const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes)]))
-    const knownGlobals = new Map(Array.from(emittedActive).filter(([root]) => root.depth === 0 && isTypeVar(root.type)).map(([root, signature]) => [isTypeVar(root.type) ? root.type.id : -1, signature.type] as const))
-    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownGlobals)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
+    // Тип входа по id его переменной. Глобал окружения — тот же параметр, только неявной внешней стрелки (глубина 0).
+    // Убранная упрощением переменная входа в границе let — это именно его тип.
+    const inputs = new Map<Type, { type: ResolvedType, var: TypeVar }>()
+
+    for (const [name, type] of globalsTypes) {
+      const signature = emittedActive.get(emittedRoots.find((root) => root.type === type) as Root)
+
+      assert(O.isSome(signature), name)
+
+      inputs.set(type, { type: signature.type, var: type })
+    }
+
+    for (const [term, type] of termsTypes) {
+      if (!isArrowExpression(term)) {
+        continue
+      }
+
+      const signature = emittedActive.get(emittedRoots.find((root) => root.type === type) as Root)
+
+      if (O.isSome(signature) && signature.type.kind === 'arrow') {
+        const { params } = signature.type
+
+        term.params.forEach((param, i) => {
+          const paramType = termsTypes.get(param)
+          const resolved = params[i]
+
+          if (O.isSome(paramType) && O.isSome(resolved)) {
+            inputs.set(paramType, { type: resolved, var: paramType })
+          }
+        })
+      }
+    }
+
+    const knownTypes = new Map<number, KnownType>(Array.from(inputs.values(), ({ type, var: typeVar }) => [typeVar.id, { depth: typeVar.depth, type }]))
+    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
     const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
     dump(dumpSignaturesSection(usage, signatures))
