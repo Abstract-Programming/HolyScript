@@ -32,10 +32,10 @@ const compactTypeVar = (state: CompactState, type: TypeVar, polarity: Polarity):
 
   state.inProcess.set(key, state.depth)
 
-  // `α ≤ β`, где β сама ограничена снизу α: в негативной группе `α ⊓ β` лишнее (β ≥ α выполняется всегда), а склеивает независимые параметры через общую β
+  // Пассажир (результат стрелки) — всегда `⊔ нижних границ`: `α ⊓ β` с ним лишнее (β ≥ α выполняется всегда), а склеивает независимые параметры через общую β
   const relevantBounds = isPositivePolarity(polarity)
     ? type.lowerBounds
-    : type.upperBounds.filter((bound) => !(isTypeVar(bound) && bound.upperBounds.length === 0 && bound.lowerBounds.some((lower) => isTypeVar(lower) && lower.id === type.id)))
+    : type.upperBounds.filter((bound) => !(isTypeVar(bound) && bound.passenger))
 
   const bounds = relevantBounds.reduce(
     (a, b) => mergeTypeGroups(a, compactType(state, b, polarity), polarity),

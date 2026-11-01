@@ -37,7 +37,7 @@ const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(
 
 // SECTION Utils
 
-const newTypeVar = (state: TraverseState, depth: number) => typeVar(state.nextTypeId++, depth)
+const newTypeVar = (state: TraverseState, depth: number, passenger = false) => typeVar(state.nextTypeId++, depth, passenger)
 
 const setGlobalNewType = (state: TraverseState, name: string) => {
   assert(!state.globalsTypes.has(name))
@@ -243,7 +243,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const type = getTermTypeU(state, arrow)
     const paramTypes = arrow.params.map(getTermTypeUC(state))
-    const returnType = newTypeVar(state, type.depth + 1)
+    const returnType = newTypeVar(state, type.depth + 1, true)
     const resultType = arrow.async ? promiseType(returnType) : returnType
 
     constrain(state, arrowType(paramTypes, resultType), type)

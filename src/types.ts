@@ -9,6 +9,8 @@ export type TypeVar = Readonly<{
   id: number
   kind: 'var'
   lowerBounds: Array<Type>
+  /** Производная переменная (результат настоящей стрелки): равна объединению нижних границ и не участвует в сигнатурах как самостоятельная */
+  passenger: boolean
   upperBounds: Array<Type>
 }>
 
@@ -51,11 +53,12 @@ export type ApplicableType = AsyncIterableType | IterableType | PromiseType
 
 // SECTION Constructors
 
-export const typeVar = (id: number, depth: number): TypeVar => ({
+export const typeVar = (id: number, depth: number, passenger = false): TypeVar => ({
   depth,
   id,
   kind: 'var',
   lowerBounds: [],
+  passenger,
   upperBounds: [],
 })
 
