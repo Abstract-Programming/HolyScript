@@ -37,7 +37,7 @@ const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(
 
 // SECTION Utils
 
-const newTypeVar = (state: TraverseState, depth: number) => typeVar(state.nextTypeId++, depth)
+const newTypeVar = (state: TraverseState, depth: number, join = false) => typeVar(state.nextTypeId++, depth, join)
 
 const setGlobalNewType = (state: TraverseState, name: string) => {
   assert(!state.globalsTypes.has(name))
@@ -73,7 +73,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
       return type
     }
 
-    const fresh = newTypeVar(state, targetDepth)
+    const fresh = newTypeVar(state, targetDepth, type.join)
 
     if (isPositivePolarity(polarity)) {
       addUpperBound(state, type, fresh)
@@ -164,6 +164,7 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   if (isTypeVar(lhs) && isTypeVar(rhs)) {
     if (lhs.depth > rhs.depth) {
       addUpperBound(state, lhs, rhs)
+      rhs.deeperInputs.push(lhs)
 
       return
     }
@@ -243,7 +244,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
 
     const type = getTermTypeU(state, arrow)
     const paramTypes = arrow.params.map(getTermTypeUC(state))
-    const returnType = newTypeVar(state, type.depth + 1)
+    const returnType = newTypeVar(state, type.depth + 1, true)
     const resultType = arrow.async ? promiseType(returnType) : returnType
 
     constrain(state, arrowType(paramTypes, resultType), type)
@@ -465,7 +466,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'let-declarator': {
       traverseTerm(state, term.value)
-      setTermNewType(state, term)
+
+      state.termsTypes.set(term, newTypeVar(state, M.getUnsafe(state.termsDepths, term), true))
 
       const valueType = getTermTypeU(state, term.value)
       const letType = getTermTypeU(state, term)

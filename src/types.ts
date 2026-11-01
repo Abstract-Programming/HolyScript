@@ -6,7 +6,11 @@ import { memoizeW } from './utils.ts'
 
 export type TypeVar = Readonly<{
   depth: number
+  /** Более глубокие переменные, ограниченные этой сверху: в её нижние границы они не попадают (`lowerBounds`), но связь с ней им нужна */
+  deeperInputs: Array<TypeVar>
   id: number
+  /** Переменная-соединение (результат стрелки, `let`): по определению равна объединению нижних границ, своих входов не имеет */
+  join: boolean
   kind: 'var'
   lowerBounds: Array<Type>
   upperBounds: Array<Type>
@@ -51,9 +55,11 @@ export type ApplicableType = AsyncIterableType | IterableType | PromiseType
 
 // SECTION Constructors
 
-export const typeVar = (id: number, depth: number): TypeVar => ({
+export const typeVar = (id: number, depth: number, join = false): TypeVar => ({
+  deeperInputs: [],
   depth,
   id,
+  join,
   kind: 'var',
   lowerBounds: [],
   upperBounds: [],
