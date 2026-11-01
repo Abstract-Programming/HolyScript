@@ -174,11 +174,11 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
-    const polarityCalculateTypes = new Map<Type, { depth: number, passenger: boolean, polarity: Polarity }>()
+    const polarityCalculateTypes = new Map<Type, { depth: number, polarity: Polarity }>()
     const letUpperTypes = new Map<Term, Type>()
 
     for (const globalType of globalsTypes.values()) {
-      polarityCalculateTypes.set(globalType, { depth: 0, passenger: false, polarity: negativePolarity })
+      polarityCalculateTypes.set(globalType, { depth: 0, polarity: negativePolarity })
     }
 
     for (const [term, type] of termsTypes.entries()) {
@@ -190,13 +190,11 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
         polarityCalculateTypes.set(type, {
           depth: termsDepths.get(term) ?? 0,
-          passenger: true,
           polarity: positivePolarity,
         })
 
         polarityCalculateTypes.set(upperKey, {
           depth: termsDepths.get(term) ?? 0,
-          passenger: true,
           polarity: negativePolarity,
         })
       }
@@ -204,7 +202,6 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       if (isArrowExpression(term)) {
         polarityCalculateTypes.set(type, {
           depth: termsDepths.get(term) ?? 0,
-          passenger: false,
           polarity: positivePolarity,
         })
       }
@@ -212,9 +209,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const usage = buildTypeVarUsage(termsTypes, globalsTypes)
 
-    const compactedRoots = Array.from(polarityCalculateTypes, ([type, { depth, passenger, polarity }]) => ({
+    const compactedRoots = Array.from(polarityCalculateTypes, ([type, { depth, polarity }]) => ({
       depth,
-      passenger,
+      // переменная-соединение (let) не участвует в анализе: её тип — аннотация, а не сигнатура
+      passenger: isTypeVar(type) && type.join,
       polarity,
       type,
       typeGroup: compact(type, polarity),
