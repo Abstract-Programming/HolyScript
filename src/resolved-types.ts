@@ -7,7 +7,6 @@ import { memoizeW } from './utils.ts'
 export type ResolvedGeneric = Readonly<{
   id: number
   kind: 'generic'
-  upperBound: ResolvedType
 }>
 
 export type ResolvedArrow = Readonly<{
@@ -108,7 +107,7 @@ const depromisify = (type: ResolvedIntersection | ResolvedUnion): ResolvedType =
 
 // SECTION Constructors
 
-export const resolvedGeneric = (id: number, upperBound: ResolvedType): ResolvedGeneric => ({ id, kind: 'generic', upperBound })
+export const resolvedGeneric = (id: number): ResolvedGeneric => ({ id, kind: 'generic' })
 
 export const resolvedArrow = (params: ReadonlyArray<ResolvedType>, result: ResolvedType): ResolvedArrow => ({ kind: 'arrow', params, result })
 
