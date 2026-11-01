@@ -19,6 +19,7 @@ import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
 import { computeShapeBounds } from './frontend/signatures/shape-bounds.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
+import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsTypes } from './frontend/signatures/traverse.ts'
@@ -235,8 +236,11 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpPolaritiesSection(rounds))
     dump(dumpSimplifySection(usage, rounds))
 
-    const { introduced: collapsed, roots: splitRoots } = splitUnions(preSplit)
-    const finalRoots = splitRoots === preSplit ? preSplit : simplify(splitRoots, collapseRounds)
+    const resultsSplit = splitResults(preSplit)
+    const preUnions = resultsSplit === preSplit ? preSplit : simplify(resultsSplit, collapseRounds)
+
+    const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
+    const finalRoots = splitRoots === preUnions ? preUnions : simplify(splitRoots, collapseRounds)
 
     dump(dumpUnionSplitSection(usage, collapsed, collapseRounds))
 
@@ -266,7 +270,9 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpBoundsSection(bounds))
 
     const shapes = computeShapeBounds(emittedRoots, owners)
-    const merged = mergeTwins(emittedRoots.map((root) => emitRoot(root, owners, bounds, shapes)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
+    const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes)]))
+    const knownGlobals = new Map(Array.from(emittedActive).filter(([root]) => root.depth === 0 && isTypeVar(root.type)).map(([root, signature]) => [isTypeVar(root.type) ? root.type.id : -1, signature.type] as const))
+    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownGlobals)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
     const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
 
     dump(dumpSignaturesSection(usage, signatures))

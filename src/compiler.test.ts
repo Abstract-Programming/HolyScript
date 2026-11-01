@@ -3236,7 +3236,7 @@ Deno.test('Case 151 test', async () => {
     }
 
     export const $a = ($: $A) => () => {
-      let b = $.c;
+      let b: (() => unknown) = $.c;
       b = $.d;
       b();
     }
@@ -3265,7 +3265,7 @@ Deno.test('Case 152 test', async () => {
     }
 
     export const $a = ($: $A) => () => {
-      let b = $.c;
+      let b: (() => unknown) = $.c;
       b = $.d;
       const e = b;
       e();
@@ -5722,5 +5722,39 @@ Deno.test('Case 240 test', async () => {
   await assertAcceptsCallers(compiledSourceCode, `
     $a({ x: true })(1, 'x')
     $a({ x: true })(1, 2)
+  `)
+})
+
+Deno.test('Case 241 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      let b = c
+      b = d
+      return b()
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2> = {
+      c: (() => $1)
+      d: (() => $2)
+    }
+
+    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+      let b: ((() => $1) | (() => $2)) & (() => unknown) = $.c;
+      b = $.d;
+      return b();
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const c: () => string
+    declare const d: () => number
+    const e: string | number = $a({ c, d })()
   `)
 })

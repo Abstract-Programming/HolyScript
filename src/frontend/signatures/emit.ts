@@ -4,7 +4,7 @@ import type { ShapeBounds } from './shape-bounds.ts'
 import type { Atom } from '../../atoms.ts'
 import { isPositivePolarity } from '../../polarities.ts'
 import { collectVars, type Root } from './roots.ts'
-import { resolvedUnknown, type ResolvedType } from '../../resolved-types.ts'
+import { resolvedUnion, resolvedUnknown, type ResolvedType } from '../../resolved-types.ts'
 import { mapTypeGroup } from '../../type-groups.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -30,7 +30,10 @@ const emitUpper = (state: EmitState): ResolvedType => {
   return type.kind === 'unknown' || type.kind === 'never' ? resolvedUnknown : type
 }
 
-const emitPassenger = (state: EmitState): ResolvedType => {
+/**
+ * `known` — типы глобалов окружения по id их переменной: убранная упрощением переменная глобала в нижней границе let — это сам тип глобала.
+ */
+const emitPassenger = (state: EmitState, known: ReadonlyMap<number, ResolvedType>): ResolvedType => {
   const { owners, root } = state
   const vars = collectVars(root.typeGroup)
 
@@ -39,27 +42,31 @@ const emitPassenger = (state: EmitState): ResolvedType => {
     return emitUpper(state)
   }
 
-  if (Array.from(vars).some((id) => O.isNone(owners.get(id)))) {
+  const unowned = Array.from(root.typeGroup.variables).filter((id) => O.isNone(owners.get(id)))
+
+  if (Array.from(vars).some((id) => O.isNone(owners.get(id)) && !known.has(id)) || unowned.some((id) => !known.has(id))) {
     return resolvedUnknown
   }
 
   const group = mapTypeGroup(root.typeGroup, (inner, mapped) => ({
     ...mapped,
     primitives: inner.primitives,
-    variables: new Set(Array.from(inner.variables).filter((id) => (owners.get(id)?.depth ?? 0) <= root.depth)),
+    variables: new Set(Array.from(inner.variables).filter((id) => O.isSome(owners.get(id)) && (owners.get(id)?.depth ?? 0) <= root.depth)),
   }), root.polarity)
 
   const type = emitGroup(state, group, root.polarity)
+  const knownTypes = unowned.map((id) => known.get(id)).filter(O.isSome)
+  const members = type.kind === 'never' ? knownTypes : [type, ...knownTypes]
 
-  return type.kind === 'never' ? resolvedUnknown : type
+  return members.length === 0 ? resolvedUnknown : resolvedUnion(members)
 }
 
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
-export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds): EmittedSignature => {
+export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds, known: ReadonlyMap<number, ResolvedType> = new Map()): EmittedSignature => {
   const state: EmitState = { bounds, generics: new Map(), owners, root, shapes }
 
   if (root.passenger) {
-    return { generics: [], type: emitPassenger(state) }
+    return { generics: [], type: emitPassenger(state, known) }
   }
 
   const type = emitGroup(state, root.typeGroup, root.polarity)
