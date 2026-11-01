@@ -1,4 +1,4 @@
-import { getUniqueResolvedTypeGenerics, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedIntersection, resolvedTypesEqual, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -106,6 +106,27 @@ export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenDa
 }
 
 // SECTION Utils
+
+/** Консервативно: `a` точно подтип `b` (равны, `b` — unknown, либо стрелки с равными параметрами и результатом `a ⊆ b`) */
+const isResolvedSubtype = (a: ResolvedType, b: ResolvedType): boolean => {
+  if (isResolvedUnknown(b) || resolvedTypesEqual(a, b)) {
+    return true
+  }
+
+  if (isResolvedArrow(a) && isResolvedArrow(b)) {
+    return a.params.length === b.params.length && a.params.every((param, i) => resolvedTypesEqual(param, b.params[i] as ResolvedType)) && isResolvedSubtype(a.result, b.result)
+  }
+
+  return isResolvedUnion(a) && a.members.every((member) => isResolvedSubtype(member, b))
+}
+
+/** Верхняя граница let: члены, которые и так следуют из нижней (`(() => $1) | (() => $2)` уже подтип `() => unknown`), не повторяются */
+const withUpperBound = (lower: ResolvedType, upper: ResolvedType): ResolvedType => {
+  const upperMembers = isResolvedIntersection(upper) ? upper.members : [upper]
+  const needed = upperMembers.filter((member) => !isResolvedSubtype(lower, member))
+
+  return needed.length === 0 ? lower : resolvedIntersection([lower, ...needed])
+}
 
 const getInstantiatedGenericId = (id: number, state: CodegenData) => {
   if (!state.instantiatedGenericIds.has(id)) {
@@ -295,7 +316,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const lower = getSignature(letType, state).type
       const upperType = state.letUpperTypes.get(term)
       const upper = O.isSome(upperType) ? getSignature(upperType, state).type : resolvedUnknown
-      const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : resolvedIntersection([lower, upper])
+      const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : withUpperBound(lower, upper)
 
       // `unknown` значит, что вывод ничего не знает о типе (всё упрощено до одной полярности): тогда TS выводит тип по инициализатору, как раньше
       return `${term.name}${isResolvedUnknown(annotation) ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`

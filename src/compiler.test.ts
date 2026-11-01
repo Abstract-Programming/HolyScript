@@ -5741,7 +5741,7 @@ Deno.test('Case 241 test', async () => {
     }
 
     export const $a = <$1, $2>($: $A<$1, $2>) => () => {
-      let b: ((() => $1) | (() => $2)) & (() => unknown) = $.c;
+      let b: (() => $1) | (() => $2) = $.c;
       b = $.d;
       return b();
     }
@@ -5770,7 +5770,7 @@ Deno.test('Case 242 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1, $2>(c: (() => $1), d: (() => $2)) => {
-      let b: ((() => $1) | (() => $2)) & (() => unknown) = c;
+      let b: (() => $1) | (() => $2) = c;
       b = d;
       return b();
     }
