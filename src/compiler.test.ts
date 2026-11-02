@@ -279,6 +279,8 @@ Deno.test('Case 11 test', async () => {
     $a({ d: (x: number | string, y: string) => 1 })(1, 'x')
     // @ts-expect-error result of d must be assignable to its first parameter
     $a({ d: (x: number, y: string) => 'x' })(1, 'x')
+    // the result of d does not have to equal its parameter
+    $a({ d: (x: number | string, y: string) => 1 })('x', 'y')
   `)
 })
 
@@ -695,6 +697,12 @@ Deno.test('Case 27 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a((x: unknown, y: unknown) => 1, 1, 'x')
+    // @ts-expect-error b is called with itself
+    $a((x: number, y: number) => 1, 1, 2)
+  `)
 })
 
 Deno.test('Case 28 test', async () => {
@@ -929,6 +937,12 @@ Deno.test('Case 36 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a((x: unknown) => 1)
+    // @ts-expect-error b is called with its own result
+    $a((x: number) => 1)
+  `)
 })
 
 Deno.test('Case 37 test', async () => {
@@ -1216,6 +1230,12 @@ Deno.test('Case 46 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a({ d: (x: number | string, y: string) => 1 })(1, 'y')
+    // the result of d does not have to equal its parameter
+    $a({ d: (x: number | string, y: string) => 1 })('x', 'y')
+  `)
 })
 
 Deno.test('Case 47 test', async () => {
@@ -1237,6 +1257,12 @@ Deno.test('Case 47 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a((x: unknown, y: unknown) => 1)(1, 'x')
+    // @ts-expect-error b is called with itself
+    $a((x: number, y: number) => 1)(1, 2)
+  `)
 })
 
 Deno.test('Case 48 test', async () => {
@@ -1490,6 +1516,8 @@ Deno.test('Case 55 test', async () => {
     $a((x: number) => x, 1, 'x')
     // @ts-expect-error b must accept both arguments
     $a((x: number) => x, 'x', 1)
+    // b is typed by inference from both arguments, not by the first one
+    $a((x) => x, 1, 'x')
   `)
 })
 
@@ -1522,6 +1550,7 @@ Deno.test('Case 56 test', async () => {
     $a('', 3)((x: number) => 1)
     // @ts-expect-error b does not accept d
     $a('', 3)((x: string) => 1)
+    $a(1, 'x')((x) => x)
   `)
 })
 
@@ -3570,6 +3599,12 @@ Deno.test('Case 161 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a((x: unknown) => 1)
+    // @ts-expect-error b is called with its own result
+    $a((x: number) => 1)
+  `)
 })
 
 Deno.test('Case 162 test', async () => {
@@ -3600,6 +3635,12 @@ Deno.test('Case 162 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a({ c: (x: unknown) => 1, d: (x: unknown, y?: number) => 2 })(0)
+    // @ts-expect-error c must be callable
+    $a({ c: 1, d: (x: unknown) => 1 })(0)
+  `)
 })
 
 Deno.test('Case 163 test', async () => {
@@ -3623,6 +3664,12 @@ Deno.test('Case 163 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a({ c: (x: unknown) => 1 })()
+    // @ts-expect-error c is called with its own result
+    $a({ c: (x: number) => 1 })()
+  `)
 })
 
 Deno.test('Case 164 test', async () => {
@@ -3662,6 +3709,7 @@ Deno.test('Case 164 test', async () => {
     $a({ c: (x: number) => 1, d: f, e: f })()
     // @ts-expect-error c must be callable
     $a({ c: 1, d: f, e: f })()
+    $a({ c: (x: { (y: unknown): number }) => 1, d: f, e: f })()
   `)
 })
 
@@ -4022,6 +4070,15 @@ Deno.test('Case 176 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const f: (x: number | string | boolean) => unknown
+
+    $a(1, 'x', true, 2)(f)
+    $a(1, 'x', true, 2)((x) => x)
+    // @ts-expect-error f does not accept d
+    $a(1, 'x', true, 2)((x: number | string) => 1)
+  `)
 })
 
 Deno.test('Case 177 test', async () => {
@@ -4337,6 +4394,7 @@ Deno.test('Case 187 test', async () => {
     $a({ d: (x: number) => 'x', f: (x: string) => 1 })(1)
     // @ts-expect-error result of f must be assignable to the parameter of d
     $a({ d: (x: number) => 'x', f: (x: string) => 'y' })(1)
+    $a({ d: (x: number | string) => 'x', f: (x: string) => 1 })('y')
   `)
 })
 
@@ -5838,6 +5896,9 @@ Deno.test('Case 240 test', async () => {
   await assertAcceptsCallers(compiledSourceCode, `
     $a({ x: true })(1, 'x')
     $a({ x: true })(1, 2)
+    const r: number | string = $a({ x: true })(1, 'x')
+    // @ts-expect-error result is a union of both parameters
+    const q: number = $a({ x: true })(1, 'x')
   `)
 })
 
@@ -5899,5 +5960,7 @@ Deno.test('Case 242 test', async () => {
 
   await assertAcceptsCallers(compiledSourceCode, `
     const e: string | number = $a(() => 'x', () => 1)
+    // @ts-expect-error result is a union of both results
+    const g: string = $a(() => 'x', () => 1)
   `)
 })
