@@ -296,8 +296,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     if (O.isSome(envSignature)) {
       assert(envSignature.type.kind === 'arrow')
 
+      const { params } = envSignature.type
+
       globalTypes.forEach((type, i) => {
-        inputs.set(type, { type: envSignature.type.params[i] as ResolvedType, var: type })
+        inputs.set(type, { type: params[i] as ResolvedType, var: type })
       })
     }
 
@@ -331,7 +333,9 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       if (root.type === envRoot.type) {
         assert(signature.type.kind === 'arrow')
 
-        return globalTypes.map((type, j) => [type, { generics: signature.generics, type: signature.type.params[j] as ResolvedType }])
+        const { params } = signature.type
+
+        return globalTypes.map((type, j) => [type, { generics: signature.generics, type: params[j] as ResolvedType }])
       }
 
       return [[root.type, signature]]

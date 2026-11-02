@@ -78,7 +78,7 @@ export const collectOwnVars = (group: TypeGroup, into = new Set<number>()): Set<
  * Переменные, которые стоят позитивно в собственной сигнатуре стрелки-владельца (в параметрах колбэков, которые принимает стрелка).
  * Только по таким позициям TS выводит переменную контравариантно и собирает union из аргументов.
  */
-export const collectOwnPositiveVars = ({ depth, polarity, typeGroup }: Root): Set<number> => {
+export const collectOwnPositiveVars = ({ polarity, typeGroup }: Root): Set<number> => {
   const found = new Set<number>()
 
   if (O.isSome(typeGroup.function)) {
