@@ -347,7 +347,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       }
     }
 
+    const genericBounds = new Map(Array.from(signatures.values()).flatMap((signature) => signature.generics.map((generic) => [generic.id, generic.upperBound] as const)))
+
     const codegenData: CodegenData = {
+      genericBounds,
       globalsTypes,
       instantiatedGenericIds: new Map(),
       nextId: 1,

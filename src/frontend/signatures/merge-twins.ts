@@ -22,7 +22,7 @@ const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number
     }
 
     case 'generic': {
-      return resolvedGeneric(replacements.get(type.id) ?? type.id, type.upperBound)
+      return resolvedGeneric(replacements.get(type.id) ?? type.id)
     }
     case 'intersection': {
       return resolvedIntersection(type.members.map((member) => substituteGenerics(member, replacements)))

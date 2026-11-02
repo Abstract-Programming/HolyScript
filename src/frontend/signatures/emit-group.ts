@@ -45,7 +45,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
     ]))
   }
 
-  return resolvedGeneric(id, resolvedUnknown)
+  return resolvedGeneric(id)
 }
 
 /**

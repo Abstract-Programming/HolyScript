@@ -12,6 +12,7 @@ import assert from 'node:assert'
 // SECTION Types
 
 export type CodegenData = {
+  genericBounds: ReadonlyMap<number, ResolvedType>
   globalsTypes: ReadonlyMap<string, TypeVar>
   instantiatedGenericIds: Map<number, number>
   letUpperTypes: ReadonlyMap<Term, Type>
@@ -321,8 +322,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const lower = getSignature(letType, state).type
       const upperType = state.letUpperTypes.get(term)
       const upper = O.isSome(upperType) ? getSignature(upperType, state).type : resolvedUnknown
-      const bounds = new Map(Array.from(state.signatures.values()).flatMap((signature) => signature.generics.map((generic) => [generic.id, generic.upperBound] as const)))
-      const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : withUpperBound(lower, upper, bounds)
+      const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : withUpperBound(lower, upper, state.genericBounds)
 
       // `unknown` значит, что вывод ничего не знает о типе (всё упрощено до одной полярности): тогда TS выводит тип по инициализатору, как раньше
       return `${term.name}${isResolvedUnknown(annotation) ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`
