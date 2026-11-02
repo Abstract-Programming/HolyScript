@@ -8,7 +8,7 @@ import type { EmittedSignature } from './signatures.ts'
 
 // SECTION Library
 
-const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number, number>): ResolvedType => {
+export const substituteGenerics = (type: ResolvedType, replacements: ReadonlyMap<number, number>): ResolvedType => {
   switch (type.kind) {
     case 'arrow': {
       return resolvedArrow(type.params.map((param) => substituteGenerics(param, replacements)), substituteGenerics(type.result, replacements))

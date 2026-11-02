@@ -334,7 +334,7 @@ const genericsOfResolvedNever: Array<ResolvedGeneric> = []
 
 const genericsOfResolvedVoid: Array<ResolvedGeneric> = []
 
-const getResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => {
+export const getResolvedTypeGenerics = (type: ResolvedType): Array<ResolvedGeneric> => {
   switch (type.kind) {
     case 'arrow': {
       return genericsOfResolvedArrow(type)

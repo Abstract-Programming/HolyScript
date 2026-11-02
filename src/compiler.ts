@@ -12,7 +12,7 @@ import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
 import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression, Term } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
-import { activeRoots, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
+import { activeRoots, collectPositiveVars, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
 import { functionTypeGroup, mapTypeGroup, typeGroup } from './type-groups.ts'
 import { inlineAppBounds } from './frontend/signatures/inline-app-bounds.ts'
 import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
@@ -353,11 +353,21 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const genericBounds = new Map(Array.from(signatures.values()).flatMap((signature) => signature.generics.map((generic) => [generic.id, generic.upperBound] as const)))
 
+    const flowsOut = new Set<number>()
+
+    for (const root of activeRoots(emittedRoots)) {
+      if (root.depth > 0) {
+        collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
+      }
+    }
+
     const codegenData: CodegenData = {
+      flowsOut,
       genericBounds,
       globalsTypes,
       instantiatedGenericIds: new Map(),
       nextId: 1,
+      noInfer: new Map(),
       refsToGlobal,
       signatures,
       letUpperTypes,
