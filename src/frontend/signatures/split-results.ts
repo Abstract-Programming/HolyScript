@@ -25,9 +25,7 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
 
   for (const root of activeRoots(roots)) {
     // входы: глобал окружения целиком (`c: () => $1`) или параметры позитивной стрелки; вложенные в параметры колбэков результаты сюда не относятся
-    const slots = isPositivePolarity(root.polarity)
-      ? O.toArray(root.typeGroup.function).flatMap((func) => func.params)
-      : [root.typeGroup]
+    const slots = O.toArray(root.typeGroup.function).flatMap((func) => func.params)
 
     const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).map((func): [TypeGroup, TypeGroup] => [func.result, slot])))
 

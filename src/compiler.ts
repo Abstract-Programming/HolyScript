@@ -13,7 +13,7 @@ import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
 import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression, Term } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { activeRoots, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
-import { mapTypeGroup } from './type-groups.ts'
+import { functionTypeGroup, mapTypeGroup, typeGroup } from './type-groups.ts'
 import { inlineAppBounds } from './frontend/signatures/inline-app-bounds.ts'
 import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
 import { computeShapeBounds } from './frontend/signatures/shape-bounds.ts'
@@ -31,13 +31,14 @@ import { analyze } from './frontend/signatures/analyze.ts'
 import * as N from '@awerlogus/data-types/lib/nullable.js'
 import { getArrowCalls } from './frontend/arrow-calls.ts'
 import { emitRoot, KnownType } from './frontend/signatures/emit.ts'
+import type { EmittedSignature } from './frontend/signatures/signatures.ts'
 import * as E from '@awerlogus/data-types/lib/either.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { getTokensFromSourceCode } from './lexer.ts'
 import { codegen, CodegenData } from './codegen.ts'
 import { parseRootCstNode } from './parser.ts'
 import { parseCst } from './cst-parser.ts'
-import { isTypeVar, Type, TypeVar } from './types.ts'
+import { arrowType, isTypeVar, Type, TypeVar, voidType } from './types.ts'
 import { ResolvedType } from './resolved-types.ts'
 import assert from 'node:assert'
 
@@ -221,9 +222,23 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     // Переменные, которых нет ни в одной сигнатуре (сама let-переменная, промежуточные), в аннотацию не попадают: всё нужное несут их границы
     const signatureVars = new Set(activeRoots(compactedRoots).flatMap((root) => Array.from(collectVars(root.typeGroup))))
 
-    const compacted: ReadonlyArray<Root> = compactedRoots.map((root) => root.passenger
+    const compactedAll: ReadonlyArray<Root> = compactedRoots.map((root) => root.passenger
       ? { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => ({ ...mapped, primitives: group.primitives, variables: new Set(Array.from(group.variables).filter((id) => signatureVars.has(id) && id !== (isTypeVar(root.type) ? root.type.id : -1))) }), root.polarity) }
       : root)
+
+    // Глобалы окружения — параметры одной неявной внешней стрелки (глубина 0): все они инстанцируются одним вызовом окружения
+    const globalNames = Array.from(globalsTypes.keys()).toSorted((x, y) => x.localeCompare(y))
+    const globalTypes = globalNames.map((name) => globalsTypes.get(name) as TypeVar)
+
+    const envRoot: Root = {
+      depth: 0,
+      passenger: false,
+      polarity: positivePolarity,
+      type: arrowType(globalTypes, voidType),
+      typeGroup: functionTypeGroup({ params: globalTypes.map((type) => (compactedAll.find((root) => root.type === type) as Root).typeGroup), result: typeGroup() }),
+    }
+
+    const compacted: ReadonlyArray<Root> = globalTypes.length === 0 ? compactedAll : [envRoot, ...compactedAll.filter((root) => !globalTypes.includes(root.type as TypeVar))]
 
     dump(dumpCompactedSection(usage, compacted))
 
@@ -276,12 +291,14 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     // Убранная упрощением переменная входа в границе let — это именно его тип.
     const inputs = new Map<Type, { type: ResolvedType, var: TypeVar }>()
 
-    for (const [name, type] of globalsTypes) {
-      const signature = emittedActive.get(emittedRoots.find((root) => root.type === type) as Root)
+    const envSignature = emittedActive.get(emittedRoots.find((root) => root.type === envRoot.type) as Root)
 
-      assert(O.isSome(signature), name)
+    if (O.isSome(envSignature)) {
+      assert(envSignature.type.kind === 'arrow')
 
-      inputs.set(type, { type: signature.type, var: type })
+      globalTypes.forEach((type, i) => {
+        inputs.set(type, { type: envSignature.type.params[i] as ResolvedType, var: type })
+      })
     }
 
     for (const [term, type] of termsTypes) {
@@ -307,7 +324,18 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const knownTypes = new Map<number, KnownType>(Array.from(inputs.values(), ({ type, var: typeVar }) => [typeVar.id, { depth: typeVar.depth, type }]))
     const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
-    const signatures = new Map(emittedRoots.map((root, i) => [root.type, merged[i]]))
+    const signatures = new Map(emittedRoots.flatMap((root, i): Array<[Type, EmittedSignature]> => {
+      const signature = merged[i] as EmittedSignature
+
+      // сигнатура внешней стрелки раскладывается обратно по глобалам: generic'и у них общие
+      if (root.type === envRoot.type) {
+        assert(signature.type.kind === 'arrow')
+
+        return globalTypes.map((type, j) => [type, { generics: signature.generics, type: signature.type.params[j] as ResolvedType }])
+      }
+
+      return [[root.type, signature]]
+    }))
 
     dump(dumpSignaturesSection(usage, signatures))
 

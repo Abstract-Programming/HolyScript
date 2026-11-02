@@ -58,7 +58,7 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
   const isOwn = (id: number) => {
     const owner = state.owners.get(id)
 
-    return O.isSome(owner) && (owner === state.root || (owner.depth === 0 && state.root.depth === 0))
+    return O.isSome(owner) && (owner === state.root)
   }
 
   const [own, rest] = A.separate(Array.from(param.variables), (id) => isOwn(id) && !naked.has(id) && !state.shapes.inlined.has(id))

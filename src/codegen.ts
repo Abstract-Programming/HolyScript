@@ -192,7 +192,7 @@ const getInstantiatedGenerics = (generics: ReadonlyArray<Generic>, state: Codege
 
 const getEnvGlobals = (state: CodegenData) => Array.from(state.globalsTypes, ([name, type]): EnvGlobal => ({ name, signature: getSignature(type, state) })).toSorted((x, y) => x.name.localeCompare(y.name))
 
-/** Generic'и окружения объявляются на корнях-глобалах, поэтому собираются по всем глобалам сразу. */
+/** Generic'и окружения объявляет внешняя стрелка глобалов; в сигнатуре каждого глобала они общие, поэтому собираются по всем глобалам сразу. */
 const getEnvGenerics = (globals: ReadonlyArray<EnvGlobal>, state: CodegenData) => getInstantiatedGenerics(
   getUsedGenerics(globals.map((envGlobal) => envGlobal.signature.type), globals.flatMap((envGlobal) => envGlobal.signature.generics)),
   state,

@@ -81,12 +81,6 @@ export const collectOwnVars = (group: TypeGroup, into = new Set<number>()): Set<
 export const collectOwnPositiveVars = ({ depth, polarity, typeGroup }: Root): Set<number> => {
   const found = new Set<number>()
 
-  if (depth === 0) {
-    collectPositiveVars(typeGroup, polarity, found)
-
-    return found
-  }
-
   if (O.isSome(typeGroup.function)) {
     for (const param of typeGroup.function.params) {
       collectPositiveVars(param, flipPolarity(polarity), found)
@@ -107,12 +101,7 @@ export const computeOwners = (roots: ReadonlyArray<Root>): Map<number, Root> => 
   const owners = new Map<number, Root>()
 
   for (const root of activeRoots(roots)) {
-    // Корни глубины 0 — глобалы окружения. Вложенных стрелок-корней у них нет, поэтому их сигнатура — весь тип целиком.
-    const ownVars = root.depth === 0
-      ? collectVars(root.typeGroup)
-      : collectOwnVars(root.typeGroup)
-
-    for (const id of ownVars) {
+    for (const id of collectOwnVars(root.typeGroup)) {
       const current = owners.get(id)
 
       if (O.isNone(current) || root.depth < current.depth) {

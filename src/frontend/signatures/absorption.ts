@@ -108,7 +108,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
     for (const id of collectOwnPositiveVars(root)) {
       const owner = owners.get(id)
 
-      if (O.isSome(owner) && (owner === root || (owner.depth === 0 && root.depth === 0))) {
+      if (O.isSome(owner) && owner === root) {
         ownPositive.add(id)
       }
     }

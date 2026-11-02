@@ -52,10 +52,6 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
       for (const id of Array.from(group.variables).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
         const isOwn = owners.get(id) === root
 
-        if (isOwn && root.depth > 0) {
-          continue
-        }
-
         if (O.isSome(group.function)) {
           tryBound(id, group.function, functionTypeGroup(group.function), isOwn)
         }
@@ -77,12 +73,6 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   }
 
   for (const root of activeRoots(roots)) {
-    if (root.depth === 0) {
-      walk(root, root.typeGroup, root.polarity)
-
-      continue
-    }
-
     const func = root.typeGroup.function
 
     if (O.isSome(func)) {
