@@ -1,5 +1,5 @@
-import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
-import { applicationArgPolarity, mapTypeGroup, TypeGroup } from '../../type-groups.ts'
+import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
+import { applicationArgPolarity, mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { activeRoots, collectVars, computeOwners, type Root } from './roots.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
@@ -7,9 +7,6 @@ import * as MM from '@awerlogus/data-types/lib/map-map.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { createDisjointSets } from './disjoint-sets.ts'
 import * as S from '@awerlogus/data-types/lib/set.js'
-import { occurrenceKey } from '../../occurrences.ts'
-import { variableAtom } from '../../atoms.ts'
-import { analyze } from './analyze.ts'
 
 // MODULE Union split
 
@@ -104,13 +101,35 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
 
   // Склейка без потери общности возможна, только если участники неразличимы по негативным вхождениям (всегда в одном ⊓: приходят из одного аргумента).
   // Иначе (`c: $1, d: $2` и union `$1 | $2` глубже) переменные принимают разные типы, и union остаётся как есть.
-  const cooccurrences = analyze(roots)
+  // Учитываются только вхождения в собственной сигнатуре владельца: во вложенных стрелках переменная владельца уже выведена и независимой не бывает
+  // (`d(b)`, `d(c)` для глобала `d` при параметрах `b`, `c` внутренней стрелки: оба типа задаёт `d`, а не аргументы).
+  const ownNegativeMates = (owner: Root, id: number) => {
+    const mates = new Set<number>()
+    let found = false
 
-  const indistinguishable = (ids: ReadonlyArray<number>) => ids.every((id) => {
-    const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
+    walkTypeGroup(owner.typeGroup, owner.polarity, (group, polarity) => {
+      if (!isPositivePolarity(polarity) && group.variables.has(id)) {
+        found = true
 
-    return O.isNone(negative) || ids.every((other) => negative.has(variableAtom(other)))
-  })
+        for (const mate of group.variables) {
+          mates.add(mate)
+        }
+      }
+    })
+
+    return found ? mates : O.none
+  }
+
+  const indistinguishable = (ids: ReadonlyArray<number>) => {
+    const [first] = ids
+    const owner = O.isSome(first) ? owners.get(first) : O.none
+
+    return O.isNone(owner) || ids.every((id) => {
+      const mates = ownNegativeMates(owner, id)
+
+      return O.isNone(mates) || ids.every((other) => mates.has(other))
+    })
+  }
 
   let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && indistinguishable(candidate.ids)))
 
@@ -128,7 +147,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
 
   let merged = false
 
-  for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && indistinguishable(candidate.ids))) {
+  for (const { ids } of candidates.filter((candidate) => !eligible.has(candidate) && !interdependent(candidate) && indistinguishable(candidate.ids))) {
     const [head, ...tail] = ids
 
     for (const id of tail) {
