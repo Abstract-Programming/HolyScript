@@ -107,6 +107,18 @@ Deno.test('Case 4 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    $a({ c: (x: number) => 1, d: (y: number | string) => 0 })(1)
+    $a({ c: (x: number) => 1 as 1, d: (y: 1) => 0 })(1)
+    // @ts-expect-error d does not accept everything c can return
+    $a({ c: (x: number) => 1 as number | string, d: (y: number) => 0 })(1)
+    // @ts-expect-error the result of c is unrelated to the parameter of d
+    $a({ c: (x: number) => 'x', d: (y: number) => 0 })(1)
+    // @ts-expect-error b must be accepted by c
+    $a({ c: (x: number) => 1, d: (y: number) => 0 })('x')
+  `)
 })
 
 Deno.test('Case 5 test', async () => {
@@ -134,6 +146,18 @@ Deno.test('Case 5 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    $a({ c: (x: number) => 1, e: (y: number | string) => 0 })(1)
+    $a({ c: (x: number) => 1 as 1, e: (y: 1) => 0 })(1)
+    // @ts-expect-error d does not accept everything c can return
+    $a({ c: (x: number) => 1 as number | string, e: (y: number) => 0 })(1)
+    // @ts-expect-error the result of c is unrelated to the parameter of d
+    $a({ c: (x: number) => 'x', e: (y: number) => 0 })(1)
+    // @ts-expect-error b must be accepted by c
+    $a({ c: (x: number) => 1, e: (y: number) => 0 })('x')
+  `)
 })
 
 Deno.test('Case 6 test', async () => {
@@ -3935,6 +3959,18 @@ Deno.test('Case 169 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    $a({ c: (x: number) => 1, d: (y: number | string) => 0 })(1)
+    $a({ c: (x: number) => 1 as 1, d: (y: 1) => 0 })(1)
+    // @ts-expect-error d does not accept everything c can return
+    $a({ c: (x: number) => 1 as number | string, d: (y: number) => 0 })(1)
+    // @ts-expect-error the result of c is unrelated to the parameter of d
+    $a({ c: (x: number) => 'x', d: (y: number) => 0 })(1)
+    // @ts-expect-error b must be accepted by c
+    $a({ c: (x: number) => 1, d: (y: number) => 0 })('x')
+  `)
 })
 
 Deno.test('Case 170 test', async () => {
