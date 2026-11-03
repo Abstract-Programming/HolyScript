@@ -317,13 +317,13 @@ Deno.test('Case 13 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends $1> = {
+    export type $A<$1, $2> = {
       c: $1 & ((p0: $2) => unknown)
       d: ((p0: $1) => unknown)
-      e: $3
+      e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2, $3 extends $1>($: $A<$1, $2, $3>) => (b: $2) => {
+    export const $a = <$1, $2>($: $A<$1, $2>) => (b: $2) => {
       $.c(b);
       $.d($.c);
       $.d($.e);
@@ -334,6 +334,14 @@ Deno.test('Case 13 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const f = (x: unknown) => 1
+
+    $a({ c: f, d: (x: (y: unknown) => number) => 1, e: f })(1)
+    // @ts-expect-error e must be assignable to the parameter of d
+    $a({ c: f, d: (x: (y: unknown) => number) => 1, e: 'x' })(1)
+  `)
 })
 
 Deno.test('Case 14 test', async () => {
@@ -473,15 +481,15 @@ Deno.test('Case 19 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4 extends $1> = {
+    export type $A<$1, $2, $3> = {
       b: $1 & ((p0: $2, p1: $3) => unknown)
       c: $2
       d: $3
-      e: $4 & ((p0: $2) => unknown)
+      e: NoInfer<$1> & ((p0: $2) => unknown)
       f: ((p0: $1) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4 extends $1>($: $A<$1, $2, $3, $4>) => () => {
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => () => {
       $.b($.c, $.d);
       $.e($.c);
       $.f($.b);
@@ -493,6 +501,14 @@ Deno.test('Case 19 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const g = (x: unknown, y?: unknown) => 1
+
+    $a({ b: g, c: 1, d: 'x', e: g, f: (x: unknown) => 1 })()
+    // @ts-expect-error e must be callable
+    $a({ b: g, c: 1, d: 'x', e: 1, f: (x: unknown) => 1 })()
+  `)
 })
 
 Deno.test('Case 20 test', async () => {
@@ -656,15 +672,15 @@ Deno.test('Case 26 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends $1, $4> = {
+    export type $A<$1, $2, $3> = {
       b: $1 & ((p0: $2) => unknown)
       c: $2
-      d: $3 & ((p0: $2, p1: $4) => unknown)
-      e: $4
+      d: NoInfer<$1> & ((p0: $2, p1: $3) => unknown)
+      e: $3
       f: ((p0: $1) => unknown)
     }
 
-    export const $a = <$1, $2, $3 extends $1, $4>($: $A<$1, $2, $3, $4>) => () => {
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => () => {
       $.b($.c);
       $.d($.c, $.e);
       $.f($.b);
@@ -676,6 +692,14 @@ Deno.test('Case 26 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const g = (x: unknown, y?: unknown) => 1
+
+    $a({ b: g, c: 1, d: g, e: 'x', f: (x: unknown) => 1 })()
+    // @ts-expect-error d must be callable
+    $a({ b: g, c: 1, d: 1, e: 'x', f: (x: unknown) => 1 })()
+  `)
 })
 
 Deno.test('Case 27 test', async () => {
@@ -997,12 +1021,12 @@ Deno.test('Case 38 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $1> = {
+    export type $A<$1> = {
       d: ((p0: $1) => unknown)
-      e: $2
+      e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => <$3>(b: $1 & ((p0: $3) => unknown), c: $3 & ((p0: $3) => ((p0: $3) => unknown))) => {
+    export const $a = <$1>($: $A<$1>) => <$2>(b: $1 & ((p0: $2) => unknown), c: $2 & ((p0: $2) => ((p0: $2) => unknown))) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -1014,6 +1038,16 @@ Deno.test('Case 38 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const g = (x: unknown) => (y: unknown) => 1
+
+    $a({ d: (x: unknown) => 1, e: 1 })((x: unknown) => 1, g)
+    // @ts-expect-error e must be assignable to the parameter of d
+    $a({ d: (x: number) => 1, e: 'x' })((x: unknown) => 1, g)
+    // @ts-expect-error b must be callable
+    $a({ d: (x: unknown) => 1, e: 1 })(1, g)
+  `)
 })
 
 Deno.test('Case 39 test', async () => {
@@ -1390,12 +1424,12 @@ Deno.test('Case 51 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $1> = {
+    export type $A<$1> = {
       d: ((p0: $1) => unknown)
-      e: $2
+      e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => <$3>(b: $1 & ((p0: $3) => unknown)) => <$4 extends $3>(c: $4 & ((p0: $4) => ((p0: $4) => unknown))) => {
+    export const $a = <$1>($: $A<$1>) => <$2>(b: $1 & ((p0: $2) => unknown)) => <$3 extends $2>(c: $3 & ((p0: $3) => ((p0: $3) => unknown))) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -1430,12 +1464,12 @@ Deno.test('Case 52 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $1> = {
+    export type $A<$1> = {
       d: ((p0: $1) => unknown)
-      e: $2
+      e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => <$3>(c: $3 & ((p0: $3) => ((p0: $3) => unknown))) => (b: $1 & ((p0: $3) => unknown)) => {
+    export const $a = <$1>($: $A<$1>) => <$2>(c: $2 & ((p0: $2) => ((p0: $2) => unknown))) => (b: $1 & ((p0: $2) => unknown)) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -1447,6 +1481,16 @@ Deno.test('Case 52 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const g = (x: unknown) => (y: unknown) => 1
+
+    $a({ d: (x: unknown) => 1, e: 1 })(g)((x: unknown) => 1)
+    // @ts-expect-error e must be assignable to the parameter of d
+    $a({ d: (x: number) => 1, e: 'x' })(g)((x: unknown) => 1)
+    // @ts-expect-error b must be callable
+    $a({ d: (x: unknown) => 1, e: 1 })(g)(1)
+  `)
 })
 
 Deno.test('Case 53 test', async () => {
@@ -4485,13 +4529,13 @@ Deno.test('Case 190 test', async () => {
     }
   `
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends $1, $4, $5> = {
+    export type $A<$1, $2, $3, $4> = {
       c: $1 & ((p0: $2) => unknown)
-      d: $3 & ((p0: $4, p1: $5) => unknown)
+      d: NoInfer<$1> & ((p0: $3, p1: $4) => unknown)
       e: ((p0: $1) => unknown)
     }
 
-    export const $a = <$1, $2, $3 extends $1, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $2 & $4 & $5) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & $3 & $4) => {
       $.c(b);
       $.d(b, b);
       $.e($.c);
@@ -4503,6 +4547,14 @@ Deno.test('Case 190 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const g = (x: unknown, y?: unknown) => 1
+
+    $a({ c: g, d: g, e: (x: unknown) => 1 })(1)
+    // @ts-expect-error d must be callable
+    $a({ c: g, d: 1, e: (x: unknown) => 1 })(1)
+  `)
 })
 
 Deno.test('Case 191 test', async () => {

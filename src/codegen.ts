@@ -172,13 +172,6 @@ const getSignature = (type: Type, state: CodegenData) => {
   return signature
 }
 
-/** generic'и, стоящие входом целиком (глобал окружения или параметр стрелки) или членом пересечения входа */
-const getNakedInputGenerics = (state: CodegenData) => {
-  const inputs = Array.from(state.signatures, ([type, { type: signature }]) => state.globalsTypes.values().some((global) => global === type) || signature.kind !== 'arrow' ? [signature] : signature.params)
-
-  return new Set(inputs.flat().flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [member.id] : []))
-}
-
 /**
  * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком или член его пересечения) и больше нигде не нужен, ничего не выводит:
  * `$1` выводится из других мест, а `$2` лишь проверяется на границу. Такой generic заменяется на `NoInfer<$1>` и не объявляется.
@@ -187,14 +180,17 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   const occurrences = [...types, ...declared.map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
   const naked = new Set(types.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [member.id] : []))
 
-  // слот, у которого есть собственный ковариантный источник вывода (`c: $1`), получает кандидатов и через границы `extends`: там замена сужает
-  const sources = getNakedInputGenerics(state)
+  // `b: $1 & ((p0: $2) => unknown)` при `$1 extends $2`: сам вход вызывается со слотом, и кандидат слота приходит из него через границу `extends`: замена сужает
+  const partnersMention = (id: number, slot: number) => types.some((type) => type.kind === 'intersection'
+    && type.members.some((member) => member.kind === 'generic' && member.id === id)
+    && type.members.some((member) => member.kind !== 'generic' && getResolvedTypeGenerics(member).some((generic) => generic.id === slot)))
+
   const candidates = new Map<number, number>()
 
   for (const generic of declared) {
     const { upperBound } = generic
 
-    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && naked.has(generic.id) && !state.flowsOut.has(generic.id) && !sources.has(upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
+    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && naked.has(generic.id) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
       candidates.set(generic.id, upperBound.id)
     }
   }
