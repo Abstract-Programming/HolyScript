@@ -224,7 +224,7 @@ Deno.test('Case 8 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: $1 & ((p0: $2) => unknown)
+      c: NoInfer<$1> & ((p0: $2) => unknown)
       d: ((p0: $1) => unknown)
     }
 
@@ -238,6 +238,17 @@ Deno.test('Case 8 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+
+    const ca = (x: number) => 'a' as 'a'
+
+    $a({ c: ca, d: (g: (x: number) => string) => 1 })(1)
+    // @ts-expect-error c must be assignable to the parameter of d
+    $a({ c: ca, d: (g: (x: number) => 'b') => 1 })(1)
+    // @ts-expect-error c must be callable
+    $a({ c: 1, d: (g: number) => 1 })(1)
+  `)
 })
 
 Deno.test('Case 9 test', async () => {
@@ -250,7 +261,7 @@ Deno.test('Case 9 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: $1 & ((p0: $2) => unknown)
+      c: NoInfer<$1> & ((p0: $2) => unknown)
       d: ((p0: $1) => unknown)
     }
 
@@ -343,7 +354,7 @@ Deno.test('Case 13 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: $1 & ((p0: $2) => unknown)
+      c: NoInfer<$1> & ((p0: $2) => unknown)
       d: ((p0: $1) => unknown)
       e: NoInfer<$1>
     }
@@ -366,6 +377,21 @@ Deno.test('Case 13 test', async () => {
     $a({ c: f, d: (x: (y: unknown) => number) => 1, e: f })(1)
     // @ts-expect-error e must be assignable to the parameter of d
     $a({ c: f, d: (x: (y: unknown) => number) => 1, e: 'x' })(1)
+
+    const ca = (x: number) => 'a' as 'a'
+    const cb = (x: number) => 'b' as 'b'
+    const cw = (x: number) => 'w' as string
+    const takes = (g: (x: number) => string) => 1
+
+    // c and e are only checked against the parameter of d: unrelated, wider or narrower than each other
+    $a({ c: ca, d: takes, e: cb })(1)
+    $a({ c: ca, d: takes, e: cw })(1)
+    $a({ c: cw, d: takes, e: ca })(1)
+    $a({ c: ca, d: (g: ((x: number) => 'a') | ((x: number) => 'b')) => 1, e: cb })(1)
+    // @ts-expect-error d must accept both c and e
+    $a({ c: ca, d: (g: (x: number) => 'a') => 1, e: cb })(1)
+    // @ts-expect-error c must be assignable to the parameter of d
+    $a({ c: (x: string) => 'a' as 'a', d: takes, e: ca })('x')
   `)
 })
 
@@ -403,7 +429,7 @@ Deno.test('Case 15 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       c: $1
-      d: $2 & ((p0: $3) => ((p0: $1) => unknown))
+      d: NoInfer<$2> & ((p0: $3) => ((p0: $1) => unknown))
       e: ((p0: $2) => unknown)
     }
 
@@ -417,6 +443,18 @@ Deno.test('Case 15 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+
+    const returned = (b: number) => (c: string) => 1
+
+    $a({ c: 'x', d: returned, e: (x: unknown) => 1 })(1)
+    $a({ c: 'x', d: returned, e: (x: (b: number) => (c: string) => number) => 1 })(1)
+    // @ts-expect-error c must fit the callback returned by d
+    $a({ c: 1, d: returned, e: (x: unknown) => 1 })(1)
+    // @ts-expect-error d must be assignable to the parameter of e
+    $a({ c: 'x', d: returned, e: (x: () => void) => 1 })(1)
+  `)
 })
 
 Deno.test('Case 16 test', async () => {
@@ -507,7 +545,7 @@ Deno.test('Case 19 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
-      b: $1 & ((p0: $2, p1: $3) => unknown)
+      b: NoInfer<$1> & ((p0: $2, p1: $3) => unknown)
       c: $2
       d: $3
       e: NoInfer<$1> & ((p0: $2) => unknown)
@@ -698,7 +736,7 @@ Deno.test('Case 26 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
-      b: $1 & ((p0: $2) => unknown)
+      b: NoInfer<$1> & ((p0: $2) => unknown)
       c: $2
       d: NoInfer<$1> & ((p0: $2, p1: $3) => unknown)
       e: $3
@@ -2202,7 +2240,7 @@ Deno.test('Case 86 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       b: ((p0: $1) => boolean)
-      c: $1
+      c: NoInfer<$1>
       x: $2
       y: $3
     }
@@ -2222,6 +2260,13 @@ Deno.test('Case 86 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+
+    $a({ b: (v: number | string) => true, c: 1, x: 'x', y: 2 })()
+    // @ts-expect-error c must be assignable to the parameter of b
+    $a({ b: (v: number) => true, c: 'x', x: 'x', y: 2 })()
+  `)
 })
 
 Deno.test('Case 87 test', async () => {
@@ -4570,7 +4615,7 @@ Deno.test('Case 190 test', async () => {
   `
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4> = {
-      c: $1 & ((p0: $2) => unknown)
+      c: NoInfer<$1> & ((p0: $2) => unknown)
       d: NoInfer<$1> & ((p0: $3, p1: $4) => unknown)
       e: ((p0: $1) => unknown)
     }
@@ -4876,7 +4921,7 @@ Deno.test('Case 200 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       b: ((p0: $1) => unknown)
-      c: $1
+      c: NoInfer<$1>
       e: ((p0: $1) => unknown)
     }
 
@@ -4890,6 +4935,16 @@ Deno.test('Case 200 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+
+    $a({ b: (x: number | string) => 1, c: 1, e: (x: number | string) => 1 })()
+    $a({ b: (x: number | string) => 1, c: 1, e: (x: number) => 1 })()
+    // @ts-expect-error c must be assignable to the parameter of e
+    $a({ b: (x: number | string) => 1, c: 'x', e: (x: number) => 1 })()
+    // @ts-expect-error c must be assignable to the parameter of b
+    $a({ b: (x: number) => 1, c: 'x', e: (x: number | string) => 1 })()
+  `)
 })
 
 Deno.test('Case 201 test', async () => {

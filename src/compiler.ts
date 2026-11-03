@@ -368,6 +368,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       instantiatedGenericIds: new Map(),
       nextId: 1,
       noInfer: new Map(),
+      noInferInputs: new Set(),
       refsToGlobal,
       signatures,
       letUpperTypes,

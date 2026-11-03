@@ -22,6 +22,8 @@ export type CodegenData = {
   nextId: number
   /** generic → слот, вместо которого он печатается как `NoInfer<слот>` (сам generic не объявляется) */
   noInfer: Map<number, number>
+  /** вхождения слота на входах (параметр целиком или член его пересечения), которые печатаются как `NoInfer<слот>`: слот выводит колбэк-потребитель */
+  noInferInputs: Set<ResolvedType>
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
@@ -48,6 +50,13 @@ const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: 
 
   return isResolvedUnion(member) ? `(${serialized})` : serialized
 }).join(' & ')
+
+/** Вход целиком: слот из `noInferInputs` на самом входе или среди членов его пересечения проверяется, но не выводится. */
+const serializeInputToCode = (type: ResolvedType, state: CodegenData): string => {
+  const mark = (member: ResolvedType) => state.noInferInputs.has(member) ? `NoInfer<${serializeResolvedTypeToCode(member, state)}>` : serializeResolvedTypeToCode(member, state)
+
+  return type.kind === 'intersection' ? type.members.map((member) => isResolvedUnion(member) ? `(${mark(member)})` : mark(member)).join(' & ') : mark(type)
+}
 
 const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
 
@@ -201,6 +210,44 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
       state.noInfer.set(id, slot)
     }
   }
+
+  // Слот, который выводится только из параметров колбэков-потребителей (`d: ((p0: $1) => unknown)`), а на входах лишь проверяется (`c: $1 & ...`):
+  // вывод из входа ничего не добавляет к параметру колбэка (колбэки обязаны быть аннотированы), поэтому на входах он `NoInfer<$1>`.
+  // Считаем уже после подстановки: generic'и, ставшие `NoInfer<слот>`, — тоже входы слота, а их границы слот больше не упоминают.
+  const substituted = types.map((type) => substituteGenerics(type, state.noInfer))
+  const slotOccurrences = [...substituted, ...declared.filter((generic) => !state.noInfer.has(generic.id)).map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
+  const consumers = new Map<number, number>()
+  const inputs = new Map<number, number>()
+
+  for (const type of substituted) {
+    if (type.kind === 'arrow') {
+      for (const param of type.params) {
+        if (param.kind === 'generic') {
+          consumers.set(param.id, (consumers.get(param.id) ?? 0) + 1)
+        }
+      }
+    }
+
+    for (const member of type.kind === 'intersection' ? type.members : [type]) {
+      if (member.kind === 'generic') {
+        inputs.set(member.id, (inputs.get(member.id) ?? 0) + 1)
+      }
+    }
+  }
+
+  for (const generic of declared) {
+    const { id } = generic
+    const inputsCount = inputs.get(id) ?? 0
+    const consumersCount = consumers.get(id) ?? 0
+
+    if (inputsCount > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === inputsCount + consumersCount) {
+      for (const member of types.flatMap((type) => type.kind === 'intersection' ? type.members : [type])) {
+        if (member.kind === 'generic' && member.id === id) {
+          state.noInferInputs.add(member)
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -260,7 +307,7 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
   const angleRefs = generics.length === 0 ? '' : `<${generics.map((generic) => serializeGenericDeclarationToCode(generic, state)).join(', ')}>`
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${globals.map(({ name, signature }) => `  ${name}: ${serializeResolvedTypeToCode(signature.type, state)}`).join('\n')}
+${globals.map(({ name, signature }) => `  ${name}: ${serializeInputToCode(signature.type, state)}`).join('\n')}
 }`
 }
 
@@ -290,7 +337,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics, state), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
       const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
-      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeInputToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'assignment-expression': {
