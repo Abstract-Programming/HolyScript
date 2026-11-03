@@ -181,6 +181,34 @@ const getSignature = (type: Type, state: CodegenData) => {
   return signature
 }
 
+/** generic'и в контравариантных местах типа (параметры стрелок, в том числе у результата-стрелки): их выводит передаваемый колбэк. */
+const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<number> => {
+  switch (type.kind) {
+    case 'generic': {
+      return positive ? [] : [type.id]
+    }
+
+    case 'arrow': {
+      return [...type.params.flatMap((param) => contravariantGenerics(param, !positive)), ...contravariantGenerics(type.result, positive)]
+    }
+
+    case 'union':
+    case 'intersection': {
+      return type.members.flatMap((member) => contravariantGenerics(member, positive))
+    }
+
+    case 'promise':
+    case 'iterable':
+    case 'async-iterable': {
+      return contravariantGenerics(type.inner, positive)
+    }
+
+    default: {
+      return []
+    }
+  }
+}
+
 /**
  * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком или член его пересечения) и больше нигде не нужен, ничего не выводит:
  * `$1` выводится из других мест, а `$2` лишь проверяется на границу. Такой generic заменяется на `NoInfer<$1>` и не объявляется.
@@ -220,12 +248,8 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   const inputs = new Map<number, number>()
 
   for (const type of substituted) {
-    if (type.kind === 'arrow') {
-      for (const param of type.params) {
-        if (param.kind === 'generic') {
-          consumers.set(param.id, (consumers.get(param.id) ?? 0) + 1)
-        }
-      }
+    for (const id of contravariantGenerics(type, true)) {
+      consumers.set(id, (consumers.get(id) ?? 0) + 1)
     }
 
     for (const member of type.kind === 'intersection' ? type.members : [type]) {
