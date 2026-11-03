@@ -305,6 +305,7 @@ Deno.test('Case 11 test', async () => {
     $a({ d: (x: number, y: string) => 'x' })(1, 'x')
     // the result of d does not have to equal its parameter
     $a({ d: (x: number | string, y: string) => 1 })('x', 'y')
+    $a({ d: (x: number | string, y: string) => 'x' })(1, 'y')
   `)
 })
 
@@ -4228,6 +4229,9 @@ Deno.test('Case 177 test', async () => {
 
   await assertAcceptsCallers(compiledSourceCode, `
     $a({ c: 1, d: (x: number | string) => true, e: (x: number | string) => 'x' })
+    // the result of e may be wider than the type of c: it must not be a source for $1
+    $a({ c: 1, d: (x: number | string) => true, e: (x: number | string) => 1 })
+    $a({ c: 'x', d: (x: number | string) => true, e: (x: number | string) => 1 })
     // @ts-expect-error d must accept everything b can hold
     $a({ c: 1, d: (x: number) => true, e: (x: number | string) => 'x' })
   `)
