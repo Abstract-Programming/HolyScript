@@ -1,5 +1,4 @@
-import { substituteGenerics } from './frontend/signatures/merge-twins.ts'
-import { getResolvedTypeGenerics, getUniqueResolvedTypeGenerics, isResolvedIntersection, resolvedTypesEqual, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedGeneric, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getUniqueResolvedTypeGenerics, isResolvedIntersection, resolvedTypesEqual, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedGeneric, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -14,14 +13,10 @@ import assert from 'node:assert'
 
 export type CodegenData = {
   genericBounds: ReadonlyMap<number, ResolvedType>
-  /** generic'и, которые попадают в позитивные места стрелок (результат, параметры колбэков): их тип выводит тело, подменять нельзя */
-  flowsOut: ReadonlySet<number>
   globalsTypes: ReadonlyMap<string, TypeVar>
   instantiatedGenericIds: Map<number, number>
   letUpperTypes: ReadonlyMap<Term, Type>
   nextId: number
-  /** generic → слот, вместо которого он печатается как `NoInfer<слот>` (сам generic не объявляется) */
-  noInfer: Map<number, number>
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
@@ -33,11 +28,7 @@ type EnvGlobal = { name: string, signature: EmittedSignature }
 
 const capitalize = (string: string) => string.charAt(0).toUpperCase() + string.slice(1)
 
-const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => {
-  const slot = state.noInfer.get(type.id)
-
-  return O.isSome(slot) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(type.id, state)
-}
+const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => serializeGenericRefToCode(type.id, state)
 
 const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
@@ -173,51 +164,17 @@ const getSignature = (type: Type, state: CodegenData) => {
 }
 
 /**
- * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком или член его пересечения) и больше нигде не нужен, ничего не выводит:
- * `$1` выводится из других мест, а `$2` лишь проверяется на границу. Такой generic заменяется на `NoInfer<$1>` и не объявляется.
- */
-const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
-  const occurrences = [...types, ...declared.map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
-  const naked = new Set(types.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [member.id] : []))
-
-  // `b: $1 & ((p0: $2) => unknown)` при `$1 extends $2`: сам вход вызывается со слотом, и кандидат слота приходит из него через границу `extends`: замена сужает
-  const partnersMention = (id: number, slot: number) => types.some((type) => type.kind === 'intersection'
-    && type.members.some((member) => member.kind === 'generic' && member.id === id)
-    && type.members.some((member) => member.kind !== 'generic' && getResolvedTypeGenerics(member).some((generic) => generic.id === slot)))
-
-  const candidates = new Map<number, number>()
-
-  for (const generic of declared) {
-    const { upperBound } = generic
-
-    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && naked.has(generic.id) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
-      candidates.set(generic.id, upperBound.id)
-    }
-  }
-
-  // слот сам не должен исчезать
-  for (const [id, slot] of candidates) {
-    if (!candidates.has(slot) && !state.noInfer.has(slot)) {
-      state.noInfer.set(id, slot)
-    }
-  }
-}
-
-/**
  * Из объявленных generic'ов оставляет только те, что встречаются в `types` (прямо или через границы других
  * оставленных generic'ов). Порядок — порядок первого вхождения: по нему же нумеруются `$1..$n`.
  */
-const getUsedGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
-  registerNoInferGenerics(types, declared, state)
-
-  // нумерация идёт по первому вхождению, где `NoInfer<$1>` уже стоит на месте своего generic'а
+const getUsedGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>) => {
   const used = new Map<number, Generic>()
-  const queue = types.map((type) => substituteGenerics(type, state.noInfer)).flatMap(getUniqueResolvedTypeGenerics)
+  const queue = types.flatMap(getUniqueResolvedTypeGenerics)
 
   for (const { id } of queue) {
     const generic = declared.find((candidate) => candidate.id === id)
 
-    if (O.isSome(generic) && !used.has(id) && !state.noInfer.has(id)) {
+    if (O.isSome(generic) && !used.has(id)) {
       used.set(id, generic)
       queue.push(...getUniqueResolvedTypeGenerics(generic.upperBound))
     }
@@ -238,7 +195,7 @@ const getEnvGlobals = (state: CodegenData) => Array.from(state.globalsTypes, ([n
 
 /** Generic'и окружения объявляет внешняя стрелка глобалов; в сигнатуре каждого глобала они общие, поэтому собираются по всем глобалам сразу. */
 const getEnvGenerics = (globals: ReadonlyArray<EnvGlobal>, state: CodegenData) => getInstantiatedGenerics(
-  getUsedGenerics(globals.map((envGlobal) => envGlobal.signature.type), globals.flatMap((envGlobal) => envGlobal.signature.generics), state),
+  getUsedGenerics(globals.map((envGlobal) => envGlobal.signature.type), globals.flatMap((envGlobal) => envGlobal.signature.generics)),
   state,
 )
 
@@ -287,7 +244,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       assert(isResolvedArrow(type))
       assert(type.params.length === term.params.length)
 
-      const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics, state), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
+      const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
       const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
       return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`

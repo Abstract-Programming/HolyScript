@@ -1,5 +1,5 @@
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
-import { activeRoots, collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
+import { activeRoots, collectOwnPositiveVars, collectPositiveVars, collectVars, rankOf, Root } from './roots.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
@@ -202,6 +202,70 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
   return absorbed
 }
 
+/** Единственное негативное вхождение переменной, если это параметр целиком собственной стрелки владельца (или член его пересечения). */
+const soleOwnParam = (id: number, owners: Map<number, Root>, roots: ReadonlyArray<Root>): TypeGroup | undefined => {
+  const owner = owners.get(id)
+  const groups = new Set<TypeGroup>()
+
+  for (const root of activeRoots(roots)) {
+    walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+      if (!isPositivePolarity(polarity) && group.variables.has(id)) {
+        groups.add(group)
+      }
+    })
+  }
+
+  const [group] = groups
+
+  return O.isSome(owner) && O.isSome(owner.typeGroup.function) && groups.size === 1 && O.isSome(group) && owner.typeGroup.function.params.includes(group) ? group : undefined
+}
+
+/**
+ * Поглощённая переменная, которая лишь проверяется (стоит ровно в одном месте — целым параметром владельца или членом его пересечения —
+ * и не попадает в позитивные места вложенных стрелок), ничего не выводит. Такое поглощение не нужно: union `$1 | $2` в параметре колбэка
+ * остаётся как есть, а переменная — свободной (`c: $1, d: ((p0: $1 | $2) => unknown), e: $2`).
+ * Член пересечения, чья функция упоминает слот (`$1 & ((p0: $2) => unknown)` при слоте `$2`), остаётся поглощённым: через границу из него приходит кандидат слота.
+ */
+export const dropSinkAbsorption = (absorbed: ReadonlyMap<number, number>, owners: Map<number, Root>, roots: ReadonlyArray<Root>, inlined: ReadonlySet<number>): Map<number, number> => {
+  const flowsOut = new Set<number>()
+  for (const root of activeRoots(roots)) {
+    // поглощённые из union'ов уже убраны: их позитивное вхождение в колбэке — это вхождение слота
+    if (root.depth > 0) {
+      collectPositiveVars(dropAbsorbed(root.typeGroup, root.polarity, absorbed), root.polarity, flowsOut)
+    }
+  }
+
+  const isSink = (id: number, slot: number) => {
+    // слот, подставляемый формой, не generic: границей поглощённой станет форма, а не слот
+    if (inlined.has(slot) || flowsOut.has(id)) {
+      return false
+    }
+
+    const group = soleOwnParam(id, owners, roots)
+
+    if (group === undefined) {
+      return false
+    }
+
+    const partnerVars = new Set<number>()
+
+    if (O.isSome(group.function)) {
+      for (const param of group.function.params) {
+        collectVars(param, partnerVars)
+      }
+
+      collectVars(group.function.result, partnerVars)
+    }
+
+    return !partnerVars.has(slot)
+  }
+
+  const sinks = new Set(absorbed.entries().filter(([id, slot]) => isSink(id, slot)).map(([id]) => id))
+
+  // слот сам не должен быть свободным: его кандидат приходит из других мест
+  return new Map(absorbed.entries().filter(([id, slot]) => !sinks.has(id) || sinks.has(slot)))
+}
+
 /**
  * Взаимозаменяемые переменные (один цвет), которые всегда встречаются позитивно только вместе (union `α | β` в параметре колбэка):
  * ни одну нельзя сделать слотом, не нарушив симметрию. Вводится новая переменная-слот P: в union'е она заменяет участников,
@@ -285,7 +349,8 @@ export const introduceSlots = (cooccurrences: Cooccurrences, owners: Map<number,
   }
 
   for (const members of components.values()) {
-    if (members.length > 1 && isSlotComponent(members)) {
+    // участники, которые только проверяются (целые параметры владельца), ничего не выводят: слот им не нужен, union остаётся как есть
+    if (members.length > 1 && isSlotComponent(members) && !members.every((id) => soleOwnParam(id, owners, roots) !== undefined)) {
       for (const id of members) {
         memberSlot.set(id, nextId)
         slots.set(id, nextId)

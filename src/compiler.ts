@@ -3,7 +3,7 @@ import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowIteratingExpressions } from './frontend/arrow-iterating-expressions.ts'
 import { getArrowAwaitingExpressions } from './frontend/arrow-awaiting-expressions.ts'
-import { computeAbsorption, dropAbsorbed, introduceSlots } from './frontend/signatures/absorption.ts'
+import { computeAbsorption, dropAbsorbed, dropSinkAbsorption, introduceSlots } from './frontend/signatures/absorption.ts'
 import { findDuplicateRootConstants } from './frontend/duplicate-root-constants.ts'
 import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.ts'
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
@@ -12,7 +12,7 @@ import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
 import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
 import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression, Term } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
-import { activeRoots, collectPositiveVars, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
+import { activeRoots, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
 import { functionTypeGroup, mapTypeGroup, typeGroup } from './type-groups.ts'
 import { inlineAppBounds } from './frontend/signatures/inline-app-bounds.ts'
 import { simplify, SimplifyRound } from './frontend/signatures/simplify.ts'
@@ -263,7 +263,9 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
-    let absorbed = new Map([...computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots), ...slots])
+    const finalOwners = computeOwners(finalRoots)
+
+    let absorbed = new Map([...dropSinkAbsorption(computeAbsorption(finalCooccurrences, finalOwners, finalRoots), finalOwners, finalRoots, computeShapeBounds(finalRoots, finalOwners).inlined), ...slots])
     let emittedRoots: ReadonlyArray<Root> = finalRoots
     let owners = computeOwners(finalRoots)
 
@@ -353,21 +355,11 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const genericBounds = new Map(Array.from(signatures.values()).flatMap((signature) => signature.generics.map((generic) => [generic.id, generic.upperBound] as const)))
 
-    const flowsOut = new Set<number>()
-
-    for (const root of activeRoots(emittedRoots)) {
-      if (root.depth > 0) {
-        collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
-      }
-    }
-
     const codegenData: CodegenData = {
-      flowsOut,
       genericBounds,
       globalsTypes,
       instantiatedGenericIds: new Map(),
       nextId: 1,
-      noInfer: new Map(),
       refsToGlobal,
       signatures,
       letUpperTypes,
