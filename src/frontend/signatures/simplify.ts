@@ -21,7 +21,8 @@ export type SimplifyRound = {
 
 // SECTION Library
 
-const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map<number, Substitution> => {
+const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, extruded: Map<number, Root>): Map<number, Substitution> => {
+  const rank = rankOf(owners)
   const substitutions = new Map<number, Substitution>()
 
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId))).sort((a, b) => a - b)
@@ -36,6 +37,24 @@ const decide = (cooccurrences: Cooccurrences, rank: (id: number) => number): Map
 
     // 1. polar variable removal: встречается только в одной полярности
     if (O.isNone(positive) || O.isNone(negative)) {
+      // Положительная переменная, форма-граница которой выносится на более мелкий уровень (параметр колбэка внешней переменной), не равна своей нижней границе:
+      // допустимо и большее значение, поэтому подстановка границы вместо неё сузила бы тип до равенства. Решает только относительная глубина:
+      // уровень, куда переменная выносится, мельче уровня, где она объявлена.
+      const born = owners.get(id)?.depth
+      const placed = extruded.get(id)?.depth
+
+      // Среди таких переменных одного уровня остаётся одна (наименьшая): остальные — её промежуточные границы (аргумент вызова перед параметром).
+      const sibling = (atom: unknown) => isVariableAtom(atom as never) && variableAtomId(atom as never) < id
+        && extruded.get(variableAtomId(atom as never))?.depth === placed && O.isNone(cooccurrences.get(occurrenceKey(variableAtomId(atom as never), negativePolarity)))
+        && (owners.get(variableAtomId(atom as never))?.depth ?? -1) > (placed ?? Infinity)
+
+      // и нижняя граница лежит мельче: граница того же уровня подставляется без потерь (параметр внутренней функции равен тому, что в неё передают)
+      const shallowerBound = (atom: unknown) => isVariableAtom(atom as never) && (owners.get(variableAtomId(atom as never))?.depth ?? Infinity) < (born ?? -Infinity)
+
+      if (O.isSome(positive) && O.isNone(negative) && born !== undefined && placed !== undefined && placed < born && Array.from(positive).some(shallowerBound) && !Array.from(positive).some(sibling)) {
+        continue
+      }
+
       substitutions.set(id, removeSubstitution)
 
       continue
@@ -154,7 +173,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
   for (; ;) {
     const cooccurrences = analyze(current)
-    const substitutions = decide(cooccurrences, rankOf(computeOwners(current)))
+    const substitutions = decide(cooccurrences, computeOwners(current, false), computeOwners(current))
 
     if (substitutions.size === 0) {
       rounds.push({ cooccurrences, roots: current, substitutions })
@@ -162,7 +181,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
       return current
     }
 
-    const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeOwners(current)))
+    const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeOwners(current, false)))
 
     current = current.map((root) => ({ ...root, typeGroup: applySubstitutions(root.typeGroup, root.passenger && isPositivePolarity(root.polarity) ? passengerSubs : substitutions, root.polarity) }))
 

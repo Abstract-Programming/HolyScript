@@ -97,7 +97,12 @@ export const collectOwnPositiveVars = ({ polarity, typeGroup }: Root): Set<numbe
   return found
 }
 
-export const computeOwners = (roots: ReadonlyArray<Root>): Map<number, Root> => {
+/**
+ * Владелец переменной — корень наименьшей глубины, в чьей собственной сигнатуре она стоит. С `extrude` форма-граница внешней переменной
+ * (функция в одной группе с переменной более мелкого владельца) выносится вместе с ней: переменные внутри формы принадлежат тому же владельцу,
+ * потому что форма встраивается в тип входа этого владельца.
+ */
+export const computeOwners = (roots: ReadonlyArray<Root>, extrude = true): Map<number, Root> => {
   const owners = new Map<number, Root>()
 
   for (const root of activeRoots(roots)) {
@@ -107,6 +112,64 @@ export const computeOwners = (roots: ReadonlyArray<Root>): Map<number, Root> => 
       if (O.isNone(current) || root.depth < current.depth) {
         owners.set(id, root)
       }
+    }
+  }
+
+  // Переменная, попадающая в позитивные места стрелок, подставляется формой не будет: её форма остаётся пересечением во внутренней стрелке
+  const flowsOut = new Set<number>()
+  // Переменная с собственным негативным вхождением — настоящий параметр (вход), её generic объявляет та стрелка, где она стоит: выносится только позитивная
+  const hasNegative = new Set<number>()
+  const hasPositive = new Set<number>()
+
+  for (const root of activeRoots(roots)) {
+    if (root.depth > 0) {
+      collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
+    }
+
+    walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+      for (const id of group.variables) {
+        (isPositivePolarity(polarity) ? hasPositive : hasNegative).add(id)
+      }
+    })
+  }
+
+  for (let changed = extrude; changed;) {
+    changed = false
+
+    for (const root of activeRoots(roots)) {
+      walkTypeGroup(root.typeGroup, root.polarity, (group) => {
+        if (O.isNone(group.function)) {
+          return
+        }
+
+        const [outer] = Array.from(group.variables).filter((id) => !flowsOut.has(id)).flatMap((id) => owners.get(id) ?? []).filter((owner) => owner.depth < root.depth).toSorted((x, y) => x.depth - y.depth)
+
+        if (outer === undefined) {
+          return
+        }
+
+        const inside = new Set<number>()
+
+        for (const param of group.function.params) {
+          collectVars(param, inside)
+        }
+
+        collectVars(group.function.result, inside)
+
+        // Форма встраивается в тип входа целиком: если в ней есть настоящий внутренний параметр (с негативным вхождением), встроить её нельзя
+        if (Array.from(inside).some((id) => hasNegative.has(id) && hasPositive.has(id) && (owners.get(id)?.depth ?? -1) > outer.depth)) {
+          return
+        }
+
+        for (const id of inside) {
+          const current = owners.get(id)
+
+          if (current !== undefined && current.depth > outer.depth) {
+            owners.set(id, outer)
+            changed = true
+          }
+        }
+      })
     }
   }
 
