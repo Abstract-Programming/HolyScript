@@ -215,27 +215,30 @@ const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<num
 }
 
 /**
- * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком, член его пересечения или результат стрелки входа) и больше нигде не нужен, ничего не выводит:
- * `$1` выводится из других мест, а `$2` лишь проверяется на границу. Такой generic заменяется на `NoInfer<$1>` и не объявляется.
+ * Ковариантное вхождение generic'а во вход: сам вход (`c: $1`, в том числе член пересечения) или результат стрелки входа (`c: ((p0: $1) => $2)`).
+ * Значение приходит в тело и дальше только проверяется на границы контравариантных мест. Контравариантные вхождения — параметры стрелок входов-потребителей (`d: ((p0: $2) => unknown)`).
+ * Для такого generic'а, который нигде глубже не используется (`flowsOut`, партнёры по пересечению):
+ * - граница — другой generic (`$2 extends $1`): вывод идёт из `$1`, а `$2` лишь проверяется, поэтому он заменяется на `NoInfer<$1>` и не объявляется.
+ *   Исключение: результат при слоте, стоящем входом (`c: $1`) — слот выводится из входа как из ковариантного кандидата, нужна отдельная переменная с `extends`;
+ * - границы нет, есть потребители: generic выводится из параметров потребителей, поэтому все его ковариантные вхождения `NoInfer<$2>` на месте.
  */
 const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
+  const getCovariants = (list: ReadonlyArray<ResolvedType>) => list.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [{ id: member.id, holder: member, isInput: true }] : member.kind === 'arrow' && member.result.kind === 'generic' ? [{ id: member.result.id, holder: member, isInput: false }] : [])
+  const covariants = getCovariants(types)
+  const inputIds = new Set(covariants.filter(({ isInput }) => isInput).map(({ id }) => id))
   const occurrences = [...types, ...declared.map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
-  const naked = new Set(types.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [member.id] : []))
 
   // `b: $1 & ((p0: $2) => unknown)` при `$1 extends $2`: сам вход вызывается со слотом, и кандидат слота приходит из него через границу `extends`: замена сужает
   const partnersMention = (id: number, slot: number) => types.some((type) => type.kind === 'intersection'
     && type.members.some((member) => member.kind === 'generic' && member.id === id)
     && type.members.some((member) => member.kind !== 'generic' && getResolvedTypeGenerics(member).some((generic) => generic.id === slot)))
 
-  // Результат стрелки входа (`d: ((p0: $1) => $3)`): значение приходит в тело и дальше только проверяется на границу.
-  // Но если слот сам стоит входом (`c: $1`), он выводится из него как из ковариантного кандидата и уже не расширяется результатом: `extends` нужен.
-  const resulted = new Set(types.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'arrow' && member.result.kind === 'generic' ? [member.result.id] : []))
   const candidates = new Map<number, number>()
 
   for (const generic of declared) {
     const { upperBound } = generic
 
-    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && (naked.has(generic.id) || (resulted.has(generic.id) && !naked.has(upperBound.id))) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
+    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && covariants.some(({ id }) => id === generic.id) && (inputIds.has(generic.id) || !inputIds.has(upperBound.id)) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
       candidates.set(generic.id, upperBound.id)
     }
   }
@@ -247,58 +250,32 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     }
   }
 
-  // Слот, который выводится только из параметров колбэков-потребителей (`d: ((p0: $1) => unknown)`), а на входах лишь проверяется (`c: $1 & ...`):
-  // вывод из входа ничего не добавляет к параметру колбэка (колбэки обязаны быть аннотированы), поэтому на входах он `NoInfer<$1>`.
   // Считаем уже после подстановки: generic'и, ставшие `NoInfer<слот>`, — тоже входы слота, а их границы слот больше не упоминают.
+  // Колбэки обязаны быть аннотированы, поэтому вывод из ковариантного вхождения ничего не добавляет к параметру колбэка.
   const substituted = types.map((type) => substituteGenerics(type, state.noInfer))
+  const substitutedCovariants = getCovariants(substituted)
   const slotOccurrences = [...substituted, ...declared.filter((generic) => !state.noInfer.has(generic.id)).map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
   const consumers = new Map<number, number>()
-  const inputs = new Map<number, number>()
 
   for (const type of substituted) {
     for (const id of contravariantGenerics(type, true)) {
       consumers.set(id, (consumers.get(id) ?? 0) + 1)
     }
-
-    for (const member of type.kind === 'intersection' ? type.members : [type]) {
-      if (member.kind === 'generic') {
-        inputs.set(member.id, (inputs.get(member.id) ?? 0) + 1)
-      }
-    }
   }
 
   for (const generic of declared) {
     const { id } = generic
-    const inputsCount = inputs.get(id) ?? 0
+    const own = covariants.filter((covariant) => covariant.id === id)
+    const count = substitutedCovariants.filter((covariant) => covariant.id === id).length
     const consumersCount = consumers.get(id) ?? 0
 
-    if (inputsCount > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === inputsCount + consumersCount) {
-      for (const member of types.flatMap((type) => type.kind === 'intersection' ? type.members : [type])) {
-        if (member.kind === 'generic' && member.id === id) {
-          state.noInferInputs.add(member)
+    if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
+      for (const { holder, isInput } of own) {
+        if (isInput) {
+          state.noInferInputs.add(holder)
+        } else if (holder.kind === 'arrow') {
+          state.noInferResultArrows.add(holder)
         }
-      }
-    }
-  }
-
-  // Слот выводится только из параметров колбэков-потребителей (`d: ((p0: $2) => unknown)`), а результат стрелки входа (`c: ((p0: $1) => $2)`) лишь проверяется
-  // на соответствие этому параметру: он `NoInfer<$2>` на месте и отдельного generic'а не требует.
-  const resultArrows = new Map<number, Array<ResolvedArrow>>()
-
-  for (const member of types.flatMap((type) => type.kind === 'intersection' ? type.members : [type])) {
-    if (member.kind === 'arrow' && member.result.kind === 'generic') {
-      resultArrows.set(member.result.id, [...resultArrows.get(member.result.id) ?? [], member])
-    }
-  }
-
-  for (const generic of declared) {
-    const { id } = generic
-    const arrows = resultArrows.get(id) ?? []
-    const consumersCount = consumers.get(id) ?? 0
-
-    if (arrows.length > 0 && consumersCount > 0 && !inputs.has(id) && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === arrows.length + consumersCount) {
-      for (const arrow of arrows) {
-        state.noInferResultArrows.add(arrow)
       }
     }
   }
