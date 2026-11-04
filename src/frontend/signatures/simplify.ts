@@ -3,7 +3,7 @@ import { isPrimitiveAtom, isVariableAtom, primitiveAtomKind, variableAtom, varia
 import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
-import { activeRoots, computeOwners, rankOf, Root } from './roots.ts'
+import { activeRoots, computeBornOwners, computeSharedVars, rankOf, Root } from './roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { analyze, Cooccurrences } from './analyze.ts'
 import { PrimitiveType } from '../../types.ts'
@@ -21,7 +21,7 @@ export type SimplifyRound = {
 
 // SECTION Library
 
-const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, extruded: Map<number, Root>): Map<number, Substitution> => {
+const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared: ReadonlySet<number>): Map<number, Substitution> => {
   const rank = rankOf(owners)
   const substitutions = new Map<number, Substitution>()
 
@@ -37,28 +37,16 @@ const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, extrude
 
     // 1. polar variable removal: встречается только в одной полярности
     if (O.isNone(positive) || O.isNone(negative)) {
-      // Положительная переменная, форма-граница которой выносится на более мелкий уровень (параметр колбэка внешней переменной), не равна своей нижней границе:
-      // допустимо и большее значение, поэтому подстановка границы вместо неё сузила бы тип до равенства. Решает только относительная глубина:
-      // уровень, куда переменная выносится, мельче уровня, где она объявлена.
-      const born = owners.get(id)?.depth
-      const placed = extruded.get(id)?.depth
+      // Разделяемая уровнями переменная (см. computeSharedVars) остаётся: положительная — как параметр колбэка (допустимо и большее значение, чем течёт в неё),
+      // отрицательная — как результат колбэка (поставщик входа сам решает, что колбэк должен вернуть). Из цепочки положительных промежуточных переменных
+      // (аргумент вызова перед параметром) остаётся наименьшая.
+      if (shared.has(id)) {
+        const intermediate = O.isSome(positive) && O.isNone(negative) && Array.from(positive).some((atom) => isVariableAtom(atom)
+          && variableAtomId(atom) < id && shared.has(variableAtomId(atom)) && O.isNone(cooccurrences.get(occurrenceKey(variableAtomId(atom), negativePolarity))))
 
-      // Среди таких переменных одного уровня остаётся одна (наименьшая): остальные — её промежуточные границы (аргумент вызова перед параметром).
-      const sibling = (atom: unknown) => isVariableAtom(atom as never) && variableAtomId(atom as never) < id
-        && extruded.get(variableAtomId(atom as never))?.depth === placed && O.isNone(cooccurrences.get(occurrenceKey(variableAtomId(atom as never), negativePolarity)))
-        && (owners.get(variableAtomId(atom as never))?.depth ?? -1) > (placed ?? Infinity)
-
-      // и нижняя граница лежит мельче: граница того же уровня подставляется без потерь (параметр внутренней функции равен тому, что в неё передают)
-      const shallowerBound = (atom: unknown) => isVariableAtom(atom as never) && (owners.get(variableAtomId(atom as never))?.depth ?? Infinity) < (born ?? -Infinity)
-
-      if (O.isSome(positive) && O.isNone(negative) && born !== undefined && placed !== undefined && placed < born && Array.from(positive).some(shallowerBound) && !Array.from(positive).some(sibling)) {
-        continue
-      }
-
-      // Отрицательная переменная, вынесенная на более мелкий уровень, — результат колбэка, который принимает вход этого уровня (`c: (p0: (p0: $1) => $3) => $2`):
-      // `unknown` вместо неё сузил бы то, что может требовать от колбэка поставщик входа.
-      if (O.isNone(positive) && O.isSome(negative) && born !== undefined && placed !== undefined && placed < born) {
-        continue
+        if (!intermediate) {
+          continue
+        }
       }
 
       substitutions.set(id, removeSubstitution)
@@ -179,7 +167,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
   for (; ;) {
     const cooccurrences = analyze(current)
-    const substitutions = decide(cooccurrences, computeOwners(current, false), computeOwners(current))
+    const substitutions = decide(cooccurrences, computeBornOwners(current), computeSharedVars(current))
 
     if (substitutions.size === 0) {
       rounds.push({ cooccurrences, roots: current, substitutions })
@@ -187,7 +175,7 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
       return current
     }
 
-    const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeOwners(current, false)))
+    const passengerSubs = passengerSubstitutions(substitutions, cooccurrences, rankOf(computeBornOwners(current)))
 
     current = current.map((root) => ({ ...root, typeGroup: applySubstitutions(root.typeGroup, root.passenger && isPositivePolarity(root.polarity) ? passengerSubs : substitutions, root.polarity) }))
 
