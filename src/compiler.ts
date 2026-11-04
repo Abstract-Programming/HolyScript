@@ -20,6 +20,7 @@ import { computeShapeBounds } from './frontend/signatures/shape-bounds.ts'
 import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { splitResults } from './frontend/signatures/split-results.ts'
+import { splitParams } from './frontend/signatures/split-params.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsTypes } from './frontend/signatures/traverse.ts'
@@ -252,7 +253,8 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const resultsSplit = splitResults(preSplit)
-    const preUnions = resultsSplit === preSplit ? preSplit : simplify(resultsSplit, collapseRounds)
+    const paramsSplit = splitParams(resultsSplit)
+    const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
     const simplifiedRoots = splitRoots === preUnions ? preUnions : simplify(splitRoots, collapseRounds)

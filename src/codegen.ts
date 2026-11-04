@@ -36,22 +36,51 @@ type EnvGlobal = { name: string, signature: EmittedSignature }
 
 const capitalize = (string: string) => string.charAt(0).toUpperCase() + string.slice(1)
 
-const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => {
-  const slot = state.noInfer.get(type.id)
-  const serialized = O.isSome(slot) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(type.id, state)
+/** Ссылка на generic, который только проверяется (подставлен слотом или помечен `checkOnly`): внутри `NoInfer<…>`. */
+const getCheckOnlyRef = (type: ResolvedType, state: CodegenData): O.Option<string> => {
+  if (type.kind !== 'generic') {
+    return O.none
+  }
 
-  return state.checkOnly.has(type) ? `NoInfer<${serialized}>` : serialized
+  const slot = state.noInfer.get(type.id)
+
+  if (O.isSome(slot)) {
+    return state.checkOnly.has(type) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(slot, state)
+  }
+
+  return state.checkOnly.has(type) ? serializeGenericRefToCode(type.id, state) : O.none
+}
+
+const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => {
+  const ref = getCheckOnlyRef(type, state)
+
+  return O.isSome(ref) ? `NoInfer<${ref}>` : serializeGenericRefToCode(type.id, state)
 }
 
 const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
 const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
-const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map((member) => {
-  const serialized = serializeResolvedTypeToCode(member, state)
+const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => {
+  // несколько только проверяемых generic'ов одного пересечения: `NoInfer<$1 & $2>`, одна проверка на все границы сразу
+  const checked = type.members.flatMap((member) => {
+    const ref = getCheckOnlyRef(member, state)
 
-  return isResolvedUnion(member) ? `(${serialized})` : serialized
-}).join(' & ')
+    return O.isSome(ref) && !ref.startsWith('NoInfer<') ? [{ member, ref }] : []
+  })
+
+  const grouped = checked.length >= 2
+
+  return type.members.flatMap((member) => {
+    if (grouped && checked.some((item) => item.member === member)) {
+      return member === checked[0]?.member ? [`NoInfer<${checked.map((item) => item.ref).join(' & ')}>`] : []
+    }
+
+    const serialized = serializeResolvedTypeToCode(member, state)
+
+    return [isResolvedUnion(member) ? `(${serialized})` : serialized]
+  }).join(' & ')
+}
 
 const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
 
