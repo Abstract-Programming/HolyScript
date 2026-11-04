@@ -1,6 +1,6 @@
 import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
-import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup } from '../../type-groups.ts'
+import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
@@ -23,6 +23,42 @@ export type EmitState = {
 
 // SECTION Library
 
+/**
+ * Переменные, которые корень получает снаружи (негативные вхождения его собственной сигнатуры): у них есть свой источник, не связанный с потоком слота.
+ */
+const collectReceivedVars = (root: Root): ReadonlySet<number> => {
+  const received = new Set<number>()
+
+  walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+    if (!isPositivePolarity(polarity)) {
+      for (const id of group.variables) {
+        received.add(id)
+      }
+    }
+  })
+
+  return received
+}
+
+/**
+ * Форма-граница слота, подставленная в тип провайдера (`d: ((p0: $9) => …)` при `$9 ≥ b`, где `b: (p0: $3 | $5) => $4`): параметры формы — то, что провайдер подаёт нашему
+ * колбэку. В них остаются только переменные, которых питает сам слот (свободные, без собственного источника у корня). Остальные (`$3` — это `c`) приходят из других мест
+ * и объединяются с потоком провайдера лишь в параметре `b`, который объявлен глубже: ему они нужны, провайдеру нет.
+ */
+const feedOnlyShape = (shape: TypeGroup, received: ReadonlySet<number>): TypeGroup => O.isNone(shape.function)
+  ? shape
+  : {
+    ...shape,
+    function: {
+      ...shape.function,
+      params: shape.function.params.map((param) => {
+        const free = Array.from(param.variables).filter((id) => !received.has(id))
+
+        return free.length > 0 && free.length < param.variables.size ? { ...param, variables: new Set(free) } : param
+      }),
+    },
+  }
+
 const emitAtom = (state: EmitState, atom: Atom): ResolvedType => isPrimitiveAtom(atom)
   ? primitiveKindToResoledType(primitiveAtomKind(atom))
   : emitVar(state, variableAtomId(atom))
@@ -32,7 +68,10 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
   const idBounds = state.bounds.get(id) ?? []
 
   if (state.shapes.inlined.has(id) && idBounds.length === 0) {
-    return resolvedIntersection(shapeBounds.map((shape) => emitGroup(state, shape, negativePolarity, true)))
+    // слот, объявленный этим корнем, стоит в его собственной сигнатуре: форма подставляется в тип провайдера
+    const received = state.owners.get(id) === state.root ? collectReceivedVars(state.root) : new Set<number>()
+
+    return resolvedIntersection(shapeBounds.map((shape) => emitGroup(state, received.size > 0 ? feedOnlyShape(shape, received) : shape, negativePolarity, true)))
   }
 
   // объявляем только то, что принадлежит этой стрелке; иначе это ссылка на generic внешней стрелки

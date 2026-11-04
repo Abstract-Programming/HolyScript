@@ -25,8 +25,6 @@ export type CodegenData = {
   /** вхождения слота на входах (параметр целиком или член его пересечения), которые печатаются как `NoInfer<слот>`: слот выводит колбэк-потребитель */
   /** вхождения generic'а, которые только проверяются, но не выводят: `NoInfer<$n>` на месте */
   checkOnly: Set<ResolvedGeneric>
-  /** члены union'а потока провайдера, которых в типе провайдера быть не должно: они приходят из других источников и объединяются только в наших параметрах */
-  dropped: Set<ResolvedGeneric>
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
@@ -47,7 +45,7 @@ const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenDat
 
 const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
-const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.filter((member) => member.kind !== 'generic' || !state.dropped.has(member)).map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
+const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
 const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map((member) => {
   const serialized = serializeResolvedTypeToCode(member, state)
@@ -206,42 +204,6 @@ const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<num
   }
 }
 
-type DeepCovariant = { node: ResolvedGeneric, siblings: ReadonlyArray<number> }
-
-/**
- * Ковариантные вхождения generic'ов, которые не сам вход (член пересечения) и не результат стрелки входа: параметры колбэков внутри колбэков, члены union и вложенные результаты.
- * Это значения, которые провайдер подаёт в наши колбэки. `siblings` — generic'и остальных членов ближайшего union'а: они тоже принимают этот поток.
- */
-const deepCovariantGenerics = (type: ResolvedType, positive: boolean, top: boolean, siblings: ReadonlyArray<number> = []): Array<DeepCovariant> => {
-  switch (type.kind) {
-    case 'generic': {
-      return positive && !top ? [{ node: type, siblings }] : []
-    }
-
-    case 'arrow': {
-      return [...type.params.flatMap((param) => deepCovariantGenerics(param, !positive, false)), ...(top && type.result.kind === 'generic' ? [] : deepCovariantGenerics(type.result, positive, false))]
-    }
-
-    case 'intersection': {
-      return type.members.flatMap((member) => deepCovariantGenerics(member, positive, top, siblings))
-    }
-
-    case 'union': {
-      return type.members.flatMap((member) => deepCovariantGenerics(member, positive, false, type.members.flatMap((other) => other !== member && other.kind === 'generic' ? [other.id] : [])))
-    }
-
-    case 'promise':
-    case 'iterable':
-    case 'async-iterable': {
-      return deepCovariantGenerics(type.inner, positive, false)
-    }
-
-    default: {
-      return []
-    }
-  }
-}
-
 /**
  * Ковариантное вхождение generic'а во вход: сам вход (`c: $1`, в том числе член пересечения) или результат стрелки входа (`c: ((p0: $1) => $2)`).
  * Значение приходит в тело и дальше только проверяется на границы контравариантных мест. Контравариантные вхождения — параметры стрелок входов-потребителей (`d: ((p0: $2) => unknown)`).
@@ -310,25 +272,6 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
         if (!shared.has(node)) {
           state.checkOnly.add(node)
         }
-      }
-    }
-  }
-
-  // Генерик, который выводится из входа (`c: $1`), а в колбэках провайдера стоит лишь ковариантно в union со свободным партнёром (`d: ((p0: ((p0: $2 | $1) => $3)) => unknown)`):
-  // провайдер подаёт только `$2`; `$1` приходит из `c` и объединяется с `$2` лишь в нашем собственном параметре (`b: ((p0: $2 | $1) => $3)`, он глубже), поэтому в типе `d` его нет.
-  // Без партнёра `$1` убирать нельзя: поток провайдера ничем другим не принимался бы.
-  const deepNodes = types.flatMap((type) => deepCovariantGenerics(type, true, true))
-  const absorbers = new Set(deepNodes.map(({ node }) => node.id).filter((id) => !substitutedCovariants.some((covariant) => covariant.id === id) && !consumers.has(id)))
-
-  for (const generic of declared) {
-    const { id } = generic
-    const entries = deepNodes.filter(({ node }) => node.id === id)
-    const inputsCount = substitutedCovariants.filter((covariant) => covariant.id === id && covariant.isInput).length
-    const count = substitutedCovariants.filter((covariant) => covariant.id === id).length
-
-    if (entries.length > 0 && entries.every(({ node }) => !shared.has(node)) && entries.every(({ siblings }) => siblings.some((sibling) => absorbers.has(sibling))) && inputsCount > 0 && !consumers.has(id) && isResolvedUnknown(generic.upperBound) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + entries.length) {
-      for (const { node } of entries) {
-        state.dropped.add(node)
       }
     }
   }
