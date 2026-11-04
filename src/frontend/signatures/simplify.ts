@@ -55,6 +55,12 @@ const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, extrude
         continue
       }
 
+      // Отрицательная переменная, вынесенная на более мелкий уровень, — результат колбэка, который принимает вход этого уровня (`c: (p0: (p0: $1) => $3) => $2`):
+      // `unknown` вместо неё сузил бы то, что может требовать от колбэка поставщик входа.
+      if (O.isNone(positive) && O.isSome(negative) && born !== undefined && placed !== undefined && placed < born) {
+        continue
+      }
+
       substitutions.set(id, removeSubstitution)
 
       continue
