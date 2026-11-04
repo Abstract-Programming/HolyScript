@@ -23,9 +23,10 @@ export type CodegenData = {
   /** generic → слот, вместо которого он печатается как `NoInfer<слот>` (сам generic не объявляется) */
   noInfer: Map<number, number>
   /** вхождения слота на входах (параметр целиком или член его пересечения), которые печатаются как `NoInfer<слот>`: слот выводит колбэк-потребитель */
-  noInferInputs: Set<ResolvedType>
-  noInferResultArrows: Set<ResolvedArrow>
-  noInferNodes: Set<ResolvedGeneric>
+  /** вхождения generic'а, которые только проверяются, но не выводят: `NoInfer<$n>` на месте */
+  checkOnly: Set<ResolvedGeneric>
+  /** члены union'а потока провайдера, которых в типе провайдера быть не должно: они приходят из других источников и объединяются только в наших параметрах */
+  dropped: Set<ResolvedGeneric>
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
@@ -41,29 +42,18 @@ const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenDat
   const slot = state.noInfer.get(type.id)
   const serialized = O.isSome(slot) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(type.id, state)
 
-  return state.noInferNodes.has(type) ? `NoInfer<${serialized}>` : serialized
+  return state.checkOnly.has(type) ? `NoInfer<${serialized}>` : serialized
 }
 
-const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => {
-  const result = serializeResolvedTypeToCode(type.result, state)
+const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
 
-  return `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${state.noInferResultArrows.has(type) ? `NoInfer<${result}>` : result})`
-}
-
-const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
+const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.filter((member) => member.kind !== 'generic' || !state.dropped.has(member)).map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
 const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => type.members.map((member) => {
   const serialized = serializeResolvedTypeToCode(member, state)
 
   return isResolvedUnion(member) ? `(${serialized})` : serialized
 }).join(' & ')
-
-/** Вход целиком: слот из `noInferInputs` на самом входе или среди членов его пересечения проверяется, но не выводится. */
-const serializeInputToCode = (type: ResolvedType, state: CodegenData): string => {
-  const mark = (member: ResolvedType) => state.noInferInputs.has(member) ? `NoInfer<${serializeResolvedTypeToCode(member, state)}>` : serializeResolvedTypeToCode(member, state)
-
-  return type.kind === 'intersection' ? type.members.map((member) => isResolvedUnion(member) ? `(${mark(member)})` : mark(member)).join(' & ') : mark(type)
-}
 
 const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'
 
@@ -261,7 +251,7 @@ const deepCovariantGenerics = (type: ResolvedType, positive: boolean, top: boole
  * - границы нет, есть потребители: generic выводится из параметров потребителей, поэтому все его ковариантные вхождения `NoInfer<$2>` на месте.
  */
 const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
-  const getCovariants = (list: ReadonlyArray<ResolvedType>) => list.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [{ id: member.id, holder: member, isInput: true }] : member.kind === 'arrow' && member.result.kind === 'generic' ? [{ id: member.result.id, holder: member, isInput: false }] : [])
+  const getCovariants = (list: ReadonlyArray<ResolvedType>) => list.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [{ id: member.id, node: member, isInput: true }] : member.kind === 'arrow' && member.result.kind === 'generic' ? [{ id: member.result.id, node: member.result, isInput: false }] : [])
   const covariants = getCovariants(types)
   const inputIds = new Set(covariants.filter(({ isInput }) => isInput).map(({ id }) => id))
   const occurrences = [...types, ...declared.map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
@@ -270,6 +260,14 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   const partnersMention = (id: number, slot: number) => types.some((type) => type.kind === 'intersection'
     && type.members.some((member) => member.kind === 'generic' && member.id === id)
     && type.members.some((member) => member.kind !== 'generic' && getResolvedTypeGenerics(member).some((generic) => generic.id === slot)))
+
+  // один и тот же объект в двух местах типа пометить по одному из них нельзя
+  const seen = new Set<ResolvedGeneric>()
+  const shared = new Set<ResolvedGeneric>()
+
+  for (const node of types.flatMap(getResolvedTypeGenerics)) {
+    (seen.has(node) ? shared : seen).add(node)
+  }
 
   const candidates = new Map<number, number>()
 
@@ -308,19 +306,17 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     const consumersCount = consumers.get(id) ?? 0
 
     if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
-      for (const { holder, isInput } of own) {
-        if (isInput) {
-          state.noInferInputs.add(holder)
-        } else if (holder.kind === 'arrow') {
-          state.noInferResultArrows.add(holder)
+      for (const { node } of own) {
+        if (!shared.has(node)) {
+          state.checkOnly.add(node)
         }
       }
     }
   }
 
   // Генерик, который выводится из входа (`c: $1`), а в колбэках провайдера стоит лишь ковариантно в union со свободным партнёром (`d: ((p0: ((p0: $2 | $1) => $3)) => unknown)`):
-  // поток провайдера принимает партнёр `$2`, который больше ниоткуда не выводится, поэтому `$1` в этом union только проверяется, а якорь его вывода — вход.
-  // Без партнёра `NoInfer` сузил бы `$1` до значения входа, а поток провайдера уже не расширил бы его.
+  // провайдер подаёт только `$2`; `$1` приходит из `c` и объединяется с `$2` лишь в нашем собственном параметре (`b: ((p0: $2 | $1) => $3)`, он глубже), поэтому в типе `d` его нет.
+  // Без партнёра `$1` убирать нельзя: поток провайдера ничем другим не принимался бы.
   const deepNodes = types.flatMap((type) => deepCovariantGenerics(type, true, true))
   const absorbers = new Set(deepNodes.map(({ node }) => node.id).filter((id) => !substitutedCovariants.some((covariant) => covariant.id === id) && !consumers.has(id)))
 
@@ -330,9 +326,9 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     const inputsCount = substitutedCovariants.filter((covariant) => covariant.id === id && covariant.isInput).length
     const count = substitutedCovariants.filter((covariant) => covariant.id === id).length
 
-    if (entries.length > 0 && new Set(entries.map(({ node }) => node)).size === entries.length && entries.every(({ siblings }) => siblings.some((sibling) => absorbers.has(sibling))) && inputsCount > 0 && !consumers.has(id) && isResolvedUnknown(generic.upperBound) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + entries.length) {
+    if (entries.length > 0 && entries.every(({ node }) => !shared.has(node)) && entries.every(({ siblings }) => siblings.some((sibling) => absorbers.has(sibling))) && inputsCount > 0 && !consumers.has(id) && isResolvedUnknown(generic.upperBound) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + entries.length) {
       for (const { node } of entries) {
-        state.noInferNodes.add(node)
+        state.dropped.add(node)
       }
     }
   }
@@ -395,7 +391,7 @@ const codegenEnv = (statement: RootConstStatement, state: CodegenData) => {
   const angleRefs = generics.length === 0 ? '' : `<${generics.map((generic) => serializeGenericDeclarationToCode(generic, state)).join(', ')}>`
 
   return `export type $${capitalize(statement.name)}${angleRefs} = {
-${globals.map(({ name, signature }) => `  ${name}: ${serializeInputToCode(signature.type, state)}`).join('\n')}
+${globals.map(({ name, signature }) => `  ${name}: ${serializeResolvedTypeToCode(signature.type, state)}`).join('\n')}
 }`
 }
 
@@ -425,7 +421,7 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const angleTypes = getInstantiatedGenerics(getUsedGenerics(type.params, generics, state), state).map((generic) => serializeGenericDeclarationToCode(generic, state))
       const angleTypesString = angleTypes.length === 0 ? '' : `<${angleTypes.join(', ')}>`
 
-      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeInputToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
+      return `${term.async ? 'async ' : ''}${angleTypesString}(${zipArraysMin(term.params, type.params, (param, paramType) => `${param.name}: ${serializeResolvedTypeToCode(paramType, state)}`).join(', ')}) => ${codegenNode(term.body, state, offset)}`
     }
 
     case 'assignment-expression': {
