@@ -24,6 +24,7 @@ export type CodegenData = {
   noInfer: Map<number, number>
   /** вхождения слота на входах (параметр целиком или член его пересечения), которые печатаются как `NoInfer<слот>`: слот выводит колбэк-потребитель */
   noInferInputs: Set<ResolvedType>
+  noInferResultArrows: Set<ResolvedArrow>
   refsToGlobal: ReadonlySet<RefExpression>
   signatures: ReadonlyMap<Type, EmittedSignature>
   termsTypes: ReadonlyMap<Term, TypeVar>
@@ -41,7 +42,11 @@ const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenDat
   return O.isSome(slot) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(type.id, state)
 }
 
-const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${serializeResolvedTypeToCode(type.result, state)})`
+const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): string => {
+  const result = serializeResolvedTypeToCode(type.result, state)
+
+  return `((${type.params.map((param, i) => `p${i}: ${serializeResolvedTypeToCode(param, state)}`).join(', ')}) => ${state.noInferResultArrows.has(type) ? `NoInfer<${result}>` : result})`
+}
 
 const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
@@ -272,6 +277,28 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
         if (member.kind === 'generic' && member.id === id) {
           state.noInferInputs.add(member)
         }
+      }
+    }
+  }
+
+  // Слот выводится только из параметров колбэков-потребителей (`d: ((p0: $2) => unknown)`), а результат стрелки входа (`c: ((p0: $1) => $2)`) лишь проверяется
+  // на соответствие этому параметру: он `NoInfer<$2>` на месте и отдельного generic'а не требует.
+  const resultArrows = new Map<number, Array<ResolvedArrow>>()
+
+  for (const member of types.flatMap((type) => type.kind === 'intersection' ? type.members : [type])) {
+    if (member.kind === 'arrow' && member.result.kind === 'generic') {
+      resultArrows.set(member.result.id, [...resultArrows.get(member.result.id) ?? [], member])
+    }
+  }
+
+  for (const generic of declared) {
+    const { id } = generic
+    const arrows = resultArrows.get(id) ?? []
+    const consumersCount = consumers.get(id) ?? 0
+
+    if (arrows.length > 0 && consumersCount > 0 && !inputs.has(id) && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === arrows.length + consumersCount) {
+      for (const arrow of arrows) {
+        state.noInferResultArrows.add(arrow)
       }
     }
   }

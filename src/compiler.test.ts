@@ -94,7 +94,7 @@ Deno.test('Case 4 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: ((p0: $1) => $2)
+      c: ((p0: $1) => NoInfer<$2>)
       d: ((p0: $2) => unknown)
     }
 
@@ -109,7 +109,7 @@ Deno.test('Case 4 test', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 
   await assertAcceptsCallers(compiledSourceCode, `
-    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    // $2 is inferred from the parameter of d; the result of c is only checked against it
     $a({ c: (x: number) => 1, d: (y: number | string) => 0 })(1)
     $a({ c: (x: number) => 1 as 1, d: (y: 1) => 0 })(1)
     // @ts-expect-error d does not accept everything c can return
@@ -132,7 +132,7 @@ Deno.test('Case 5 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: ((p0: $1) => $2)
+      c: ((p0: $1) => NoInfer<$2>)
       e: ((p0: $2) => unknown)
     }
 
@@ -148,7 +148,7 @@ Deno.test('Case 5 test', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 
   await assertAcceptsCallers(compiledSourceCode, `
-    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    // $2 is inferred from the parameter of d; the result of c is only checked against it
     $a({ c: (x: number) => 1, e: (y: number | string) => 0 })(1)
     $a({ c: (x: number) => 1 as 1, e: (y: 1) => 0 })(1)
     // @ts-expect-error d does not accept everything c can return
@@ -3069,7 +3069,7 @@ Deno.test('Case 129 test ', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       c: ((p0: $1) => boolean)
-      d: ((p0: $2) => $3)
+      d: ((p0: $2) => NoInfer<$3>)
       e: ((p0: $3) => unknown)
     }
 
@@ -3098,7 +3098,7 @@ Deno.test('Case 130 test ', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
-      c: (() => $1)
+      c: (() => NoInfer<$1>)
       d: ((p0: $1) => boolean)
       e: ((p0: $1) => unknown)
       f: ((p0: $1) => unknown)
@@ -3606,7 +3606,7 @@ Deno.test('Case 154 test', async () => {
     export type $MapArray<$1, $2, $3, $4, $5, $6, $7 extends $3, $8> = {
       emptyArray: (() => $1)
       getByIndex: ((p0: $2, p1: $3) => $4)
-      length: ((p0: $5) => $6)
+      length: ((p0: $5) => NoInfer<$6>)
       next: ((p0: $3) => $7)
       push: ((p0: $1, p1: $8) => unknown)
       reached: ((p0: $3, p1: $6) => boolean)
@@ -3920,10 +3920,10 @@ Deno.test('Case 165 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4, $5> = {
-      d: ((p0: $1) => $2)
-      f: ((p0: $2) => $3)
-      h: ((p0: $3) => $4)
-      j: ((p0: $4) => $5)
+      d: ((p0: $1) => NoInfer<$2>)
+      f: ((p0: $2) => NoInfer<$3>)
+      h: ((p0: $3) => NoInfer<$4>)
+      j: ((p0: $4) => NoInfer<$5>)
       k: ((p0: $5) => unknown)
     }
 
@@ -3953,8 +3953,8 @@ Deno.test('Case 166 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4> = {
-      d: ((p0: $1) => $2)
-      f: ((p0: $3) => $4)
+      d: ((p0: $1) => NoInfer<$2>)
+      f: ((p0: $3) => NoInfer<$4>)
       g: ((p0: $2, p1: $4) => unknown)
     }
 
@@ -3982,8 +3982,8 @@ Deno.test('Case 167 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4, $5> = {
-      d: ((p0: $1) => $2)
-      f: ((p0: $3) => $4)
+      d: ((p0: $1) => NoInfer<$2>)
+      f: ((p0: $3) => NoInfer<$4>)
       g: ((p0: $2, p1: $4) => $5)
     }
 
@@ -4038,7 +4038,7 @@ Deno.test('Case 169 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: ((p0: $1) => $2)
+      c: ((p0: $1) => NoInfer<$2>)
       d: ((p0: $2) => unknown)
     }
 
@@ -4054,7 +4054,7 @@ Deno.test('Case 169 test', async () => {
   assertEquals(compiledSourceCode, expectedOutput)
 
   await assertAcceptsCallers(compiledSourceCode, `
-    // the result of c is the candidate for $2; the parameter of d only has to accept it
+    // $2 is inferred from the parameter of d; the result of c is only checked against it
     $a({ c: (x: number) => 1, d: (y: number | string) => 0 })(1)
     $a({ c: (x: number) => 1 as 1, d: (y: 1) => 0 })(1)
     // @ts-expect-error d does not accept everything c can return
@@ -4583,7 +4583,7 @@ Deno.test('Case 187 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      d: ((p0: $1) => $2)
+      d: ((p0: $1) => NoInfer<$2>)
       f: ((p0: $2) => NoInfer<$1>)
     }
 
