@@ -269,7 +269,7 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     const count = substitutedCovariants.filter((covariant) => covariant.id === id).length
     const consumersCount = consumers.get(id) ?? 0
 
-    if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && !partnersMention(id, id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
+    if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
       for (const { holder, isInput } of own) {
         if (isInput) {
           state.noInferInputs.add(holder)
