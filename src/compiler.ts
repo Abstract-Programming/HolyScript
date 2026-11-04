@@ -370,6 +370,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
       noInfer: new Map(),
       noInferInputs: new Set(),
       noInferResultArrows: new Set(),
+      noInferNodes: new Set(),
       refsToGlobal,
       signatures,
       letUpperTypes,
