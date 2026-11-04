@@ -210,7 +210,7 @@ const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<num
 }
 
 /**
- * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком или член его пересечения) и больше нигде не нужен, ничего не выводит:
+ * `$2 extends $1`, который стоит ровно в одном месте (параметр целиком, член его пересечения или результат стрелки входа) и больше нигде не нужен, ничего не выводит:
  * `$1` выводится из других мест, а `$2` лишь проверяется на границу. Такой generic заменяется на `NoInfer<$1>` и не объявляется.
  */
 const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
@@ -222,12 +222,15 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     && type.members.some((member) => member.kind === 'generic' && member.id === id)
     && type.members.some((member) => member.kind !== 'generic' && getResolvedTypeGenerics(member).some((generic) => generic.id === slot)))
 
+  // Результат стрелки входа (`d: ((p0: $1) => $3)`): значение приходит в тело и дальше только проверяется на границу.
+  // Но если слот сам стоит входом (`c: $1`), он выводится из него как из ковариантного кандидата и уже не расширяется результатом: `extends` нужен.
+  const resulted = new Set(types.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'arrow' && member.result.kind === 'generic' ? [member.result.id] : []))
   const candidates = new Map<number, number>()
 
   for (const generic of declared) {
     const { upperBound } = generic
 
-    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && naked.has(generic.id) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
+    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && (naked.has(generic.id) || (resulted.has(generic.id) && !naked.has(upperBound.id))) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
       candidates.set(generic.id, upperBound.id)
     }
   }
