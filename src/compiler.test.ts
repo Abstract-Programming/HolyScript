@@ -809,6 +809,36 @@ Deno.test('Case 26 test', async () => {
     $a({ b: g, c: 1, d: g, e: 'x', f: (x: unknown) => 1 })()
     // @ts-expect-error d must be callable
     $a({ b: g, c: 1, d: 1, e: 'x', f: (x: unknown) => 1 })()
+
+    // c is a function: it must fit the first parameter of b and of d
+    $a({ b: (x: (n: number) => string) => 1, c: (n: number) => 'a', d: (x: (n: number) => string, y: number) => 1, e: 1 as number, f: (x: unknown) => 1 })()
+    // d may accept a wider return than c provides
+    $a({ b: (x: (n: number) => string) => 1, c: (n: number) => 'a', d: (x: (n: number) => string | number, y: number) => 1, e: 1 as number, f: (x: unknown) => 1 })()
+    // @ts-expect-error c must accept everything the first parameter of d accepts
+    $a({ b: (x: (n: number) => string) => 1, c: (n: 1) => 'a', d: (x: (n: number) => string, y?: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
+
+    // structural variants of the second parameter of d
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: unknown, ...y: Array<unknown>) => 1, e: 'x', f: (x: unknown) => 1 })()
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: unknown, y: readonly [number, string]) => 1, e: [1, 'x'] as const, f: (x: unknown) => 1 })()
+    // @ts-expect-error e must fit the second parameter of d
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: unknown, y: number) => 1, e: 'x', f: (x: unknown) => 1 })()
+
+    // object parameter of b and {} parameter of d both admit functions; c may be null
+    $a({ b: (x: object) => 1, c: (n: number) => 1, d: (x: {}, y?: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
+    $a({ b: (x: unknown) => 1, c: null, d: (x: null, y?: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
+    // @ts-expect-error c must be assignable to the intersection of both parameters
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: never, y?: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
+
+    // f receives b and d: a union parameter is enough as long as both fit into it
+    $a({ b: (x: unknown) => 'a' as string, c: 1 as number, d: (x: unknown, y?: unknown) => 'a' as string, e: 'x', f: (x: ((n: number) => string) | number) => 0 })()
+    // @ts-expect-error b and d must be assignable to the parameter of f
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: unknown, y?: unknown) => 1, e: 'x', f: (x: number) => 1 })()
+
+    // b is called with one argument and d with two
+    // @ts-expect-error b is called with a single argument
+    $a({ b: (x: unknown, y: unknown) => 1, c: 1 as number, d: (x: unknown, y?: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
+    // @ts-expect-error d is called with two arguments
+    $a({ b: (x: unknown) => 1, c: 1 as number, d: (x: unknown, y: unknown, z: unknown) => 1, e: 'x', f: (x: unknown) => 1 })()
   `)
 })
 
@@ -821,7 +851,7 @@ Deno.test('Case 27 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2, $3>(b: NoInfer<$1> & ((p0: $1 | $2, p1: $2 | $3) => unknown), c: NoInfer<$2>, d: NoInfer<$3>) => {
+    export const $a = <$1, $2>(b: NoInfer<$1> & ((p0: $1, p1: $2) => unknown), c: NoInfer<$1 & $2>, d: NoInfer<$2>) => {
       b(b, c);
       b(c, d);
     }
@@ -838,6 +868,22 @@ Deno.test('Case 27 test', async () => {
     $a((x: unknown, y: number) => 1, 1, 2)
     // @ts-expect-error b is called with itself
     $a((x: number, y: number) => 1, 1, 2)
+
+    // b is assignable to its own first parameter through object
+    const g = (x: number | object, y: string | number) => 0
+
+    $a(g, 1, 'x')
+    $a(g, 1, 2)
+    // @ts-expect-error c does not fit the first parameter
+    $a((x: object, y: {}) => 0, 1, 'x')
+    // @ts-expect-error the first parameter does not accept b itself
+    $a((x: number, y: unknown) => 0, 1, 'x')
+    // @ts-expect-error the second parameter does not accept d
+    $a((x: unknown, y: number) => 0, 1, 'x')
+    // optional, rest and tuple parameters stay valid
+    $a((x: unknown, y?: number) => 0, 1, 2)
+    $a((x: unknown, ...y: Array<unknown>) => 0, 1, 'x')
+    $a((x: unknown, y: readonly [number, string]) => 0, [1, 'x'] as const, [2, 'y'] as const)
   `)
 })
 
