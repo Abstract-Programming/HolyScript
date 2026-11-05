@@ -821,7 +821,7 @@ Deno.test('Case 27 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2, $3>(b: NoInfer<$1> & ((p0: $2, p1: $2 | $3) => unknown) & ((p0: $1, p1: $2 | $3) => unknown), c: $2, d: $3) => {
+    export const $a = <$1, $2, $3>(b: NoInfer<$1> & ((p0: $1 | $2, p1: $2 | $3) => unknown), c: NoInfer<$2>, d: NoInfer<$3>) => {
       b(b, c);
       b(c, d);
     }
@@ -834,6 +834,8 @@ Deno.test('Case 27 test', async () => {
 
   await assertAcceptsCallers(compiledSourceCode, `
     $a((x: unknown, y: unknown) => 1, 1, 'x')
+    // c and d are checked against b's parameters, not the other way round
+    $a((x: unknown, y: number) => 1, 1, 2)
     // @ts-expect-error b is called with itself
     $a((x: number, y: number) => 1, 1, 2)
   `)
@@ -1214,7 +1216,7 @@ Deno.test('Case 40 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       b: ((p0: $1) => unknown)
-      c: NoInfer<$1> & ((p0: $2) => ((p0: $1) => unknown)) & ((p0: $1) => ((p0: $1) => unknown))
+      c: NoInfer<$1> & ((p0: $1 | $2) => ((p0: $1) => unknown))
       d: NoInfer<$2> & ((p0: $3) => unknown)
       e: NoInfer<$3>
     }
@@ -1440,7 +1442,7 @@ Deno.test('Case 48 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: $1) => <$2, $3>(c: NoInfer<$2> & ((p0: $3, p1: $2 | $1) => unknown) & ((p0: $1, p1: $2 | $1) => unknown), d: $3) => {
+    export const $a = <$1>(b: $1) => <$2, $3>(c: NoInfer<$2> & ((p0: $3, p1: $2 | $1) => unknown) & ((p0: $1, p1: $2 | $1) => unknown), d: NoInfer<$3>) => {
       c(b, c);
       c(d, b);
     }
@@ -3833,8 +3835,8 @@ Deno.test('Case 162 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      c: NoInfer<$1> & ((p0: $2) => unknown) & ((p0: $1) => unknown)
-      d: NoInfer<$2> & ((p0: $1) => unknown) & ((p0: $2) => unknown)
+      c: NoInfer<$1> & ((p0: $2 | $1) => unknown)
+      d: NoInfer<$2> & ((p0: $1 | $2) => unknown)
     }
 
     export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
@@ -4547,7 +4549,7 @@ Deno.test('Case 185 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: $1 & ((p0: $2) => unknown), c: $2 & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2>(b: NoInfer<$1> & ((p0: $2) => unknown), c: NoInfer<$2> & ((p0: $1) => unknown)) => {
       b(c);
       c(b);
     }
@@ -5616,7 +5618,7 @@ Deno.test('Case 220 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $2)) => unknown), d: $1) => {
+    export const $a = <$1, $2>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $2)) => unknown), d: NoInfer<$1>) => {
       b((c: $2) => {
         return c;
       });

@@ -9,7 +9,7 @@ import { getDeeplyArrowExpressions } from './frontend/deeply-arrow-expressions.t
 import { getArrowToLetAssignments } from './frontend/arrow-to-let-assignment.ts'
 import { findDuplicateDeclarations } from './frontend/duplicate-declarations.ts'
 import { findDeclarationSelfUsages } from './frontend/declaration-self-usage.ts'
-import { negativePolarity, Polarity, positivePolarity } from './polarities.ts'
+import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from './polarities.ts'
 import { ArrowExpression, isArrowExpression, isLetDeclarator, RefExpression, Term } from './terms.ts'
 import { getNonAsyncArrowAwaits } from './frontend/non-async-arrow-awaits.ts'
 import { activeRoots, collectPositiveVars, collectVars, computeOwners, rankOf, Root } from './frontend/signatures/roots.ts'
@@ -361,9 +361,17 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const flowsOut = new Set<number>()
 
+    // На глубине владельца позитивные места в параметрах входов — потребители; вытекает результат стрелки и всё, что стоит позитивно в стрелке глубже владельца.
     for (const root of activeRoots(emittedRoots)) {
-      if (root.depth > 0) {
-        collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
+      const own = collectPositiveVars(root.typeGroup, root.polarity, new Set<number>())
+      const results = O.isSome(root.typeGroup.function) && isPositivePolarity(root.polarity) ? root.typeGroup.function.result.variables : new Set<number>()
+
+      for (const id of own) {
+        const depth = owners.get(id)?.depth ?? 0
+
+        if (root.depth > depth || (root.depth > 0 && results.has(id))) {
+          flowsOut.add(id)
+        }
       }
     }
 
