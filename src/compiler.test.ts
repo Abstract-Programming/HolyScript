@@ -729,13 +729,13 @@ Deno.test('Case 25 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5, $6> = {
+    export type $A<$1, $2, $3, $4, $5, $6, $7, $8> = {
       c: NoInfer<$1 & $2>
       d: $3 & ((p0: $1) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
-      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
+      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $7) => $8)) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4, $5, $6>($: $A<$1, $2, $3, $4, $5, $6>) => (b: ((p0: $4 | $3 | $6) => $5)) => {
+    export const $a = <$1, $2, $3, $4, $5, $6, $7, $8>($: $A<$1, $2, $3, $4, $5, $6, $7, $8>) => (b: ((p0: $3 | $6 | $4 | $7) => $5 & $8)) => {
       $.d($.c);
       $.e($.c);
       $.d(b);
@@ -760,6 +760,10 @@ Deno.test('Case 25 test', async () => {
     $a({ c: 1, d: f0, e: f2 })((x: any) => 'x')
     $a({ c: 1, d: f2, e: f0 })((x: any) => 'x')
     $a({ c: 1, d: f2, e: f2 })((x: any) => 'x')
+    // d feeds strings and e feeds booleans into b: b receives the union of both
+    declare const dStr: ((x: number) => unknown) & ((cb: (x: string) => string) => unknown) & ((x: any) => unknown)
+    declare const eBool: ((x: number) => unknown) & ((cb: (x: boolean) => string) => unknown) & ((x: any) => unknown)
+    $a({ c: 1, d: dStr, e: eBool })((x: any) => 'x')
     // @ts-expect-error d must accept a callback as well
     $a({ c: 1, d: f3, e: f3 })
     // @ts-expect-error c must be accepted by both d and e

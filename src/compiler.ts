@@ -21,6 +21,7 @@ import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitParams } from './frontend/signatures/split-params.ts'
+import { splitRelays } from './frontend/signatures/split-relays.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsTypes } from './frontend/signatures/traverse.ts'
@@ -253,7 +254,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const resultsSplit = splitResults(preSplit)
-    const { independent, roots: paramsSplit } = splitParams(resultsSplit)
+    const { independent: paramsIndependent, roots: paramsSplit } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -261,7 +262,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpUnionSplitSection(usage, collapsed, collapseRounds))
 
-    const { roots: finalRoots, slots } = introduceSlots(analyze(simplifiedRoots), computeOwners(simplifiedRoots), simplifiedRoots)
+    const { roots: slottedRoots, slots } = introduceSlots(analyze(simplifiedRoots), computeOwners(simplifiedRoots), simplifiedRoots)
+    // реле слотов создаются после всех упрощений: во внешнем корне они видны только через границы-формы, и упрощение приняло бы их за лишние
+    const { independent: relaysIndependent, roots: finalRoots, slots: slotRelays } = splitRelays(slottedRoots)
+    const independent = new Set([...paramsIndependent, ...relaysIndependent])
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
@@ -287,7 +291,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpBoundsSection(bounds))
 
-    const shapes = computeShapeBounds(emittedRoots, owners)
+    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
     const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes)]))
     // Тип входа по id его переменной. Глобал окружения — тот же параметр, только неявной внешней стрелки (глубина 0).
     // Убранная упрощением переменная входа в границе let — это именно его тип.

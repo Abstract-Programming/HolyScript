@@ -4,6 +4,7 @@ import { activeRoots, collectPositiveVars, collectVars, rankOf, Root } from './r
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
+import type { SlotRelays } from './split-relays.ts'
 
 // MODULE Shape bounds
 
@@ -20,11 +21,13 @@ export type ShapeBounds = {
   implied: ReadonlySet<object>
   /** generic'и, не попадающие в результат ни одной стрелки: вместо `extends` подставляется сама форма */
   inlined: ReadonlySet<number>
+  /** собственные реле слотов-форм, переданных в параметры разных функций */
+  slotRelays: ReadonlyMap<number, SlotRelays>
 }
 
 // SECTION Library
 
-export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<number, Root>): ShapeBounds => {
+export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<number, Root>, slotRelays: ReadonlyMap<number, SlotRelays> = new Map()): ShapeBounds => {
   const rank = rankOf(owners)
   const bounds = new Map<number, Array<TypeGroup>>()
   const implied = new Set<object>()
@@ -119,5 +122,5 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
   }
 
-  return { bounds, implied, inlined }
+  return { bounds, implied, inlined, slotRelays }
 }

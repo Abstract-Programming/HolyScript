@@ -6,6 +6,7 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
 import type { ShapeBounds } from './shape-bounds.ts'
+import type { SlotRelays } from './split-relays.ts'
 import { collectVars, type Root } from './roots.ts'
 import { ApplicableType } from '../../types.ts'
 
@@ -45,16 +46,18 @@ const collectReceivedVars = (root: Root): ReadonlySet<number> => {
  * колбэку. В них остаются только переменные, которых питает сам слот (свободные, без собственного источника у корня). Остальные (`$3` — это `c`) приходят из других мест
  * и объединяются с потоком провайдера лишь в параметре `b`, который объявлен глубже: ему они нужны, провайдеру нет.
  */
-const feedOnlyShape = (shape: TypeGroup, received: ReadonlySet<number>): TypeGroup => O.isNone(shape.function)
+const feedOnlyShape = (shape: TypeGroup, received: ReadonlySet<number>, relays: O.Option<SlotRelays>): TypeGroup => O.isNone(shape.function)
   ? shape
   : {
     ...shape,
     function: {
-      ...shape.function,
-      params: shape.function.params.map((param) => {
-        const free = Array.from(param.variables).filter((id) => !received.has(id))
+      // у слота, переданного в параметры разных функций, свои реле: параметры и результат только его
+      result: O.isSome(relays) ? { ...shape.function.result, variables: new Set([relays.result]) } : shape.function.result,
+      params: shape.function.params.map((param, k) => {
+        const own = O.isSome(relays) ? [relays.params[k] as number] : []
+        const free = own.length > 0 ? own : Array.from(param.variables).filter((id) => !received.has(id))
 
-        return free.length > 0 && free.length < param.variables.size ? { ...param, variables: new Set(free) } : param
+        return free.length > 0 && (own.length > 0 || free.length < param.variables.size) ? { ...param, variables: new Set(free) } : param
       }),
     },
   }
@@ -71,7 +74,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
     // слот, объявленный этим корнем, стоит в его собственной сигнатуре: форма подставляется в тип провайдера
     const received = state.owners.get(id) === state.root ? collectReceivedVars(state.root) : new Set<number>()
 
-    return resolvedIntersection(shapeBounds.map((shape) => emitGroup(state, received.size > 0 ? feedOnlyShape(shape, received) : shape, negativePolarity, true)))
+    return resolvedIntersection(shapeBounds.map((shape) => emitGroup(state, received.size > 0 ? feedOnlyShape(shape, received, state.shapes.slotRelays.get(id)) : shape, negativePolarity, true)))
   }
 
   // объявляем только то, что принадлежит этой стрелке; иначе это ссылка на generic внешней стрелки
