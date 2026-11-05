@@ -729,13 +729,13 @@ Deno.test('Case 25 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5> = {
-      c: NoInfer<$1>
-      d: $2 & ((p0: $1) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
-      e: $5 & ((p0: $1) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
+    export type $A<$1, $2, $3, $4, $5, $6> = {
+      c: NoInfer<$1 & $2>
+      d: $3 & ((p0: $1) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
+      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: ((p0: $3 | $2 | $5) => $4)) => {
+    export const $a = <$1, $2, $3, $4, $5, $6>($: $A<$1, $2, $3, $4, $5, $6>) => (b: ((p0: $4 | $3 | $6) => $5)) => {
       $.d($.c);
       $.e($.c);
       $.d(b);
@@ -749,6 +749,22 @@ Deno.test('Case 25 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const f0 = (x: any) => 0
+    const f2 = (x: number | ((y: number) => string)) => 0
+    const f3 = (x: number) => 0
+
+    $a({ c: 1, d: f0, e: f0 })((x: any) => 'x')
+    // d and e are different functions: each receives its own copy of c
+    $a({ c: 1, d: f0, e: f2 })((x: any) => 'x')
+    $a({ c: 1, d: f2, e: f0 })((x: any) => 'x')
+    $a({ c: 1, d: f2, e: f2 })((x: any) => 'x')
+    // @ts-expect-error d must accept a callback as well
+    $a({ c: 1, d: f3, e: f3 })
+    // @ts-expect-error c must be accepted by both d and e
+    $a({ c: 'x', d: f2, e: f2 })
+  `)
 })
 
 Deno.test('Case 26 test', async () => {

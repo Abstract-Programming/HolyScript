@@ -253,7 +253,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const resultsSplit = splitResults(preSplit)
-    const paramsSplit = splitParams(resultsSplit)
+    const { independent, roots: paramsSplit } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -265,7 +265,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
-    let absorbed = new Map([...computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots), ...slots])
+    let absorbed = new Map([...computeAbsorption(finalCooccurrences, computeOwners(finalRoots), finalRoots, independent), ...slots])
     let emittedRoots: ReadonlyArray<Root> = finalRoots
     let owners = computeOwners(finalRoots)
 

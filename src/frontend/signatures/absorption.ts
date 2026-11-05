@@ -106,7 +106,7 @@ const computeSymmetryColors = (roots: ReadonlyArray<Root>): Map<number, number> 
  * такой union — один «слот». Слотом остаётся самая внешняя переменная, остальные уходят из union'а и получают `extends` слота.
  * Без потерь: слот можно взять равным объединению.
  */
-export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<number, Root>, roots: ReadonlyArray<Root>): Map<number, number> => {
+export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<number, Root>, roots: ReadonlyArray<Root>, independent: ReadonlySet<number> = new Set()): Map<number, number> => {
   const rank = rankOf(owners)
 
   // слот должен выводиться контравариантно (из параметра колбэка), иначе `c: $1, d: $2 extends $1` не соберёт union из аргументов
@@ -140,7 +140,7 @@ export const computeAbsorption = (cooccurrences: Cooccurrences, owners: Map<numb
   for (const a of ids) {
     for (const b of ids) {
       // слот можно взять равным объединению, только если обе переменные инстанцируются одновременно, то есть на одной глубине
-      if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b)) {
+      if (a < b && colors.get(a) !== colors.get(b) && rank(a) === rank(b) && !independent.has(a) && !independent.has(b)) {
         const positiveA = cooccurrences.get(occurrenceKey(a, positivePolarity))
         const positiveB = cooccurrences.get(occurrenceKey(b, positivePolarity))
         const negativeA = cooccurrences.get(occurrenceKey(a, negativePolarity))

@@ -16,16 +16,28 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup }
 /**
  * Двойственно `splitResults`. Значение `c`, переданное в параметры разных функций-входов (`b(c)`, `e(c)`), удовлетворяет каждому из параметров: `c ≤ π₁`, `c ≤ π₂`, то есть `c ≤ π₁ ⊓ π₂`.
  * Общая переменная заставила бы функции иметь один и тот же параметр, а они разные. Каждому такому вхождению даём свою переменную, а негативные вхождения (сам `c`) становятся пересечением всех.
+ * `independent` — созданные переменные: параметры разных функций независимы, поэтому поглощать одну другой (union-слот) нельзя.
  * Параметр должен быть чистой переменной: union с другими источниками или форма означают, что поток объединяется там же, а не просто проверяется.
  * Разделяется только переменная, которая негативно стоит исключительно как сам вход, а позитивно — только в параметрах функций других входов того же корня:
  * результат функции или let образуют цикл потоков, а вход нашей собственной стрелки (другой корень) объединяет потоки, а не пересекает.
  */
-export const splitParams = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number> } => {
   const paramOccurrences = new Map<number, Array<Occurrence>>()
   const otherPositive = new Set<number>()
   const otherNegative = new Set<number>()
   const sources = new Map<number, Set<TypeGroup>>()
   const rootsOf = new Map<number, Set<Root>>()
+
+  // переменная, которой в негативной группе соседствует форма (функция, промис, итерируемое), в параметре даёт перегрузки, а не union с ней
+  const shaped = new Set<number>()
+
+  for (const root of activeRoots(roots)) {
+    walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+      if (!isPositivePolarity(polarity) && (O.isSome(group.function) || group.applications.size > 0)) {
+        group.variables.forEach((member) => shaped.add(member))
+      }
+    })
+  }
 
   for (const root of activeRoots(roots)) {
     const slots = O.toArray(root.typeGroup.function).flatMap((func) => func.params)
@@ -41,7 +53,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => 
           } else {
             otherNegative.add(id)
           }
-        } else if (direct.has(group) && group.variables.size === 1 && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function)) {
+        } else if (direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member))) {
           MA.add(paramOccurrences, id, { group, slot: direct.get(group) as TypeGroup })
         } else {
           otherPositive.add(id)
@@ -75,7 +87,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => 
   }
 
   if (split.size === 0) {
-    return roots
+    return { independent: new Set(), roots }
   }
 
   const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
@@ -97,5 +109,5 @@ export const splitParams = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => 
     return { ...mapped, primitives: group.primitives, variables }
   }, root.polarity)
 
-  return roots.map((root) => ({ ...root, typeGroup: rewrite(root) }))
+  return { independent: new Set(split.values().flatMap((ids) => ids)), roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })) }
 }
