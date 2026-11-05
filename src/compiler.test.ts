@@ -731,8 +731,8 @@ Deno.test('Case 25 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4, $5, $6, $7, $8> = {
       c: NoInfer<$1 & $2>
-      d: $3 & ((p0: $1) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
-      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $7) => $8)) => unknown)
+      d: $3 & ((p0: $1 | ((p0: $4) => $5)) => unknown)
+      e: $6 & ((p0: $2 | ((p0: $7) => $8)) => unknown)
     }
 
     export const $a = <$1, $2, $3, $4, $5, $6, $7, $8>($: $A<$1, $2, $3, $4, $5, $6, $7, $8>) => (b: ((p0: $3 | $6 | $4 | $7) => $5 & $8)) => {
@@ -853,7 +853,7 @@ Deno.test('Case 28 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       c: $1
-      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
+      d: ((p0: $1 | ((p0: $2) => $3)) => unknown)
     }
 
     export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2 | $1) => $3)) => {
@@ -2040,7 +2040,7 @@ Deno.test('Case 72 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      e: ((p0: $1) => $2) & ((p0: ((p0: $1) => $2)) => $2)
+      e: ((p0: $1 | ((p0: $1) => $2)) => $2)
     }
 
     export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
@@ -4854,7 +4854,7 @@ Deno.test('Case 196 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1) => $1) & ((p0: ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => $1)) => {
+    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1 | ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => NoInfer<$1>)) => {
       b(async (c: Promise<$3>) => (await c));
       b(b(async (c: $2) => {
         (await c);
@@ -5618,7 +5618,7 @@ Deno.test('Case 220 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $2)) => unknown), d: NoInfer<$1>) => {
+    export const $a = <$1, $2>(b: ((p0: $1 | ((p0: $2) => $2)) => unknown), d: NoInfer<$1>) => {
       b((c: $2) => {
         return c;
       });

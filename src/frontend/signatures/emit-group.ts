@@ -127,10 +127,13 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
     && shapes.every((shape) => O.isNone(shape.function))
     && own.every((S.hasCR(appVars)))
 
-  // остаток — лишь собственные переменные самой функции-входа (`b: $1 & ((p0: $1 | $2) => …)`): они не инстанцируются из аргументов, перегрузки не нужны
-  const onlyNaked = rest.length > 0 && rest.every((id) => naked.has(id)) && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0
+  // TS при выводе сокращает union на совпавших членах: свою переменную от остатка отделяет только совпадение с уже зафиксированным членом
+  // (чужая переменная, примитив, конструктор). Собственные переменные самой функции-входа и форма-колбэк так не сокращаются: union остаётся union'ом.
+  // слот, подставленный формой-колбэком (`$11 ≥ b`), совпадает с функцией аргумента целиком: остатка от него переменной не достаётся
+  const callbackOnly = (id: number) => (state.shapes.bounds.get(id) ?? []).every((shape) => O.isSome(shape.function) && shape.primitives.size === 0 && shape.applications.size === 0)
+  const matched = rest.some((id) => !isOwn(id) || (state.shapes.inlined.has(id) && !callbackOnly(id))) || param.primitives.size > 0 || param.applications.size > 0
 
-  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || onlyNaked || (rest.length === 0 && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0)) {
+  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || !matched) {
     return [emitGroup(state, param, polarity)]
   }
 
@@ -185,7 +188,7 @@ export const emitGroup = (state: EmitState, group: TypeGroup, polarity: Polarity
   // `V extends F` уже влечёт `V & F`: форму, равную границе-форме переменной этой группы, не повторяем
   const boundShapes = isPositivePolarity(polarity) || keepImplied
     ? []
-    : Array.from(group.variables).filter((id) => !state.shapes.inlined.has(id)).flatMap((id) => state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true))
+    : Array.from(group.variables).filter((id) => !state.shapes.inlined.has(id)).flatMap((id) => (state.shapes.bounds.get(id) ?? [])).map((shape) => emitGroup(state, shape, negativePolarity, true))
 
   const notImplied = (type: ResolvedType) => !boundShapes.some((shape) => resolvedTypesEqual(shape, type))
 
