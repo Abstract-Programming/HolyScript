@@ -206,6 +206,41 @@ const getSignature = (type: Type, state: CodegenData) => {
 }
 
 /** generic'и в контравариантных местах типа (параметры стрелок, в том числе у результата-стрелки): их выводит передаваемый колбэк. */
+/** Generic'и, стоящие непосредственно параметром стрелки или её результата-стрелки (не внутри колбэка-параметра: его результат — источник вывода) */
+const getDirectParamGenerics = (type: ResolvedType): Array<number> => {
+  switch (type.kind) {
+    case 'arrow': {
+      return [...type.params.flatMap(getNakedGenerics), ...getDirectParamGenerics(type.result)]
+    }
+
+    case 'union':
+    case 'intersection': {
+      return type.members.flatMap(getDirectParamGenerics)
+    }
+
+    default: {
+      return []
+    }
+  }
+}
+
+const getNakedGenerics = (type: ResolvedType): Array<number> => {
+  switch (type.kind) {
+    case 'generic': {
+      return [type.id]
+    }
+
+    case 'union':
+    case 'intersection': {
+      return type.members.flatMap(getNakedGenerics)
+    }
+
+    default: {
+      return []
+    }
+  }
+}
+
 const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<number> => {
   switch (type.kind) {
     case 'generic': {
@@ -284,6 +319,11 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   const slotOccurrences = [...substituted, ...declared.filter((generic) => !state.noInfer.has(generic.id)).map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
   const consumers = new Map<number, number>()
 
+  // `b: $1 & ((p0: $1) => unknown)`: вход принимает сам себя, его голое вхождение лишь проверяется, а выводится $1 из параметра
+  const isSelfApplied = (id: number) => substituted.some((type) => type.kind === 'intersection'
+    && type.members.some((member) => member.kind === 'generic' && member.id === id)
+    && type.members.some((member) => member.kind === 'arrow' && getDirectParamGenerics(member).includes(id)))
+
   for (const type of substituted) {
     for (const id of contravariantGenerics(type, true)) {
       consumers.set(id, (consumers.get(id) ?? 0) + 1)
@@ -296,7 +336,7 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
     const count = substitutedCovariants.filter((covariant) => covariant.id === id).length
     const consumersCount = consumers.get(id) ?? 0
 
-    if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && !state.flowsOut.has(id) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
+    if (count > 0 && consumersCount > 0 && isResolvedUnknown(generic.upperBound) && (!state.flowsOut.has(id) || isSelfApplied(id)) && slotOccurrences.filter((occurrence) => occurrence.id === id).length === count + consumersCount) {
       for (const { node } of own) {
         if (!shared.has(node)) {
           state.checkOnly.add(node)
