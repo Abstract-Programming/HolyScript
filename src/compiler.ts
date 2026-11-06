@@ -254,7 +254,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const resultsSplit = splitResults(preSplit)
-    const { independent: paramsIndependent, roots: paramsSplit } = splitParams(resultsSplit)
+    const { independent: paramsIndependent, roots: paramsSplit, extended } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -287,7 +287,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpCooccurrencesSection(finalCooccurrences))
     dump(dumpAbsorbedSection(absorbed))
 
-    const bounds = computeBounds(finalCooccurrences, owners, absorbed)
+    const bounds = computeBounds(finalCooccurrences, owners, absorbed, extended)
 
     dump(dumpBoundsSection(bounds))
 

@@ -9,7 +9,7 @@ import { rankOf, Root } from './roots.ts'
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map()): Map<number, ReadonlyArray<Atom>> => {
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map(), extended: ReadonlyMap<number, ReadonlyArray<number>> = new Map()): Map<number, ReadonlyArray<Atom>> => {
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
   const bounds = new Map<number, ReadonlyArray<Atom>>()
 
@@ -39,7 +39,8 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
     })
 
     const slot = absorbed.get(id)
-    const all = O.isSome(slot) && !atoms.includes(variableAtom(slot)) ? [...atoms, variableAtom(slot)] : atoms
+    const slots = [...(O.isSome(slot) && !atoms.includes(variableAtom(slot)) ? [variableAtom(slot)] : []), ...(extended.get(id) ?? []).map(variableAtom).filter((atom) => !atoms.includes(atom))]
+    const all = [...atoms, ...slots]
 
     if (all.length > 0) {
       bounds.set(id, all)

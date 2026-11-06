@@ -1147,12 +1147,12 @@ Deno.test('Case 28 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
-      c: NoInfer<$1> & $2
-      d: ((p0: $1) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
+    export type $A<$1 extends $2, $2, $3, $4> = {
+      c: $1
+      d: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3 | $2) => $4)) => {
+    export const $a = <$1 extends $2, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3 | $1) => $4)) => {
       $.d($.c);
       b($.c);
       $.d(b);
