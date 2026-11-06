@@ -1147,12 +1147,12 @@ Deno.test('Case 28 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: $1
-      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
+    export type $A<$1, $2, $3, $4> = {
+      c: NoInfer<$1> & $2
+      d: ((p0: $1) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2 | $1) => $3)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3 | $2) => $4)) => {
       $.d($.c);
       b($.c);
       $.d(b);
@@ -1163,6 +1163,22 @@ Deno.test('Case 28 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    // c is a source for b as well: b only has to accept c, not everything d accepts
+    const c = 1 as number
+    const d = (x: number | ((y: number) => string)) => 0
+    const b = (x: number) => 'a' as string
+
+    $a({ c, d })(b)
+
+    // @ts-expect-error b must accept c
+    $a({ c, d })((x: string) => 'a' as string)
+    // @ts-expect-error d must accept c
+    $a({ c: 'x' as string, d })((x: unknown) => 'a' as string)
+    // @ts-expect-error d must accept a callback as well
+    $a({ c, d: (x: number) => 0 })((x: unknown) => 'a' as string)
+  `)
 })
 
 Deno.test('Case 29 test', async () => {

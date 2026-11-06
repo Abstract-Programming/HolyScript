@@ -24,6 +24,7 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup }
 export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number> } => {
   const paramOccurrences = new Map<number, Array<Occurrence>>()
   const otherPositive = new Set<number>()
+  const nonParamPositive = new Set<number>()
   const otherNegative = new Set<number>()
   const sources = new Map<number, Set<TypeGroup>>()
   const rootsOf = new Map<number, Set<Root>>()
@@ -57,6 +58,10 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
           MA.add(paramOccurrences, id, { group, slot: direct.get(group) as TypeGroup })
         } else {
           otherPositive.add(id)
+
+          if (!direct.has(group)) {
+            nonParamPositive.add(id)
+          }
         }
       }
     })
@@ -64,6 +69,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
   const fresh = new Map<TypeGroup, Map<number, number>>()
   const split = new Map<number, ReadonlyArray<number>>()
+  const retained = new Set<number>()
 
   let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
 
@@ -71,8 +77,15 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     const own = sources.get(id) ?? new Set<TypeGroup>()
 
     // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
-    if (otherPositive.has(id) || otherNegative.has(id) || own.size === 0 || (rootsOf.get(id)?.size ?? 0) !== 1 || new Set(occurrences.map(({ slot }) => slot)).size < 2 || occurrences.some(({ slot }) => own.has(slot))) {
+    // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
+    const flowsOn = otherPositive.has(id) && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) > 1
+
+    if (!flowsOn && (otherPositive.has(id) || otherNegative.has(id) || own.size === 0 || (rootsOf.get(id)?.size ?? 0) !== 1 || new Set(occurrences.map(({ slot }) => slot)).size < 2) || occurrences.some(({ slot }) => own.has(slot))) {
       continue
+    }
+
+    if (flowsOn) {
+      retained.add(id)
     }
 
     const ids = occurrences.map(({ group }) => {
@@ -101,8 +114,14 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
         variables.add(id)
       } else if (!isPositivePolarity(polarity)) {
         ids.forEach((newId) => variables.add(newId))
+
+        if (retained.has(id)) {
+          variables.add(id)
+        }
       } else if (O.isSome(own) && own.has(id)) {
         variables.add(own.get(id) as number)
+      } else if (retained.has(id)) {
+        variables.add(id)
       }
     }
 
