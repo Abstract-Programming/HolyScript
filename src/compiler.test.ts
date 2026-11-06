@@ -1178,6 +1178,190 @@ Deno.test('Case 28 test', async () => {
     $a({ c: 'x' as string, d })((x: unknown) => 'a' as string)
     // @ts-expect-error d must accept a callback as well
     $a({ c, d: (x: number) => 0 })((x: unknown) => 'a' as string)
+
+    // object shapes that do not conflict: c is a member of the value union of d
+    const bA1 = (x: { a: number }) => 'a' as string
+    const cA1 = { a: 1 } as { a: number }
+    const dA1 = (x: { a: number } | ((y: { a: number }) => string)) => 0
+
+    $a({ c: cA1, d: dA1 })(bA1)
+
+    // extra properties do not restrict c
+    const bA2 = (x: { a: number }) => 'a' as string
+    const cA2 = { a: 1, b: 2 } as { a: number, b: number }
+
+    $a({ c: cA2, d: dA1 })(bA2)
+
+    // the same for the shape { b }
+    const bA3 = (x: { b: string }) => 1 as number
+    const cA3 = { b: 'x' } as { b: string }
+    const dA3 = (x: { b: string } | ((y: { b: string }) => number)) => 0
+
+    $a({ c: cA3, d: dA3 })(bA3)
+
+    // { a } as the value member, { a, b } as the parameter of the callback member
+    const bA4 = (x: { a: number, b: string }) => 'a' as string
+    const cA4 = { a: 1, b: 'x' } as { a: number, b: string }
+    const dA4 = (x: { a: number } | ((y: { a: number, b: string }) => string)) => 0
+
+    $a({ c: cA4, d: dA4 })(bA4)
+
+    // an empty object fits an optional property
+    const bA5 = (x: { a?: number }) => 'a' as string
+    const cA5 = {} as {}
+    const dA5 = (x: { a?: number } | ((y: { a?: number }) => string)) => 0
+
+    $a({ c: cA5, d: dA5 })(bA5)
+
+    // a nested shape
+    const bA6 = (x: { a: { b: number } }) => 'a' as string
+    const cA6 = { a: { b: 1 } } as { a: { b: number } }
+    const dA6 = (x: { a: { b: number } } | ((y: { a: { b: number } }) => string)) => 0
+
+    $a({ c: cA6, d: dA6 })(bA6)
+
+    // Imprecisions of the current signature: the rows below are valid calls that it
+    // rejects, so they carry a directive until the signature is fixed.
+    // d accepts a value only, so $3 and $4 are never inferred and default to unknown
+    const bB1 = (x: number) => 'a' as string
+    const cB1 = 1 as number
+    const dB1 = (x: unknown) => 0
+
+    // @ts-expect-error imprecision: b is forced to accept unknown
+    $a({ c: cB1, d: dB1 })(bB1)
+
+    const bB2 = (x: object) => 'a' as string
+    const cB2 = (n: number) => 1
+    const dB2 = (x: object) => 0
+
+    // @ts-expect-error imprecision: b is forced to accept unknown
+    $a({ c: cB2, d: dB2 })(bB2)
+
+    const bB3 = (x: {}) => 'a' as string
+    const cB3 = 1 as number
+    const dB3 = (x: {}) => 0
+
+    // @ts-expect-error imprecision: b is forced to accept unknown
+    $a({ c: cB3, d: dB3 })(bB3)
+
+    const bB4 = (x: Function) => 'a' as string
+    const cB4 = (n: number) => 1
+    const dB4 = (x: Function) => 0
+
+    // @ts-expect-error imprecision: b is forced to accept unknown
+    $a({ c: cB4, d: dB4 })(bB4)
+
+    // a callable member restores the inference in either position
+    const bB5 = (x: unknown) => 'a' as string
+    const cB5 = 1 as number
+    const dB5 = (x: unknown) => 0
+
+    $a({ c: cB5, d: dB5 })(bB5)
+
+    const bB6 = (x: string | number) => true
+    const cB6 = 1 as number
+    const dB6 = (x: number | ((y: string) => boolean)) => 0
+
+    $a({ c: cB6, d: dB6 })(bB6)
+
+    const bB7 = (x: string | number) => true
+    const cB7 = 1 as number
+    const dB7 = (x: ((y: string) => boolean) | number) => 0
+
+    $a({ c: cB7, d: dB7 })(bB7)
+
+    // a union of callback members: $3 and $4 come from the first member only
+    const bC1 = (x: unknown) => true
+    const cC1 = (y: number) => 'a' as string
+    const dC1 = (x: ((y: number) => string) | ((y: number) => boolean)) => 0
+
+    // @ts-expect-error imprecision: b is forced to return string, the return of the first member
+    $a({ c: cC1, d: dC1 })(bC1)
+
+    const bC2 = (x: unknown) => 'a' as string
+    const cC2 = (y: number) => 'a' as string
+    const dC2 = (x: ((y: number) => boolean) | ((y: number) => string)) => 0
+
+    // @ts-expect-error imprecision: b is forced to return boolean, the return of the first member
+    $a({ c: cC2, d: dC2 })(bC2)
+
+    const bC3 = (x: unknown) => 'a' as string
+    const cC3 = (y: number) => 'a' as string
+    const dC3 = (x: ((y: string) => number) | ((y: number) => string)) => 0
+
+    // @ts-expect-error imprecision: $3 and $4 are taken from the first member only
+    $a({ c: cC3, d: dC3 })(bC3)
+
+    // b may match the first member instead
+    const bC4 = (x: unknown) => true
+    const cC4 = (y: number) => 'a' as string
+    const dC4 = (x: ((y: number) => boolean) | ((y: number) => string)) => 0
+
+    $a({ c: cC4, d: dC4 })(bC4)
+
+    const bC5 = (x: unknown) => 1 as number
+    const cC5 = (y: number) => 'a' as string
+    const dC5 = (x: ((y: number) => string) | ((y: number) => boolean)) => 0
+
+    // @ts-expect-error b must match the return of one of the members
+    $a({ c: cC5, d: dC5 })(bC5)
+
+    // an intersection of callback members: $3 and $4 come from the last member only
+    const bD1 = (x: unknown) => 'a' as string
+    const cD1 = (v: number | boolean) => 'a' as string
+    const dD1 = (x: ((y: number) => string) & ((z: boolean) => string)) => 0
+
+    // @ts-expect-error imprecision: d must accept the callback (p0: boolean) => string of its last member
+    $a({ c: cD1, d: dD1 })(bD1)
+
+    const bD2 = (x: unknown) => 'a' as string
+    const cD2 = (v: number | boolean) => 'a' as string
+    const dD2 = (x: ((z: boolean) => string) & ((y: number) => string)) => 0
+
+    // @ts-expect-error imprecision: d must accept the callback (p0: number) => string of its last member
+    $a({ c: cD2, d: dD2 })(bD2)
+
+    const bD3 = (x: unknown) => { throw new Error() }
+    const cD3 = (y: number) => { throw new Error() }
+    const dD3 = (x: ((y: number) => string) & ((y: number) => boolean)) => 0
+
+    // @ts-expect-error imprecision: d must accept the callback (p0: number) => boolean of its last member
+    $a({ c: cD3, d: dD3 })(bD3)
+
+    // identical members keep the intersection valid
+    const bD4 = (x: unknown) => 'a' as string
+    const cD4 = (y: number) => 'a' as string
+    const dD4 = (x: ((y: number) => string) & ((y: number) => string)) => 0
+
+    $a({ c: cD4, d: dD4 })(bD4)
+
+    // a null value member
+    const bE1 = (x: number | null) => 'a' as string
+    const cE1 = null
+    const dE1 = (x: null | ((y: number) => string)) => 0
+
+    $a({ c: cE1, d: dE1 })(bE1)
+
+    // a callback member with a void result
+    const bE2 = (x: number | ((y: number) => string)) => 1 as number
+    const cE2 = (y: number) => 'a' as string
+    const dE2 = (x: (y: number) => void) => 0
+
+    $a({ c: cE2, d: dE2 })(bE2)
+
+    // a rest parameter in the callback member
+    const bE3 = (x: unknown) => 'a' as string
+    const cE3 = (...y: Array<number>) => 'a' as string
+    const dE3 = (x: (...y: Array<number>) => string) => 0
+
+    $a({ c: cE3, d: dE3 })(bE3)
+
+    const bE4 = (x: null) => 'a' as string
+    const cE4 = null
+    const dE4 = (x: null | ((y: number) => string)) => 0
+
+    // @ts-expect-error b must accept number, d calls it with a number
+    $a({ c: cE4, d: dE4 })(bE4)
   `)
 })
 
