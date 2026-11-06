@@ -19,15 +19,17 @@ In scope:
 
 Out of scope, never probe and never report:
 
-- generic functions (`<T>(x: T, y: T) => ...` and anything rank-1 or higher);
+- generic parameters — `b`, `c` or `d` declared as a generic function (`<T>(x: T, y: T) => ...`) or anything rank-1 or higher. The probed `$a` itself is generic in every services-object test (`<$1>($: $A<$1>) => (b: $1) => ...`); that is the normal case, not an exclusion;
 - overload sets;
 - `this` parameters;
 - untyped lambdas (unannotated parameters);
 - inputs of type `any` anywhere in `b`, `c`, `d` (a candidate case whose declaration mentions `any` is dropped);
 - mismatches that come from TypeScript semantics unrelated to the signature's inference, not from the signature shape itself;
-- arity leniency: a callee whose parameter count (required plus optional) is below the arity of the call the body performs. TypeScript's assignability ignores extra parameters, so a zero-parameter `f` is accepted for `(p0: $1) => unknown` while the body line `f(b)` fails with `Expected 0 arguments, but got 1.` (`TS2554`). The runtime is unaffected — JavaScript drops extra arguments — and the error exists only at the direct call in the body. This is the most frequent false positive on signatures built from plain call signatures, so it is never reported as a finding. A tuple rest does not fix it: `(...args: [p0: $1]) => unknown` still accepts a zero-parameter function. Measured boundary (case 26 of `src/compiler.test.ts`): reproduced for `b` with 0 parameters, `d` with 0 or 1 parameter where the body passes 2, `f` with 0; not reproduced for more parameters than the call has (such a callee is not assignable at all), for rest parameters, or for exactly the call arity.
+- arity leniency: a callee whose parameter count (required plus optional) is below the arity of the call the body performs. TypeScript's assignability ignores extra parameters, so a zero-parameter `f` is accepted for `(p0: $1) => unknown` while the body line `f(b)` fails with `Expected 0 arguments, but got 1.` (`TS2554`). The runtime is unaffected — JavaScript drops extra arguments — and the error exists only at the direct call in the body. This is the most frequent false positive on signatures built from plain call signatures, so it is never reported as a finding. A tuple rest does not fix it: `(...args: [p0: $1]) => unknown` still accepts a zero-parameter function. Measured boundary (case 26 of `src/compiler.test.ts`): reproduced for `b` with 0 parameters, `d` with 0 or 1 parameter where the body passes 2, `f` with 0; not reproduced for more parameters than the call has (such a callee is not assignable at all), for rest parameters, or for exactly the call arity. It also reproduces for the expected type of a callback member: an arm `(p0: never) => unknown` is not assignable to a zero-arity member `() => void`, so the defaulted arm makes `d` itself rejected (case 25, `arm-zero-arity`). A message about that arm is the same ground rule, not a finding.
 
-Note on the last point: TypeScript's own assignability rules (for example `{}` accepting primitives, `unknown` accepting everything, or arity leniency) are the ground rules, not defects. What is a defect is a disagreement between the signature and the implementation body once both are checked against concrete values.
+Note on ground rules: TypeScript's own assignability rules (for example `{}` accepting primitives, `unknown` accepting everything, or arity leniency) are the ground rules, not defects; a defect is only a disagreement between the signature and the implementation body on concrete values (see the ground-truth section).
+
+Intersection normalization is excluded by project policy, not a finding, and it must never be probed or reported even when `tsc` disagrees. The excluded phenomenon: a parameter typed `$1 & $2` is instantiated into a real intersection, and TypeScript reduces that intersection to `never` wherever two constituents disagree on a literal-typed property, while the body checks the value against each parameter separately and accepts it. Conflicts of literal-typed properties (`{ p: 1 }` against `{ p: 2 }`, values typed or asserted as `never`) are simply not tested. Measured (case 2 of `src/compiler.test.ts`): with `c: (x: { p: 1 }) => 0`, `d: (x: { p: 2 }) => 0` and `b` declared `{ p: 1 } as { p: never }`, the signature rejects with `The intersection '{ p: 1; } & { p: 2; }' was reduced to 'never' because property 'p' has conflicting types in some constituents.` Recognition matters, because the distributed form `(A | B) & (C | D)` does not name `never` in its message: it reports a union of intersections instead, and `NoInfer` placement flips the verdict (`NoInfer<$1 & $2>` is applied after distribution, `NoInfer<$1> & NoInfer<$2>` keeps the two checks apart). Neither message is a reason to change a signature.
 
 A verdict is never predicted, only read from the run. Intuition about union-valued callees fails regularly: calling a union of functions whose parameter types are identical is allowed, and its return type is the union of the returns, so such a case is green even when the members disagree on what they return.
 
@@ -54,12 +56,17 @@ Classification:
 | rejected | ok | **unsoundness** — the signature accepts a call the implementation breaks on |
 | rejected | rejected | consistent |
 
+A case whose direct calls fail for a reason unrelated to the signature is worthless: it shows as `rejected | rejected` and silently counts as consistent. Measured traps: `const c: { p: never } = { p: 1 as never }` is an invalid assertion (`TS2352`), not a signature check; `b = () => 0` together with a body line `b(d)` gives `TS2554`, so a parameterless `b` has to be written `b = (x?: unknown) => 0`; `number` is not assignable to `object`, so `b = (x: object) => …` does not fit a callback parameter typed `p0 = number`; `c` outside `p0`, or inside only one of the two unions, fails the truth before the signature is involved. Read the `direct` column message before spending a variant on a row.
+
+The declarations above and the variant call must name the same values. A value written inline at the call site is contextually typed by the signature, while the same arrow declared with `const` is not: `$a({ c, d })((n: number) => 'a')` keeps the literal return `'a'`, but `const b = (n: number) => 'a'` widens it to `string`. Inlining in the variant what the truth block declares compares two different types and reports a false verdict. Either reference one declared value from both blocks or annotate it in both places.
+
 ## Procedure
 
-1. Extract the signature under test from the test's `expectedOutput` block. Turn `export const $a = <...>(...) => { ... }` into a `declare const $a: <...>(...) => <return>` with the same type; the implementation is not needed, only the call-site checking is.
+1. Extract the signature under test from the test's `expectedOutput` block. Turn `export const $a = <...>(...) => { ... }` into a `declare const $a: <...>(...) => <return>` with the same type.
+1a. Typecheck the emitted module as well, not only the call sites: the type alias, the body and a caller, for every candidate. A call-site-only probe approves signatures whose body stops compiling. Measured: a service typed as an intersection of unions (`c: NoInfer<$1 | ((p0: $4) => $5)> & NoInfer<$2 | ((p0: $7) => $8)>`) scored 27/27 on call sites and then failed the module with `Argument of type '… & …' is not assignable to parameter of type '$1 | ((p0: $4) => $5)'` (`TS2345`) at the body line `$.d($.c)`. The emitted signature is checked in two places, so a candidate must survive both.
 2. Read the test body to learn which argument goes to which parameter position, and write the ground-truth call lines accordingly.
-3. Rewrite the `CONFIG` of `scripts/probe.mjs` for this test: the signature variants, the lines the compiled body performs (`truth`), and one case per candidate input set (`decls` is emitted verbatim, so the number of declared values is not fixed and the call lines live in the config).
-4. Run it. Read the per-case table, then the mismatch list. Prediction before the run is not a step: a guessed verdict costs a run and is often wrong.
+3. Rewrite the `CONFIG` of `scripts/probe.mjs` for this test: one variant per candidate signature, one `truth` line per call the compiled body performs, one case per candidate input set. The field-level rules are listed in the bundled-script section.
+4. Run it. Read the per-case table, then the mismatch list.
 5. Shrink every mismatch to the minimal declarations that still disagree, and determine the boundary: which neighbouring variants reproduce the phenomenon and which do not. A finding without a boundary is not a finding.
 6. Only after the user approves a signature change, edit the test: `expectedOutput` plus the `assertAcceptsCallers` additions (see below).
 
@@ -89,7 +96,7 @@ const a = (b) => {
 }
 ```
 
-Here `truth` is `['c(b)', 'd(c)']`, a variant call is `$a({ c, d })(b)`, and a case declares `b`, `c`, `d` but the compiled signature may name them differently in its type parameters.
+Here `truth` is `['c(b)', 'd(c)']`, a variant call is `$a({ c, d })(b)`, and a case declares `b`, `c`, `d` but the compiled signature may name them differently in its type parameters. A curried signature fixes its type parameters at the first call, so `b` is never an inference site there: it is a plain assignability check against the already instantiated type. Measured on case 1 of `src/compiler.test.ts`: adding `NoInfer` to `b` changed none of 14 verdicts.
 
 A single run covers one shape. When both shapes need probing, run the script twice with different configs.
 
@@ -103,7 +110,7 @@ Observed axes, not a checklist — re-derive the axes from the shape under probe
 - the return type of `b` — it changes inference, so vary it (`0`, `{ m: 1 }`, `(n: number) => string`);
 - `c` and `d` values: literal (`1`, `'x'`) versus widened (`1 as number`, `'x' as string`), objects, functions, tuples, arrays, `null`, `undefined`;
 - structural variants of the parameters: optional (`y?: number`), rest (`...y: Array<unknown>`), tuples and readonly tuples;
-- arity: do not spend a run on it. The boundary is fixed and listed in the hard scope above; a grid of 0/1/2/3-parameter callees only re-derives the arity-leniency exclusion.
+- arity: do not spend a run on it — the boundary is fixed in the hard scope above, so a grid of 0/1/2/3-parameter callees only re-derives the same exclusion.
 
 One axis per run, and always include the triples that are already green in the test: those prove a candidate signature does not lose ground while it buys precision.
 
@@ -130,7 +137,7 @@ When the run finds no mismatch, or only arity-leniency ones, report instead:
 
 1. **No finding**: the axes the grid covered and the counter split per variant (correct calls accepted, incorrect calls rejected).
 2. Why the signature is already inference-consistent: for each type parameter, the position it is inferred from and how that matches the calls the body performs. Example: `$2` from `b`'s `p0`, `$3` from `d`'s `p0`, `$4` from `d`'s `p1`, `$1` from `f`'s `p0`, with `c: NoInfer<$2 & $3>` and `e: NoInfer<$4>` checked against exactly the positions the body uses.
-3. The arity rows, named as ground rules, with the measured boundary table.
+3. The arity rows, named as ground rules, with the boundary already measured in the hard scope.
 4. What is still not covered.
 
 Do not manufacture a counterexample to fill the first template.
@@ -145,9 +152,12 @@ Change `expectedOutput` to the approved signature, then extend `assertAcceptsCal
 
 Every added line must come from the verification run: no line is written by hand without a `tsc` result behind it.
 
-- Copy declarations exactly as they were probed. Rewriting `'a'` into `'a' as string` or `1` into `1 as number` changes the checked types and voids the rule above; re-run the probe with the final text instead of reformatting.
+- Rewriting a probed declaration (`'a'` into `'a' as string`, `1` into `1 as number`) changes the checked types, so copy it verbatim; re-run the probe with the final text instead of reformatting (same-values rule above).
 - The callers string goes through `prepareExpectedOutput`, which strips four leading spaces from every line: added lines carry the same four-space indentation as their neighbours.
-- The test file itself is not run to confirm the edit (repository rule). The `tsc` run on the probe file is the verification; the assembled test is checked by review.
+- The edit is confirmed by compiling the assembled block, not by running the test (see procedure): extract both template strings from the test, apply `prepareExpectedOutput` to both, and run `tsc` on the result twice — with the directives it must exit 0 (an unused directive is `TS2578`), and without them it must report errors on exactly the directive lines. Then read each message and check it matches its comment.
+- One row, one reason. If a row is invalid twice (for example both `c` and `b` are wrong), the reported error may come from the other cause and the comment turns into a lie; make every `@ts-expect-error` row fail only for the reason it names. Measured on case 25: three of eight new rows at first failed for the wrong cause and had to be rewritten.
+- All declarations in `assertAcceptsCallers` share a single module scope, so every added family needs its own identifiers (`bE1`/`cE1`/…); reusing `b`/`c` is `TS2451`. Renaming does not change the checked types, unlike rewriting a declaration.
+- Re-read `expectedOutput` right before editing: it may have changed since the probe ran, and a probe against a stale shape verifies nothing.
 
 ## Bundled script
 
@@ -157,11 +167,16 @@ Every added line must come from the verification run: no line is written by hand
 node .agents/skills/signature-probing/scripts/probe.mjs
 ```
 
-It writes `/tmp/signature-probe.ts` and `/tmp/signature-probe-tsc.log`, runs `tsc` with `--noEmit --strict --skipLibCheck --target esnext --ignoreConfig` from `/tmp`, and prints one row per case with `direct` and each signature variant.
+It writes `/tmp/signature-probe.ts` and `/tmp/signature-probe-tsc.log`, runs `tsc` on it from `/tmp`, and prints one row per case with `direct` and each signature variant.
+
+A case may carry its own `call` line, which overrides `variants[].call`; use it when the truth block and the caller have to name the same declarations.
+
+Variant declarations share one scope, so every variant must declare a distinct identifier: two variants declaring `$a` produce `TS2342 Cannot redeclare block-scoped variable` at the top of the file, which maps to no case, and the second column silently re-tests the first signature. The script refuses to start when it finds such a collision.
+
+`declare const` is legal only at top level: inside a case block it yields `TS1184 Modifiers cannot appear here`, and the case shows as `rejected` in every column even when the truth is fine. Give such values a typed initializer instead, for example `const c: ((x: number) => unknown) | ((x: string) => unknown) = (x: unknown) => 0`.
+
+`isOutOfScope` matches `\bany\b` in the declarations, so `(x: any) => 0` initializers make rows disappear (the scope rule itself is listed above); read the `dropped as out of scope` line before the counters. `unknown`-typed initializers and `as`-assertions keep the row.
 
 Multi-line `decl`/`decls` entries are allowed: the script splits every body entry on newlines while recording block boundaries, so diagnostics stay attributable to one case. Keep that split if you rewrite the script — recording `lines.length` for an entry containing newlines silently misattributes diagnostics to neighbouring cases.
 
-Two environment details the script relies on, keep them if you rewrite it:
-
-- `cwd` must be a directory without `tsconfig.json`, and `--ignoreConfig` must be passed — otherwise `tsc` stops with `TS5112` because the repository has a `tsconfig.json`;
-- block boundaries must be recorded while generating the file, so line numbers from `tsc` are attributable to a single case.
+One environment detail the script relies on, keep it if you rewrite it: the invocation is `--noEmit --strict --skipLibCheck --target esnext --ignoreConfig`, with `cwd` a directory without `tsconfig.json`. Dropping `--ignoreConfig` or running from the repository makes `tsc` stop with `TS5112`, because the repository has a `tsconfig.json`.

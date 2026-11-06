@@ -17,6 +17,8 @@ import { spawnSync } from 'node:child_process'
 const CONFIG = {
   // Each variant is checked on its own call. The declarations come from the case.
   // `decl` may span several lines: block boundaries are recorded after splitting on newlines.
+  // Variant declarations share one scope: every variant must declare a distinct identifier.
+  // A case may carry its own `call`, which overrides `variants[].call`.
   variants: [
     {
       name: 'unions-in-params',
@@ -71,6 +73,23 @@ const PROBE_DIR = '/tmp'
 
 const isOutOfScope = (probeCase) => probeCase.decls.some((declaration) => /\bany\b/.test(declaration))
 
+// Two variants declaring the same identifier would make every later column test the first declaration,
+// while the redeclaration error lands at the top of the file and maps to no case: refuse to run instead.
+const declaredIdentifier = (decl) => /declare const (\$[\w$]+)/.exec(decl)?.[1] ?? null
+const variantOwners = new Map()
+
+for (const variant of CONFIG.variants) {
+  const identifier = declaredIdentifier(variant.decl)
+
+  if (!!identifier && variantOwners.has(identifier)) {
+    throw new Error(`variants '${variantOwners.get(identifier)}' and '${variant.name}' both declare ${identifier}`)
+  }
+
+  if (!!identifier) {
+    variantOwners.set(identifier, variant.name)
+  }
+}
+
 // Block boundaries are physical line numbers, so multi-line declarations are expanded before counting.
 const lines = CONFIG.variants.flatMap((variant) => variant.decl.split('\n'))
 const blocks = []
@@ -96,7 +115,7 @@ for (const probeCase of CONFIG.cases) {
   pushBlock('truth', probeCase.id, [...probeCase.decls, ...CONFIG.truth])
 
   for (const variant of CONFIG.variants) {
-    pushBlock(variant.name, probeCase.id, [...probeCase.decls, variant.call])
+    pushBlock(variant.name, probeCase.id, [...probeCase.decls, probeCase.call ?? variant.call])
   }
 }
 
