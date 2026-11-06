@@ -31,11 +31,23 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
   // переменная, которой в негативной группе соседствует форма (функция, промис, итерируемое), в параметре даёт перегрузки, а не union с ней
   const shaped = new Set<number>()
+  // форма применяет саму переменную (`c(c)`): такой вход образует цикл потоков, а не просто принимает значения
+  const selfApplied = new Set<number>()
 
   for (const root of activeRoots(roots)) {
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       if (!isPositivePolarity(polarity) && (O.isSome(group.function) || group.applications.size > 0)) {
         group.variables.forEach((member) => shaped.add(member))
+      }
+
+      if (!isPositivePolarity(polarity) && O.isSome(group.function)) {
+        const inner = new Set<number>()
+
+        for (const part of [...group.function.params, group.function.result]) {
+          collectVars(part, inner)
+        }
+
+        group.variables.forEach((member) => inner.has(member) && selfApplied.add(member))
       }
     })
   }
@@ -80,7 +92,13 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
     const flowsOn = otherPositive.has(id) && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) > 1
 
-    if (!flowsOn && (otherPositive.has(id) || otherNegative.has(id) || own.size === 0 || (rootsOf.get(id)?.size ?? 0) !== 1 || new Set(occurrences.map(({ slot }) => slot)).size < 2) || occurrences.some(({ slot }) => own.has(slot))) {
+    // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
+    const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))
+
+    const independentSources = !otherPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) === 1
+    const manySlots = new Set(occurrences.map(({ slot }) => slot)).size >= 2
+
+    if (!(flowsOn || (independentSources && (manySlots || withCompanion))) || occurrences.some(({ slot }) => own.has(slot))) {
       continue
     }
 
