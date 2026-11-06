@@ -69,21 +69,31 @@ Deno.test('Case 1 test', async () => {
 
     // @ts-expect-error b must be accepted by c
     $a({ c: (x: number) => 0 })('x' as string)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x: 1) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x: object) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x: number) => 0 })(undefined)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x?: number) => 0 })('x' as string)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x: never) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by c
     $a({ c: (x: number | ((y: number) => string)) => 0 })((y: string) => 'a')
 
     // @ts-expect-error c's parameter must admit b structurally
     $a({ c: (x: readonly [number, string]) => 0 })([1, 2] as const)
+    // @ts-expect-error c's parameter must admit b structurally
     $a({ c: (x: Array<number>) => 0 })([] as ReadonlyArray<number>)
+    // @ts-expect-error c's parameter must admit b structurally
     $a({ c: (x: [number, string]) => 0 })([1, 2] as [number, number])
+    // @ts-expect-error c's parameter must admit b structurally
     $a({ c: (x: number, y: number) => 0 })(1 as number)
 
     // @ts-expect-error a union of functions does not admit a single b
     $a({ c: ((x: unknown) => 0) as ((x: number) => unknown) | ((x: string) => unknown) })(1 as number)
+    // @ts-expect-error a union of functions does not admit a single b
     $a({ c: ((x: unknown) => 0) as ((x: number | string) => unknown) | ((x: number) => unknown) | ((x: 1) => unknown) })(1 as number)
   `)
 })
@@ -128,12 +138,19 @@ Deno.test('Case 2 test', async () => {
 
     // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: number | string) => 0, d: (x: number) => 0 })('x' as string)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: number) => 0, d: (x: string) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: number) => 0, d: (x: never) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: {}) => 0, d: (x: object) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: number) => 0, d: (x: 1) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: 1) => 0, d: (x: number) => 0 })(1 as number)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: Array<number>) => 0, d: (x: ReadonlyArray<number>) => 0 })([] as ReadonlyArray<number>)
+    // @ts-expect-error b must be accepted by both c and d
     $a({ c: (x: [number, string]) => 0, d: (x: [string, number]) => 0 })(['x', 1] as [string, number])
   `)
 })
@@ -1132,7 +1149,7 @@ Deno.test('Case 28 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3> = {
       c: $1
-      d: ((p0: $1 | ((p0: $2) => $3)) => unknown)
+      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
     }
 
     export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2 | $1) => $3)) => {
@@ -2319,7 +2336,7 @@ Deno.test('Case 72 test', async () => {
 
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
-      e: ((p0: $1 | ((p0: $1) => $2)) => $2)
+      e: ((p0: $1) => $2) & ((p0: ((p0: $1) => $2)) => $2)
     }
 
     export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
@@ -2487,13 +2504,13 @@ Deno.test('Case 82 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3 extends boolean> = {
-      b: ((p0: $1 | $2) => $3)
+    export type $A<$1, $2 extends boolean> = {
+      b: ((p0: $1) => $2)
       c: NoInfer<$1>
-      z: NoInfer<$2>
+      z: NoInfer<$1>
     }
 
-    export const $a = <$1, $2, $3 extends boolean>($: $A<$1, $2, $3>) => () => {
+    export const $a = <$1, $2 extends boolean>($: $A<$1, $2>) => () => {
       if ($.b($.c)) { }
       return $.b($.z);
     }
@@ -4113,12 +4130,12 @@ Deno.test('Case 162 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2> = {
-      c: NoInfer<$1> & ((p0: $2 | $1) => unknown)
-      d: NoInfer<$2> & ((p0: $1 | $2) => unknown)
+    export type $A<$1> = {
+      c: NoInfer<$1> & ((p0: $1) => unknown)
+      d: NoInfer<$1> & ((p0: $1) => unknown)
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
+    export const $a = <$1>($: $A<$1>) => (b: unknown) => {
       $.c($.d);
       $.d($.c);
       $.c($.c);
@@ -5133,7 +5150,7 @@ Deno.test('Case 196 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1 | ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => NoInfer<$1>)) => {
+    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1) => $1) & ((p0: ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => $1)) => {
       b(async (c: Promise<$3>) => (await c));
       b(b(async (c: $2) => {
         (await c);
@@ -5897,7 +5914,7 @@ Deno.test('Case 220 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2>(b: ((p0: $1 | ((p0: $2) => $2)) => unknown), d: NoInfer<$1>) => {
+    export const $a = <$1, $2>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $2)) => unknown), d: NoInfer<$1>) => {
       b((c: $2) => {
         return c;
       });

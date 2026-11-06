@@ -131,7 +131,16 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     })
   }
 
-  let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && indistinguishable(candidate.ids)))
+  // Участники — параметры одной стрелки, объявленные вместе с получателем (`b`, `c`, `d` в `(b, c, d) => { b(b, c); b(c, d) }`): получатель не глубже источников,
+  // поэтому каждый источник просто вкладывается в слот (`c: NoInfer<$1 & $2>`), union нужен лишь когда получатель объявлен глубже источника
+  const declaredTogether = (ids: ReadonlyArray<number>) => {
+    const [first] = ids
+    const owner = O.isSome(first) ? owners.get(first) : O.none
+
+    return O.isSome(owner) && O.isSome(owner.typeGroup.function) && ids.every((id) => owner.typeGroup.function.params.some((param) => param.variables.has(id)))
+  }
+
+  let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && (indistinguishable(candidate.ids) || declaredTogether(candidate.ids))))
 
   for (let changed = true; changed;) {
     const next = S.filter(eligible, ({ ids }) => ids.every((id) =>
