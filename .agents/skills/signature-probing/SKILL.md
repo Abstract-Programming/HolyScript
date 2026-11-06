@@ -13,7 +13,7 @@ Only these findings count. Everything outside this list is noise, even when `tsc
 
 In scope:
 
-- monomorphic functions only — `b`, `c`, `d` are plain non-generic functions/values;
+- monomorphic functions only — `b`, `c`, `d` are plain non-generic functions/values. This restricts the probed values, not the emitted signature: the signature itself may be generic, overloaded or use `NoInfer` (case 25 pins overloads);
 - parameters of every probed lambda are explicitly annotated;
 - no overloads.
 
@@ -110,9 +110,21 @@ Observed axes, not a checklist — re-derive the axes from the shape under probe
 - the return type of `b` — it changes inference, so vary it (`0`, `{ m: 1 }`, `(n: number) => string`);
 - `c` and `d` values: literal (`1`, `'x'`) versus widened (`1 as number`, `'x' as string`), objects, functions, tuples, arrays, `null`, `undefined`;
 - structural variants of the parameters: optional (`y?: number`), rest (`...y: Array<unknown>`), tuples and readonly tuples;
+- function-valued sources: `c` as a callback `(y: number) => string` next to plain values, and `d` whose parameter is a union with a callback (`number | ((y: number) => string)`), otherwise the shapes of cases 25, 28 and 29 are not exercised;
+- a parameter wider than the value (`d` accepting `number | string` while `c` is `number`) and a callee narrower than a deeper annotation: they separate a type parameter inferred from the source from one inferred from the receiver;
 - arity: do not spend a run on it — the boundary is fixed in the hard scope above, so a grid of 0/1/2/3-parameter callees only re-derives the same exclusion.
 
 One axis per run, and always include the triples that are already green in the test: those prove a candidate signature does not lose ground while it buys precision.
+
+## Measured inference facts
+
+Each was read from `tsc` runs on a grid, not predicted. They are about signature shapes, outside the hard-scope exclusions.
+
+- `NoInfer` on a source that also feeds a deeper annotation is over-restrictive. Case 28 (`$.d($.c); b($.c); $.d(b)`): with `c: NoInfer<$1>` and `b: (p0: $3 | $1) => $4`, `$1` is taken from the parameter of `d` and `b` is forced to accept everything `d` accepts. With `d = (x: number | ((y: number) => string)) => 0`, `c = 1 as number`, `b = (x: number) => 'a' as string` the body is correct and the call is rejected (`Type 'number' is not assignable ...` on `b`). `NoInfer` is safe only when the type parameter is not observed in a deeper arrow.
+- The source then needs its own type parameter and the receiver slot a separate one: `c: $1` with `$1 extends $2` and `d: (p0: $2) => unknown`. `extends` and `NoInfer<$2> & $1` agreed on 126 triples; prefer `extends` (no instantiated intersection, so no never-reduction).
+- `extends` between type parameters of one list is legal in any order (forward reference), and they are inferred in one call.
+- A union parameter is reduced by TypeScript on members matched by a fixed type (an outer type parameter, a primitive, a constructor) before inference of the remaining type parameters; a callback shape or the function's own type parameter does not reduce it. That is why `(p0: $1 | $2)` and `((p0: $1) => R) & ((p0: $2) => R)` are not interchangeable for a type parameter inferred in the same call.
+- A value that shares a parameter with a callback (`d(c)`, `d(b)`) must not be forced to extend the callback: `c: $1 extends ((p0: $2) => $3)` rejects `c = 1` for `d = (x: number | cb) => 0`. Give `c` its own slot: `d: ((p0: $1) => unknown) & ((p0: cb) => unknown)`, `c: NoInfer<$1>` (case 29).
 
 ## Choosing a signature
 
@@ -140,6 +152,11 @@ When the run finds no mismatch, or only arity-leniency ones, report instead:
 3. The arity rows, named as ground rules, with the boundary already measured in the hard scope.
 4. What is still not covered.
 
+When two candidate signatures are compared (an overload set against a union, an intersection against `extends`, `NoInfer` on or off), the same grid gives a third outcome:
+
+1. **Equivalent on the grid**: the number of triples and that the verdict of both variants agrees on every one (print only the rows where they differ; zero rows is the result). Say which axes were varied, because agreement on a thin grid proves little.
+2. If they differ, each differing row is classified by the ground truth like any other mismatch; a difference where both variants agree with the truth is not a finding.
+
 Do not manufacture a counterexample to fill the first template.
 
 ## Editing the test (after approval only)
@@ -148,13 +165,13 @@ Change `expectedOutput` to the approved signature, then extend `assertAcceptsCal
 
 - plain lines for calls that are correct and must be accepted (formerly rejected ones get a short comment saying why they are valid);
 - `// @ts-expect-error <reason>` lines for calls that are incorrect and must be rejected;
-- group the new lines under a comment naming the family they cover.
+- group the new lines under a `//` comment naming the family they cover. A `// @ts-expect-error` covers only the single line that follows it, so every rejected call gets its own directive; one directive above a group of calls leaves all but the first unmarked and the test fails (cases 1 and 2 did exactly that). The reason text may be repeated or shortened, the directive may not.
 
 Every added line must come from the verification run: no line is written by hand without a `tsc` result behind it.
 
 - Rewriting a probed declaration (`'a'` into `'a' as string`, `1` into `1 as number`) changes the checked types, so copy it verbatim; re-run the probe with the final text instead of reformatting (same-values rule above).
 - The callers string goes through `prepareExpectedOutput`, which strips four leading spaces from every line: added lines carry the same four-space indentation as their neighbours.
-- The edit is confirmed by compiling the assembled block, not by running the test (see procedure): extract both template strings from the test, apply `prepareExpectedOutput` to both, and run `tsc` on the result twice — with the directives it must exit 0 (an unused directive is `TS2578`), and without them it must report errors on exactly the directive lines. Then read each message and check it matches its comment.
+- The edit is confirmed by compiling the assembled block, not by running the test (see procedure): `node .agents/skills/signature-probing/scripts/check-case.mjs <case number>` does it (extracts both template strings, applies the same strip as `prepareExpectedOutput`, prints every directive with its decisive message and a hint when a directive covers a group). By hand it is: extract both template strings from the test, apply `prepareExpectedOutput` to both, and run `tsc` on the result twice — with the directives it must exit 0 (an unused directive is `TS2578`), and without them it must report errors on exactly the directive lines. Then read each message and check it matches its comment.
 - One row, one reason. If a row is invalid twice (for example both `c` and `b` are wrong), the reported error may come from the other cause and the comment turns into a lie; make every `@ts-expect-error` row fail only for the reason it names. Measured on case 25: three of eight new rows at first failed for the wrong cause and had to be rewritten.
 - All declarations in `assertAcceptsCallers` share a single module scope, so every added family needs its own identifiers (`bE1`/`cE1`/…); reusing `b`/`c` is `TS2451`. Renaming does not change the checked types, unlike rewriting a declaration.
 - Re-read `expectedOutput` right before editing: it may have changed since the probe ran, and a probe against a stale shape verifies nothing.
