@@ -17,12 +17,12 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup, depth: number }
 /**
  * Двойственно `splitResults`. Значение `c`, переданное в параметры разных функций-входов (`b(c)`, `e(c)`), удовлетворяет каждому из параметров: `c ≤ π₁`, `c ≤ π₂`, то есть `c ≤ π₁ ⊓ π₂`.
  * Общая переменная заставила бы функции иметь один и тот же параметр, а они разные. Каждому такому вхождению даём свою переменную, а негативные вхождения (сам `c`) становятся пересечением всех.
- * `independent` — созданные переменные: параметры разных функций независимы, поэтому поглощать одну другой (union-слот) нельзя.
+ * Созданные переменные получают в плане роль `receiver`: параметры разных функций независимы, поэтому поглощать одну другой (union-слот) нельзя.
  * Параметр должен быть чистой переменной: union с другими источниками или форма означают, что поток объединяется там же, а не просто проверяется.
  * Разделяется только переменная, которая негативно стоит исключительно как сам вход, а позитивно — только в параметрах функций других входов того же корня:
  * результат функции или let образуют цикл потоков, а вход нашей собственной стрелки (другой корень) объединяет потоки, а не пересекает.
  */
-export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number>, slotLinks: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>>, split: ReadonlyMap<number, ReadonlyArray<number>> } => {
+export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, slotLinks: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>>, split: ReadonlyMap<number, ReadonlyArray<number>> } => {
 
   const paramOccurrences = new Map<number, Array<Occurrence>>()
   const otherPositive = new Set<number>()
@@ -187,7 +187,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   }
 
   if (split.size === 0) {
-    return { independent: new Set(), slotLinks: selfSlots, roots, extended: new Map(), split }
+    return { slotLinks: selfSlots, roots, extended: new Map(), split }
   }
 
   const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
@@ -218,7 +218,6 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   }, root.polarity)
 
   return {
-    independent: new Set(split.values().flatMap((ids) => ids)),
     slotLinks: selfSlots,
     split,
     roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })),

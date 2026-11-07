@@ -21,7 +21,7 @@ import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitParams } from './frontend/signatures/split-params.ts'
-import { buildSlotPlan } from './frontend/signatures/slot-plan.ts'
+import { buildSlotPlan, hasRole, withAbsorption } from './frontend/signatures/slot-plan.ts'
 import { splitRelays } from './frontend/signatures/split-relays.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
@@ -255,7 +255,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const { roots: resultsSplit, split: resultSplit } = splitResults(preSplit)
-    const { independent: paramsIndependent, slotLinks, roots: paramsSplit, extended, split: paramSplit } = splitParams(resultsSplit)
+    const { slotLinks, roots: paramsSplit, extended, split: paramSplit } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -265,8 +265,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const { roots: slottedRoots, slots } = introduceSlots(analyze(simplifiedRoots), computeOwners(simplifiedRoots), simplifiedRoots)
     // реле слотов создаются после всех упрощений: во внешнем корне они видны только через границы-формы, и упрощение приняло бы их за лишние
-    const { independent: relaysIndependent, roots: finalRoots, slots: slotRelays } = splitRelays(slottedRoots)
-    const independent = new Set([...paramsIndependent, ...relaysIndependent])
+    const { roots: finalRoots, slots: slotRelays } = splitRelays(slottedRoots)
+    const plan = buildSlotPlan({ resultSplit, paramSplit, extended, slotLinks, covers: collapsed, relays: slotRelays })
+    // независимые от поглощения переменные — копии для приёмников и реле; связки поглощению не мешают
+    const independent = new Set(Array.from(plan.keys()).filter((id) => hasRole(plan, id, 'receiver', 'relay')))
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
@@ -287,10 +289,12 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpOwnersSection(usage, owners))
     dump(dumpCooccurrencesSection(finalCooccurrences))
     dump(dumpAbsorbedSection(absorbed))
-    dump(dumpSlotPlanSection(buildSlotPlan({ resultSplit, paramSplit, extended, slotLinks, covers: collapsed, absorbed, relays: slotRelays })))
+    const absorbedPlan = withAbsorption(plan, absorbed)
+
+    dump(dumpSlotPlanSection(absorbedPlan))
 
     const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
-    const bounds = computeBounds(finalCooccurrences, owners, absorbed, extended, new Set([...independent, ...slotLinks]), shapes.inlined)
+    const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined)
 
     dump(dumpBoundsSection(bounds))
 

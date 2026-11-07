@@ -12,8 +12,6 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 export type SlotRelays = { params: ReadonlyArray<number>, result: number }
 
 export type RelaySplit = {
-  /** созданные переменные: параметры разных функций независимы */
-  independent: ReadonlySet<number>
   roots: ReadonlyArray<Root>
   slots: ReadonlyMap<number, SlotRelays>
 }
@@ -57,7 +55,6 @@ export const splitRelays = (roots: ReadonlyArray<Root>): RelaySplit => {
 
   const replacements = new Map<TypeGroup, TypeGroup>()
   const slots = new Map<number, SlotRelays>()
-  const independent = new Set<number>()
 
   let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
 
@@ -85,8 +82,6 @@ export const splitRelays = (roots: ReadonlyArray<Root>): RelaySplit => {
         const relays: SlotRelays = { params: func.params.map(() => nextId++), result: nextId++ }
 
         slots.set(id, relays)
-        relays.params.forEach((relay) => independent.add(relay))
-        independent.add(relays.result)
 
         return relays
       })
@@ -106,11 +101,10 @@ export const splitRelays = (roots: ReadonlyArray<Root>): RelaySplit => {
   }
 
   if (replacements.size === 0) {
-    return { independent, roots, slots }
+    return { roots, slots }
   }
 
   return {
-    independent,
     roots: roots.map((root) => (root.passenger ? root : { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => replacements.get(group) ?? { ...mapped, primitives: group.primitives, variables: group.variables }, root.polarity) })),
     slots,
   }

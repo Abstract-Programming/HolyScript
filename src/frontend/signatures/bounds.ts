@@ -4,12 +4,13 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 import { negativePolarity } from '../../polarities.ts'
 import type { Cooccurrences } from './analyze.ts'
 import { rankOf, Root } from './roots.ts'
+import { hasRole, rolesOf, type SlotPlan } from './slot-plan.ts'
 
 // MODULE Bounds
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map(), extended: ReadonlyMap<number, ReadonlyArray<number>> = new Map(), independent: ReadonlySet<number> = new Set(), inlined: ReadonlySet<number> = new Set()): Map<number, ReadonlyArray<Atom>> => {
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, plan: SlotPlan = new Map(), inlined: ReadonlySet<number> = new Set()): Map<number, ReadonlyArray<Atom>> => {
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
   const bounds = new Map<number, ReadonlyArray<Atom>>()
 
@@ -37,11 +38,10 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
       // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
       // выводятся одновременно и независимы, их пересечение остаётся пересечением
       // заменённый формой generic объявить нельзя, он остаётся границей даже у слота
-      return (!independent.has(id) || inlined.has(w)) && rank(w) < rank(id)
+      return (!hasRole(plan, id, 'receiver', 'link', 'relay') || inlined.has(w)) && rank(w) < rank(id)
     })
 
-    const slot = absorbed.get(id)
-    const slots = [...(O.isSome(slot) && !atoms.includes(variableAtom(slot)) ? [variableAtom(slot)] : []), ...(extended.get(id) ?? []).map(variableAtom).filter((atom) => !atoms.includes(atom))]
+    const slots = [...rolesOf(plan, id, 'absorbed').map(({ into }) => into), ...rolesOf(plan, id, 'source').flatMap(({ receivers }) => receivers)].map(variableAtom).filter((atom) => !atoms.includes(atom))
     const all = [...atoms, ...slots]
 
     if (all.length > 0) {

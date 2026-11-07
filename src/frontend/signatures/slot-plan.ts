@@ -13,7 +13,8 @@ import type { SlotRelays } from './split-relays.ts'
  * - `link`: чистая связка источника с параметрами приёмников, она и есть слот;
  * - `cover`: слот-покрытие позиции union'а, `members` — переменные, которые он покрывает (splitUnions);
  * - `absorbing`: слот, в который поглощены `members` (introduceSlots);
- * - `relay`: реле слота функции-значения — по переменной на параметр и результат (splitRelays).
+ * - `relay`: реле слота функции-значения — по переменной на параметр и результат (splitRelays);
+ * - `absorbed`: переменная поглощена слотом `into` (computeAbsorption), роль добавляется после поглощения.
  */
 export type SlotRole =
   | { kind: 'result-copy', of: number }
@@ -23,6 +24,7 @@ export type SlotRole =
   | { kind: 'cover', members: ReadonlyArray<number> }
   | { kind: 'absorbing', members: ReadonlyArray<number> }
   | { kind: 'relay', slot: number }
+  | { kind: 'absorbed', into: number }
 
 export type SlotPlan = ReadonlyMap<number, ReadonlyArray<SlotRole>>
 
@@ -32,14 +34,13 @@ type PlanInput = {
   extended: ReadonlyMap<number, ReadonlyArray<number>>
   slotLinks: ReadonlySet<number>
   covers: ReadonlyMap<number, ReadonlyArray<number>>
-  absorbed: ReadonlyMap<number, number>
   relays: ReadonlyMap<number, SlotRelays>
 }
 
 // SECTION Library
 
 /** Единое описание решений, которые принимали отдельные проходы: пока только отчёт, собранный из их результатов. */
-export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, covers, absorbed, relays }: PlanInput): SlotPlan => {
+export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, covers, relays }: PlanInput): SlotPlan => {
   const plan = new Map<number, Array<SlotRole>>()
 
   for (const [id, copies] of resultSplit) {
@@ -62,16 +63,6 @@ export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, co
     MA.add(plan, id, { kind: 'cover', members })
   }
 
-  const absorbing = new Map<number, Array<number>>()
-
-  for (const [id, slot] of absorbed) {
-    MA.add(absorbing, slot, id)
-  }
-
-  for (const [slot, members] of absorbing) {
-    MA.add(plan, slot, { kind: 'absorbing', members })
-  }
-
   for (const [slot, { params, result }] of relays) {
     for (const id of [...params, result]) {
       MA.add(plan, id, { kind: 'relay', slot })
@@ -80,6 +71,27 @@ export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, co
 
   return plan
 }
+
+/** Добавляет к плану итог поглощения: `absorbed` — переменная → слот, в который она поглощена. */
+export const withAbsorption = (plan: SlotPlan, absorbed: ReadonlyMap<number, number>): SlotPlan => {
+  const result = new Map(Array.from(plan, ([id, roles]): [number, Array<SlotRole>] => [id, [...roles]]))
+  const absorbing = new Map<number, Array<number>>()
+
+  for (const [id, slot] of absorbed) {
+    MA.add(result, id, { kind: 'absorbed', into: slot })
+    MA.add(absorbing, slot, id)
+  }
+
+  for (const [slot, members] of absorbing) {
+    MA.add(result, slot, { kind: 'absorbing', members })
+  }
+
+  return result
+}
+
+export const rolesOf = <K extends SlotRole['kind']>(plan: SlotPlan, id: number, kind: K): ReadonlyArray<Extract<SlotRole, { kind: K }>> => (plan.get(id) ?? []).filter((role): role is Extract<SlotRole, { kind: K }> => role.kind === kind)
+
+export const hasRole = (plan: SlotPlan, id: number, ...kinds: ReadonlyArray<SlotRole['kind']>): boolean => (plan.get(id) ?? []).some((role) => kinds.includes(role.kind))
 
 export const describeRole = (role: SlotRole): string => {
   switch (role.kind) {
@@ -90,5 +102,6 @@ export const describeRole = (role: SlotRole): string => {
     case 'cover': return `cover of ${role.members.map((id) => `$${id}`).join(' ⊔ ')}`
     case 'absorbing': return `absorbs ${role.members.map((id) => `$${id}`).join(', ')}`
     case 'relay': return `relay of slot $${role.slot}`
+    case 'absorbed': return `absorbed into $${role.into}`
   }
 }
