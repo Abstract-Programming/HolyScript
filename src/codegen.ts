@@ -284,7 +284,7 @@ const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<num
  * - границы нет, есть потребители: generic выводится из параметров потребителей, поэтому все его ковариантные вхождения `NoInfer<$2>` на месте.
  */
 const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: ReadonlyArray<Generic>, state: CodegenData) => {
-  const getCovariants = (list: ReadonlyArray<ResolvedType>) => list.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [{ id: member.id, node: member, isInput: true }] : member.kind === 'arrow' && member.result.kind === 'generic' ? [{ id: member.result.id, node: member.result, isInput: false }] : [])
+  const getCovariants = (list: ReadonlyArray<ResolvedType>) => list.flatMap((type) => type.kind === 'intersection' ? type.members : [type]).flatMap((member) => member.kind === 'generic' ? [{ id: member.id, node: member, isInput: true }] : member.kind === 'arrow' ? (member.result.kind === 'intersection' ? member.result.members : [member.result]).flatMap((result) => result.kind === 'generic' ? [{ id: result.id, node: result, isInput: false }] : []) : [])
   const covariants = getCovariants(types)
   const inputIds = new Set(covariants.filter(({ isInput }) => isInput).map(({ id }) => id))
   const occurrences = [...types, ...declared.map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)

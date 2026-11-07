@@ -38,6 +38,16 @@ export const collectSources = (roots: ReadonlyArray<Root>, ownerDepth: (id: numb
       const selfShape = Array.from(slot.variables).some((id) => inner.has(id))
       const deepest = Math.max(-1, ...Array.from(inner, ownerDepth))
 
+      // результат входа-функции (`c: () => $3`): значение, которое вход отдаёт, — тот же источник; его группа и есть «слот» источника
+      for (const id of O.isSome(slot.function) ? slot.function.result.variables : []) {
+        const info = result.get(id) ?? { depth: Infinity, slots: new Set<TypeGroup>(), shapeDepth: Infinity }
+
+        info.depth = Math.min(info.depth, root.depth)
+        info.slots.add((slot.function as { result: TypeGroup }).result)
+
+        result.set(id, info)
+      }
+
       for (const id of slot.variables) {
         const info = result.get(id) ?? { depth: Infinity, slots: new Set<TypeGroup>(), shapeDepth: Infinity }
 

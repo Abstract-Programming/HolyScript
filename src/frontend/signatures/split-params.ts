@@ -31,6 +31,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   const owners = computeOwners(roots)
   const sources = collectSources(roots, (id) => owners.get(id)?.depth ?? -1)
   const rootsOf = new Map<number, Set<Root>>()
+  const resultGroups = new Set(activeRoots(roots).flatMap((root) => O.toArray(root.typeGroup.function).flatMap((func) => func.params.flatMap((slot) => O.toArray(slot.function).map((shape) => shape.result)))))
   // наибольшая глубина стрелки, в чьих позитивных вхождениях переменная встречается
   const positiveDepth = new Map<number, number>()
 
@@ -92,6 +93,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     })
 
     const slots = Array.from(slotDepth.keys())
+    const resultSlots = new Set(slots.flatMap((slot) => O.toArray(slot.function).map((func) => func.result)))
     const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).flatMap((func) => func.params.map((param): [TypeGroup, TypeGroup] => [param, slot]))))
 
     // позитивное вхождение (приёмник): глубина стрелки, чьей функции-входа оно параметр, иначе глубина корня
@@ -116,7 +118,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
         if (!isPositivePolarity(polarity)) {
           // сам вход (свой или вложенной стрелки) источник, а не «прочее»
-          if (!slots.includes(group) && !nested.has(group)) {
+          if (!slots.includes(group) && !nested.has(group) && !resultSlots.has(group)) {
             otherNegative.add(id)
           }
         } else if (trackDepth(id, group) && direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member))) {
@@ -149,7 +151,9 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
     // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
     const sourceDepth = sources.get(id)?.depth ?? 0
-    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0
+    // результат входа-функции — источник лишь для разделения приёмников; течь дальше (`$2 extends $1`) он не может
+    const fromResult = Array.from(own).every((slot) => resultGroups.has(slot))
+    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0 && !fromResult
 
     // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
     const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))
