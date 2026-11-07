@@ -1,4 +1,4 @@
-import { buildTypeVarUsage, dumpAbsorbedSection, dumpBoundsSection, dumpCompactedSection, dumpCooccurrencesSection, dumpDebug, dumpGeneratedCodeSection, dumpOwnersSection, dumpPolaritiesSection, dumpSignaturesSection, dumpSimplifySection, dumpUnionSplitSection } from './debug.ts'
+import { buildTypeVarUsage, dumpAbsorbedSection, dumpBoundsSection, dumpCompactedSection, dumpCooccurrencesSection, dumpDebug, dumpGeneratedCodeSection, dumpOwnersSection, dumpPolaritiesSection, dumpSignaturesSection, dumpSimplifySection, dumpSlotPlanSection, dumpUnionSplitSection } from './debug.ts'
 import { getArrowsAsLowerDepthArguments } from './frontend/arrow-as-lower-depth-arguments.ts'
 import { getArrowsReturnedExpressions } from './frontend/arrows-returned-expressions.ts'
 import { getArrowIteratingExpressions } from './frontend/arrow-iterating-expressions.ts'
@@ -21,6 +21,7 @@ import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitParams } from './frontend/signatures/split-params.ts'
+import { buildSlotPlan } from './frontend/signatures/slot-plan.ts'
 import { splitRelays } from './frontend/signatures/split-relays.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
@@ -253,8 +254,8 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpPolaritiesSection(rounds))
     dump(dumpSimplifySection(usage, rounds))
 
-    const resultsSplit = splitResults(preSplit)
-    const { independent: paramsIndependent, slotLinks, roots: paramsSplit, extended } = splitParams(resultsSplit)
+    const { roots: resultsSplit, split: resultSplit } = splitResults(preSplit)
+    const { independent: paramsIndependent, slotLinks, roots: paramsSplit, extended, split: paramSplit } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -286,6 +287,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpOwnersSection(usage, owners))
     dump(dumpCooccurrencesSection(finalCooccurrences))
     dump(dumpAbsorbedSection(absorbed))
+    dump(dumpSlotPlanSection(buildSlotPlan({ resultSplit, paramSplit, extended, slotLinks, covers: collapsed, absorbed, relays: slotRelays })))
 
     const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
     const bounds = computeBounds(finalCooccurrences, owners, absorbed, extended, new Set([...independent, ...slotLinks]), shapes.inlined)

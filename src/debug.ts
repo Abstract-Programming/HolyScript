@@ -1,4 +1,5 @@
 import { isPrimitiveSubstitution, isRemoveSubstitution, isVariableSubstitution, Substitution, substitutionPrimitive, variableSubstitutionId } from './substitutions.ts'
+import { describeRole, type SlotPlan } from './frontend/signatures/slot-plan.ts'
 import type { ArrowBody, BasicForStatement, BlockStatement, ExpressionStatement, LetStatement, RootConstStatement, TraversableTerm } from './terms.ts'
 import { flipPolarity, isPositivePolarity, type Polarity, positivePolarity } from './polarities.ts'
 import { Atom, isVariableAtom, primitiveAtomKind, variableAtomId } from './atoms.ts'
@@ -763,6 +764,11 @@ export const dumpAbsorbedSection = (absorbed: ReadonlyMap<number, number>) =>
   section('UNION SLOTS (absorbed var → slot)', absorbed.size === 0
     ? ['  (none)']
     : Array.from(absorbed, ([id, slot]) => `  $${id} → $${slot}`))
+
+export const dumpSlotPlanSection = (plan: SlotPlan) =>
+  section('SLOT PLAN (roles of variables)', plan.size === 0
+    ? ['  (none)']
+    : Array.from(plan).toSorted(([x], [y]) => x - y).map(([id, roles]) => `  $${id}: ${roles.map(describeRole).join('; ')}`))
 
 export const dumpBoundsSection = (bounds: ReadonlyMap<number, ReadonlyArray<Atom>>) =>
   section('EXTENDS BOUNDS', dumpBounds(bounds))

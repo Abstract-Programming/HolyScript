@@ -18,7 +18,7 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup }
  * TS не собирает union из нескольких кандидатов. Каждому такому вхождению даём свою переменную, а позитивные вхождения становятся union'ом всех.
  * Разделяется только переменная, которая негативно стоит исключительно в результатах функций разных входов (глобал или параметр стрелки): тогда `v ≥ r₁, r₂` равносильно `r₁ ⊔ r₂`.
  */
-export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => {
+export const splitResults = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, split: ReadonlyMap<number, ReadonlyArray<number>> } => {
   const resultOccurrences = new Map<number, Array<Occurrence>>()
   const otherNegative = new Set<number>()
   const positive = new Set<number>()
@@ -64,7 +64,7 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
   }
 
   if (split.size === 0) {
-    return roots
+    return { roots, split }
   }
 
   const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
@@ -86,5 +86,5 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
     return { ...mapped, primitives: group.primitives, variables }
   }, root.polarity)
 
-  return roots.map((root) => ({ ...root, typeGroup: rewrite(root) }))
+  return { roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })), split }
 }

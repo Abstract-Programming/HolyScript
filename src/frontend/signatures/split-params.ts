@@ -22,7 +22,7 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup, depth: number }
  * Разделяется только переменная, которая негативно стоит исключительно как сам вход, а позитивно — только в параметрах функций других входов того же корня:
  * результат функции или let образуют цикл потоков, а вход нашей собственной стрелки (другой корень) объединяет потоки, а не пересекает.
  */
-export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number>, slotLinks: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>> } => {
+export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number>, slotLinks: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>>, split: ReadonlyMap<number, ReadonlyArray<number>> } => {
 
   const paramOccurrences = new Map<number, Array<Occurrence>>()
   const otherPositive = new Set<number>()
@@ -187,7 +187,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   }
 
   if (split.size === 0) {
-    return { independent: new Set(), slotLinks: selfSlots, roots, extended: new Map() }
+    return { independent: new Set(), slotLinks: selfSlots, roots, extended: new Map(), split }
   }
 
   const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
@@ -220,6 +220,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   return {
     independent: new Set(split.values().flatMap((ids) => ids)),
     slotLinks: selfSlots,
+    split,
     roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })),
     extended: new Map(Array.from(retained, (id): [number, ReadonlyArray<number>] => [id, split.get(id) as ReadonlyArray<number>])),
   }
