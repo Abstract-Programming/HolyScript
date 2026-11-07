@@ -127,10 +127,7 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
     && shapes.every((shape) => O.isNone(shape.function))
     && own.every((S.hasCR(appVars)))
 
-  // остаток — лишь собственные переменные самой функции-входа (`b: $1 & ((p0: $1 | $2) => …)`): они не инстанцируются из аргументов, перегрузки не нужны
-  const onlyNaked = rest.length > 0 && rest.every((id) => naked.has(id)) && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0
-
-  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || onlyNaked || (rest.length === 0 && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0)) {
+  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0)) {
     return [emitGroup(state, param, polarity)]
   }
 

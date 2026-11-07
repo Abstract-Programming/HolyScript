@@ -316,7 +316,8 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   // Колбэки обязаны быть аннотированы, поэтому вывод из ковариантного вхождения ничего не добавляет к параметру колбэка.
   const substituted = types.map((type) => substituteGenerics(type, state.noInfer))
   const substitutedCovariants = getCovariants(substituted)
-  const slotOccurrences = [...substituted, ...declared.filter((generic) => !state.noInfer.has(generic.id)).map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
+  // `$2 extends $1` не выводит $1 из $2: граница, которая сама — переменная, вхождением слота не считается
+  const slotOccurrences = [...substituted, ...declared.filter((generic) => !state.noInfer.has(generic.id) && generic.upperBound.kind !== 'generic').map((generic) => generic.upperBound)].flatMap(getResolvedTypeGenerics)
   const consumers = new Map<number, number>()
 
   // `b: $1 & ((p0: $1) => unknown)`: вход принимает сам себя, его голое вхождение лишь проверяется, а выводится $1 из параметра
