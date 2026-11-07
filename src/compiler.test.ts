@@ -3981,6 +3981,12 @@ Deno.test('Case 144 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const e: number
+    declare const d: (p: ((x: number) => unknown) | ((p: (x: number) => unknown) => void)) => unknown
+    $a({ d, e })()
+  `)
 })
 
 Deno.test('Case 145 test', async () => {
