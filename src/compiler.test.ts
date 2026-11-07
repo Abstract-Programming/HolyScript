@@ -5016,7 +5016,7 @@ Deno.test('Case 182 test', async () => {
       c: $1 & ((p0: $2) => unknown)
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => <$3>(b: $2 & ((p0: $3) => $3) & ((p0: $1) => $3)) => {
+    export const $a = <$1, $2>($: $A<$1, $2>) => <$3>(b: $2 & ((p0: $3) => unknown) & ((p0: $1) => NoInfer<$3>)) => {
       b($.c);
       $.c(b);
       b(b($.c));
@@ -5397,7 +5397,7 @@ Deno.test('Case 196 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1) => $1) & ((p0: ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => $1)) => {
+    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => NoInfer<$1>)) => {
       b(async (c: Promise<$3>) => (await c));
       b(b(async (c: $2) => {
         (await c);

@@ -1,6 +1,6 @@
 import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
-import { applicationArgPolarity, FunctionPart, TypeGroup, variablesTypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { applicationArgPolarity, FunctionPart, mergeTypeGroups, TypeGroup, variablesTypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
@@ -180,7 +180,10 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
   // перегрузки вызова самого значения идут последними
   const combinations = (filtered.length > 0 ? filtered : allCombinations).toSorted((x, y) => Number(x.some(({ self }) => self)) - Number(y.some(({ self }) => self)))
 
-  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), isPositivePolarity(polarity) || options.every((choices) => choices.length === 1) || params.some(({ self }) => self) ? fullResult : otherResult()))
+  // результат сочетания — объединение результатов вызовов, которым оно соответствует
+  const callResult = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => emitGroup(state, consistentCalls(combo).map((call) => call.result).reduce((a, b) => mergeTypeGroups(a, b, polarity)), polarity)
+
+  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), callsAreFresh && filtered.length > 0 ? callResult(params) : isPositivePolarity(polarity) || options.every((choices) => choices.length === 1) || params.some(({ self }) => self) ? fullResult : otherResult()))
 }
 
 /** Как собрать итоговый тип из применения конструктора. */
