@@ -9,7 +9,7 @@ import { rankOf, Root } from './roots.ts'
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map(), extended: ReadonlyMap<number, ReadonlyArray<number>> = new Map()): Map<number, ReadonlyArray<Atom>> => {
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, absorbed: ReadonlyMap<number, number> = new Map(), extended: ReadonlyMap<number, ReadonlyArray<number>> = new Map(), independent: ReadonlySet<number> = new Set(), inlined: ReadonlySet<number> = new Set()): Map<number, ReadonlyArray<Atom>> => {
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
   const bounds = new Map<number, ReadonlyArray<Atom>>()
 
@@ -22,6 +22,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
       continue
     }
 
+    // слот приёмника не ограничивается внешним generic'ом: пересечение с ним остаётся в самом источнике (`c: $1 & NoInfer<$2 & $3>`)
     const atoms = Array.from(negative).filter((atom) => {
       if (!isVariableAtom(atom)) {
         return true
@@ -35,7 +36,8 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
 
       // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
       // выводятся одновременно и независимы, их пересечение остаётся пересечением
-      return rank(w) < rank(id)
+      // заменённый формой generic объявить нельзя, он остаётся границей даже у слота
+      return (!independent.has(id) || inlined.has(w)) && rank(w) < rank(id)
     })
 
     const slot = absorbed.get(id)

@@ -95,7 +95,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
  * TS при выводе сокращает на совпавших членах: `(p0: $1 | $3)` при `$1 = string` даёт `$3` только остаток аргумента.
  * Поэтому такой параметр разделяем на две части и пишем функцию пересечением стрелок: `(A | B) => R` ≡ `(A) => R & (B) => R`.
  */
-const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
+const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<{ type: ResolvedType, self: boolean }> => {
   // глобалы окружения инстанцируются одним вызовом; переменная, стоящая в той же группе сама по себе (`$4 & (p0: $4 | ..)`), выводится из всего аргумента
   const isOwn = (id: number) => {
     const owner = state.owners.get(id)
@@ -103,7 +103,8 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
     return O.isSome(owner) && (owner === state.root)
   }
 
-  const [own, rest] = A.separate(Array.from(param.variables), (id) => isOwn(id) && !naked.has(id) && !state.shapes.inlined.has(id))
+  // каждый вызов значения со своим слотом или с самим значением (`c(c)`, `c(d)`) — своя перегрузка; остальное (внешние generic'и) вызовы одинаково зафиксированы и собираются в одну
+  const [own, rest] = A.separate(Array.from(param.variables), (id) => (isOwn(id) || naked.has(id)) && !state.shapes.inlined.has(id))
 
   // `$1 | Promise<$1>`: TS сначала сопоставляет промис с `Promise<$1>`, остаток достаётся самой переменной, поэтому разделение не нужно.
   // Переменная, заменённая своей формой-промисом, в группе тоже выглядит как `Promise<$1>`.
@@ -127,25 +128,40 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
     && shapes.every((shape) => O.isNone(shape.function))
     && own.every((S.hasCR(appVars)))
 
-  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (rest.length === 0 && param.primitives.size === 0 && O.isNone(param.function) && param.applications.size === 0)) {
-    return [emitGroup(state, param, polarity)]
+  const hasRest = rest.length > 0 || param.primitives.size > 0 || O.isSome(param.function) || param.applications.size > 0
+
+  if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (!hasRest && (own.length === 1 || !own.some((id) => naked.has(id))))) {
+    return [{ type: emitGroup(state, param, polarity), self: own.some((id) => naked.has(id)) }]
   }
 
+  // перегрузка вызова самого значения идёт последней
   return [
-    emitGroup(state, variablesTypeGroup(new Set(own)), polarity),
-    emitGroup(state, { ...param, variables: new Set(rest) }, polarity),
+    ...own.filter((id) => !naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: false })),
+    ...(hasRest ? [{ type: emitGroup(state, { ...param, variables: new Set(rest) }, polarity), self: false }] : []),
+    ...own.filter((id) => naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: true })),
   ]
 }
 
 const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
-  const result = emitGroup(state, f.result, polarity)
+  const fullResult = emitGroup(state, f.result, polarity)
+
+  // результат вызова не-самого значения не упоминает самих значений: часть результата, выраженная через них, принадлежит вызову `c(c)`
+  const mentionsNaked = (func: FunctionPart) => Array.from([...func.params, func.result].flatMap((part) => Array.from(collectVars(part)))).some((id) => naked.has(id))
+
+  const resultMentionsNaked = Array.from(f.result.variables).some((id) => naked.has(id)) || (O.isSome(f.result.function) && mentionsNaked(f.result.function))
+
+  const otherResult = () => !resultMentionsNaked ? fullResult : emitGroup(state, {
+    ...f.result,
+    variables: new Set(Array.from(f.result.variables).filter((id) => !naked.has(id))),
+    function: O.isSome(f.result.function) && mentionsNaked(f.result.function) ? O.none : f.result.function,
+  }, polarity)
 
   // в негативной группе функция — вход, её параметры позитивны: их union'ы и надо раскладывать
-  const options = f.params.map((param) => isPositivePolarity(polarity) ? [emitGroup(state, param, flipPolarity(polarity))] : splitParam(state, param, flipPolarity(polarity), naked))
+  const options = f.params.map((param) => isPositivePolarity(polarity) ? [{ type: emitGroup(state, param, flipPolarity(polarity)), self: true }] : splitParam(state, param, flipPolarity(polarity), naked))
 
-  const combinations = options.reduce<ReadonlyArray<ReadonlyArray<ResolvedType>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
+  const combinations = options.reduce<ReadonlyArray<ReadonlyArray<{ type: ResolvedType, self: boolean }>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
 
-  return combinations.map((params) => resolvedArrow(params, result))
+  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), isPositivePolarity(polarity) || options.every((choices) => choices.length === 1) || params.some(({ self }) => self) ? fullResult : otherResult()))
 }
 
 /** Как собрать итоговый тип из применения конструктора. */

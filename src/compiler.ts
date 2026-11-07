@@ -254,7 +254,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const resultsSplit = splitResults(preSplit)
-    const { independent: paramsIndependent, roots: paramsSplit, extended } = splitParams(resultsSplit)
+    const { independent: paramsIndependent, slotLinks, roots: paramsSplit, extended } = splitParams(resultsSplit)
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)
@@ -287,11 +287,11 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpCooccurrencesSection(finalCooccurrences))
     dump(dumpAbsorbedSection(absorbed))
 
-    const bounds = computeBounds(finalCooccurrences, owners, absorbed, extended)
+    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
+    const bounds = computeBounds(finalCooccurrences, owners, absorbed, extended, new Set([...independent, ...slotLinks]), shapes.inlined)
 
     dump(dumpBoundsSection(bounds))
 
-    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
     const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes)]))
     // Тип входа по id его переменной. Глобал окружения — тот же параметр, только неявной внешней стрелки (глубина 0).
     // Убранная упрощением переменная входа в границе let — это именно его тип.

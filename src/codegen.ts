@@ -61,6 +61,9 @@ const serializeResolvedArrowToCode = (type: ResolvedArrow, state: CodegenData): 
 
 const serializeResolvedUnionToCode = (type: ResolvedUnion, state: CodegenData): string => type.members.map((member) => serializeResolvedTypeToCode(member, state)).join(' | ')
 
+/** Номер generic'а в записи `$n` (для упорядочивания обычных generic'ов пересечения). */
+const genericNumber = (code: string): number => Number(/^\$(\d+)$/.exec(code)?.[1] ?? Infinity)
+
 const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: CodegenData): string => {
   // несколько только проверяемых generic'ов одного пересечения: `NoInfer<$1 & $2>`, одна проверка на все границы сразу
   const checked = type.members.flatMap((member) => {
@@ -71,15 +74,19 @@ const serializeResolvedIntersectionToCode = (type: ResolvedIntersection, state: 
 
   const grouped = checked.length >= 2
 
-  return type.members.flatMap((member) => {
+  // порядок: обычные generic'и, затем проверяемые (`NoInfer<…>`), затем остальные члены (формы)
+  const entries = type.members.flatMap((member) => {
     if (grouped && checked.some((item) => item.member === member)) {
-      return member === checked[0]?.member ? [`NoInfer<${checked.map((item) => item.ref).join(' & ')}>`] : []
+      return member === checked[0]?.member ? [{ order: 1, code: `NoInfer<${checked.map((item) => item.ref).join(' & ')}>` }] : []
     }
 
     const serialized = serializeResolvedTypeToCode(member, state)
+    const isChecked = serialized.startsWith('NoInfer<')
 
-    return [isResolvedUnion(member) ? `(${serialized})` : serialized]
-  }).join(' & ')
+    return [{ order: member.kind === 'generic' ? Number(isChecked) : 2, code: isResolvedUnion(member) ? `(${serialized})` : serialized }]
+  })
+
+  return entries.map((entry, index) => ({ ...entry, index })).toSorted((x, y) => x.order - y.order || (x.order === 0 ? genericNumber(x.code) - genericNumber(y.code) : 0) || x.index - y.index).map((entry) => entry.code).join(' & ')
 }
 
 const serializeResolvedVoidToCode = (_type: ResolvedVoid): string => 'void'

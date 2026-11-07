@@ -1,6 +1,6 @@
 import { activeRoots, collectVars, type Root } from './roots.ts'
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
-import { isPositivePolarity } from '../../polarities.ts'
+import { flipPolarity, isPositivePolarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -9,7 +9,7 @@ import * as O from '@awerlogus/data-types/lib/option.js'
 // SECTION Types
 
 /** `slot` — группа-вход (глобал окружения целиком или параметр стрелки), `group` — параметр её функции */
-type Occurrence = { group: TypeGroup, slot: TypeGroup }
+type Occurrence = { group: TypeGroup, slot: TypeGroup, depth: number }
 
 // SECTION Library
 
@@ -21,18 +21,24 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup }
  * Разделяется только переменная, которая негативно стоит исключительно как сам вход, а позитивно — только в параметрах функций других входов того же корня:
  * результат функции или let образуют цикл потоков, а вход нашей собственной стрелки (другой корень) объединяет потоки, а не пересекает.
  */
-export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>> } => {
+export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<Root>, independent: ReadonlySet<number>, slotLinks: ReadonlySet<number>, extended: ReadonlyMap<number, ReadonlyArray<number>> } => {
+
   const paramOccurrences = new Map<number, Array<Occurrence>>()
   const otherPositive = new Set<number>()
   const nonParamPositive = new Set<number>()
   const otherNegative = new Set<number>()
   const sources = new Map<number, Set<TypeGroup>>()
   const rootsOf = new Map<number, Set<Root>>()
+  // глубина стрелки, где переменная — сам вход, и наибольшая глубина стрелки, в чьих позитивных вхождениях она встречается
+  const ownDepth = new Map<number, number>()
+  const positiveDepth = new Map<number, number>()
 
   // переменная, которой в негативной группе соседствует форма (функция, промис, итерируемое), в параметре даёт перегрузки, а не union с ней
   const shaped = new Set<number>()
   // форма применяет саму переменную (`c(c)`): такой вход образует цикл потоков, а не просто принимает значения
   const selfApplied = new Set<number>()
+  // группы внутри собственной формы переменной (`c(c)(c)`)
+  const selfScope = new Map<number, Set<TypeGroup>>()
 
   for (const root of activeRoots(roots)) {
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
@@ -47,32 +53,82 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
           collectVars(part, inner)
         }
 
-        group.variables.forEach((member) => inner.has(member) && selfApplied.add(member))
+        group.variables.forEach((member) => {
+          if (inner.has(member)) {
+            selfApplied.add(member)
+          }
+        })
+
+        // всё, что лежит внутри формы самой переменной, — её собственные вхождения (`c(c)(c)`): они не утекают в чужие места
+        const inside = new Set<TypeGroup>()
+
+        for (const part of [...group.function.params, group.function.result]) {
+          walkTypeGroup(part, polarity, (nested) => inside.add(nested))
+        }
+
+        group.variables.forEach((member) => selfScope.set(member, new Set([...(selfScope.get(member) ?? []), ...inside])))
       }
     })
   }
 
   for (const root of activeRoots(roots)) {
-    const slots = O.toArray(root.typeGroup.function).flatMap((func) => func.params)
+    // входы корня — параметры его стрелки; вложенные в результат стрелки (`(b) => (c) => …`) — отдельные корни, их не обходим повторно
+    const slotDepth = new Map<TypeGroup, number>()
+    const nested = new Set<TypeGroup>()
+    const nestedInner = new Set<TypeGroup>()
+
+    O.toArray(root.typeGroup.function).forEach((func) => {
+      func.params.forEach((param) => slotDepth.set(param, root.depth))
+
+      // параметры вложенных стрелок цепочки результатов — входы собственных корней, там они учтены как источники
+      for (let inner = func.result.function; O.isSome(inner); inner = inner.result.function) {
+        inner.params.forEach((param) => {
+          nested.add(param)
+
+          walkTypeGroup(param, flipPolarity(root.polarity), (group) => nestedInner.add(group))
+        })
+      }
+    })
+
+    const slots = Array.from(slotDepth.keys())
     const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).flatMap((func) => func.params.map((param): [TypeGroup, TypeGroup] => [param, slot]))))
 
+    // позитивное вхождение (приёмник): глубина стрелки, чьей функции-входа оно параметр, иначе глубина корня
+    const trackDepth = (id: number, group: TypeGroup): boolean => {
+      if (!(selfScope.get(id)?.has(group) ?? false)) {
+        const slot = direct.get(group)
+
+        positiveDepth.set(id, Math.max(positiveDepth.get(id) ?? 0, O.isSome(slot) ? slotDepth.get(slot) as number : root.depth))
+      }
+
+      return true
+    }
+
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
+      // вхождения внутри параметров вложенных стрелок учитывает их собственный корень
+      if (nestedInner.has(group)) {
+        return
+      }
+
       for (const id of group.variables) {
         rootsOf.set(id, new Set([...(rootsOf.get(id) ?? []), root]))
 
         if (!isPositivePolarity(polarity)) {
           if (slots.includes(group)) {
             sources.set(id, new Set([...(sources.get(id) ?? []), group]))
-          } else {
+            ownDepth.set(id, Math.min(ownDepth.get(id) ?? Infinity, slotDepth.get(group) as number))
+          } else if (!nested.has(group)) {
             otherNegative.add(id)
           }
-        } else if (direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member))) {
-          MA.add(paramOccurrences, id, { group, slot: direct.get(group) as TypeGroup })
+        } else if (trackDepth(id, group) && direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member))) {
+          MA.add(paramOccurrences, id, { group, slot: direct.get(group) as TypeGroup, depth: slotDepth.get(direct.get(group) as TypeGroup) as number })
         } else {
-          otherPositive.add(id)
+          if (!(selfScope.get(id)?.has(group) ?? false)) {
+            otherPositive.add(id)
 
-          if (!direct.has(group)) {
-            nonParamPositive.add(id)
+            if (!direct.has(group)) {
+              nonParamPositive.add(id)
+            }
           }
         }
       }
@@ -82,6 +138,9 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   const fresh = new Map<TypeGroup, Map<number, number>>()
   const split = new Map<number, ReadonlyArray<number>>()
   const retained = new Set<number>()
+  const selfSlots = new Set<number>()
+  // слот собственного параметра входа: вложенные в его форму вхождения (`c(c)(c)`) — тот же параметр
+  const selfFresh = new Map<number, number>()
 
   let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
 
@@ -90,15 +149,22 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
     // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
     // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
-    const flowsOn = otherPositive.has(id) && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) > 1
+    const sourceDepth = ownDepth.get(id) ?? 0
+    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0
 
     // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
     const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))
 
     const independentSources = !otherPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) === 1
     const manySlots = new Set(occurrences.map(({ slot }) => slot)).size >= 2
+    const receivers = occurrences.filter(({ depth }) => depth <= sourceDepth)
 
-    if (!(flowsOn || (independentSources && (manySlots || withCompanion))) || occurrences.some(({ slot }) => own.has(slot))) {
+    // переменная — чистая связка источника с параметрами приёмников (в том числе с собственным: `c(c)`): она и есть слот приёмника, внешние generic'и остаются пересечением в источнике, а не границей
+    if (!flowsOn && own.size > 0 && !otherPositive.has(id) && !nonParamPositive.has(id) && !otherNegative.has(id)) {
+      selfSlots.add(id)
+    }
+
+    if (!((flowsOn && receivers.length > 0) || (independentSources && (manySlots || withCompanion)))) {
       continue
     }
 
@@ -106,8 +172,12 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
       retained.add(id)
     }
 
-    const ids = occurrences.map(({ group }) => {
+    const ids = (flowsOn ? receivers : occurrences).map(({ group, slot }) => {
       const newId = nextId++
+
+      if (own.has(slot)) {
+        selfFresh.set(id, newId)
+      }
 
       fresh.set(group, new Map([...(fresh.get(group) ?? []), [id, newId]]))
 
@@ -118,7 +188,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   }
 
   if (split.size === 0) {
-    return { independent: new Set(), roots, extended: new Map() }
+    return { independent: new Set(), slotLinks: selfSlots, roots, extended: new Map() }
   }
 
   const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
@@ -138,6 +208,8 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
         }
       } else if (O.isSome(own) && own.has(id)) {
         variables.add(own.get(id) as number)
+      } else if (selfFresh.has(id) && (selfScope.get(id)?.has(group) ?? false)) {
+        variables.add(selfFresh.get(id) as number)
       } else if (retained.has(id)) {
         variables.add(id)
       }
@@ -148,6 +220,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
   return {
     independent: new Set(split.values().flatMap((ids) => ids)),
+    slotLinks: selfSlots,
     roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })),
     extended: new Map(Array.from(retained, (id): [number, ReadonlyArray<number>] => [id, split.get(id) as ReadonlyArray<number>])),
   }
