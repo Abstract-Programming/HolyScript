@@ -1,5 +1,5 @@
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
-import { activeRoots, collectOwnPositiveVars, collectVars, rankOf, Root } from './roots.ts'
+import { activeRoots, collectOwnPositiveVars, collectVars, rankOf, rewriteVariables, Root } from './roots.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
@@ -308,7 +308,7 @@ export const introduceSlots = (cooccurrences: Cooccurrences, owners: Map<number,
     return { roots, slots }
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
+  const rewritten = rewriteVariables(roots, (group, _key, polarity) => {
     const variables = new Set(group.variables)
 
     if (isPositivePolarity(polarity)) {
@@ -321,8 +321,8 @@ export const introduceSlots = (cooccurrences: Cooccurrences, owners: Map<number,
       }
     }
 
-    return { ...mapped, primitives: group.primitives, variables }
-  }, root.polarity)
+    return variables
+  })
 
-  return { roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })), slots }
+  return { roots: rewritten, slots }
 }

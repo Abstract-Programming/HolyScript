@@ -1,6 +1,6 @@
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
-import { applicationArgPolarity, mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
-import { activeRoots, collectVars, computeOwners, type Root } from './roots.ts'
+import { applicationArgPolarity, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { activeRoots, collectVars, computeOwners, rewriteVariables, type Root } from './roots.ts'
 import { collectSources } from './sources.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
@@ -208,7 +208,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     return { introduced, roots }
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
+  const rewritten = rewriteVariables(roots, (group, key, polarity) => {
     const members = groupMembers.get(key)
     const variables = new Set<number>()
 
@@ -222,8 +222,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
       }
     }
 
-    return { ...mapped, primitives: group.primitives, variables }
-  }, root.polarity)
+    return variables
+  })
 
-  return { introduced, roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })) }
+  return { introduced, roots: rewritten }
 }

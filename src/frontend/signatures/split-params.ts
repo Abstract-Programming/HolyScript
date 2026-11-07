@@ -1,6 +1,6 @@
-import { activeRoots, collectVars, computeOwners, type Root } from './roots.ts'
+import { activeRoots, collectVars, computeOwners, rewriteVariables, type Root } from './roots.ts'
 import { collectSources } from './sources.ts'
-import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -190,7 +190,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     return { slotLinks: selfSlots, roots, extended: new Map(), split }
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
+  const rewritten = rewriteVariables(roots, (group, key, polarity) => {
     const variables = new Set<number>()
     const own = fresh.get(key)
 
@@ -214,13 +214,13 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
       }
     }
 
-    return { ...mapped, primitives: group.primitives, variables }
-  }, root.polarity)
+    return variables
+  })
 
   return {
     slotLinks: selfSlots,
     split,
-    roots: roots.map((root) => ({ ...root, typeGroup: rewrite(root) })),
+    roots: rewritten,
     extended: new Map(Array.from(retained, (id): [number, ReadonlyArray<number>] => [id, split.get(id) as ReadonlyArray<number>])),
   }
 }

@@ -1,5 +1,5 @@
 import { flipPolarity, isPositivePolarity, Polarity, positivePolarity } from '../../polarities.ts'
-import { TypeGroup, walkTypeGroup } from '../../type-groups.ts'
+import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import type { Type } from '../../types.ts'
 import assert from 'node:assert'
@@ -20,6 +20,15 @@ export type Root = {
 // SECTION Library
 
 export const activeRoots = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> => roots.filter((root) => !root.passenger)
+
+/**
+ * Общая часть проходов, меняющих переменные: у каждой группы множество переменных заменяется результатом `variablesOf`.
+ * `key` — группа, по которой проход хранит решения (для групп внутри вызовов это соответствующая группа объединённой функции).
+ */
+export const rewriteVariables = (roots: ReadonlyArray<Root>, variablesOf: (group: TypeGroup, key: TypeGroup, polarity: Polarity) => ReadonlySet<number>): ReadonlyArray<Root> => roots.map((root) => ({
+  ...root,
+  typeGroup: mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => ({ ...mapped, primitives: group.primitives, variables: variablesOf(group, key, polarity) }), root.polarity),
+}))
 
 export const collectVars = (group: TypeGroup, into = new Set<number>()): Set<number> => {
   walkTypeGroup(group, positivePolarity, (inner) => {
