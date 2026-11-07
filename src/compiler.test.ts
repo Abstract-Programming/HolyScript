@@ -1756,6 +1756,7 @@ Deno.test('Case 40 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4> = {
       b: ((p0: $1) => unknown)
@@ -1796,6 +1797,7 @@ Deno.test('Case 41 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: ((p0: $1, p1: $2) => unknown)
@@ -1820,6 +1822,7 @@ Deno.test('Case 42 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -1851,6 +1854,7 @@ Deno.test('Case 43 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -1881,6 +1885,7 @@ Deno.test('Case 44 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: ((p0: $1) => ((p0: $2) => unknown))
@@ -1904,6 +1909,7 @@ Deno.test('Case 45 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: ((p0: $1) => ((p0: $2) => unknown))
@@ -1927,6 +1933,7 @@ Deno.test('Case 46 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: ((p0: $1, p1: $2) => NoInfer<$1>)
@@ -1949,6 +1956,7 @@ Deno.test('Case 46 test', async () => {
   `)
 })
 
+  // Don't touch, verified to be valid
 Deno.test('Case 47 test', async () => {
   const sourceCode = `
     const a = (b) => (c, d) => {
@@ -1976,6 +1984,7 @@ Deno.test('Case 47 test', async () => {
   `)
 })
 
+  // Don't touch, verified to be valid
 Deno.test('Case 48 test', async () => {
   const sourceCode = `
     const a = (b) => (c, d) => {
@@ -2007,6 +2016,7 @@ Deno.test('Case 49 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -2048,6 +2058,7 @@ Deno.test('Case 50 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -2089,6 +2100,7 @@ Deno.test('Case 51 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -2129,6 +2141,7 @@ Deno.test('Case 52 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1> = {
       d: ((p0: $1) => unknown)
@@ -2169,6 +2182,7 @@ Deno.test('Case 53 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: $1 & ((p0: $2) => unknown)
@@ -2209,6 +2223,7 @@ Deno.test('Case 54 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2> = {
       d: $1 & ((p0: $2) => unknown)
@@ -2237,6 +2252,7 @@ Deno.test('Case 55 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1>(b: ((p0: $1) => unknown), c: NoInfer<$1>, d: NoInfer<$1>) => {
       b(c);
@@ -2272,6 +2288,7 @@ Deno.test('Case 56 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1, $2>(c: $1, d: $2) => (b: ((p0: $1 | $2) => unknown)) => {
       b(c);
@@ -2306,6 +2323,7 @@ Deno.test('Case 57 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1, $2>(c: $1, d: $2) => <$3>(b: ((p0: $3) => unknown) & ((p0: $1 | $2) => unknown)) => (e: $3) => {
       b(c);
@@ -2338,6 +2356,7 @@ Deno.test('Case 58 test', async () => {
     const a = (b) => b
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1>(b: $1) => b
   `)
@@ -2357,6 +2376,7 @@ Deno.test('Case 59 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1>(b: $1) => {
       return () => {
@@ -2380,6 +2400,7 @@ Deno.test('Case 60 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = (b: unknown) => {
       return <$1>(c: $1) => {
@@ -2403,6 +2424,7 @@ Deno.test('Case 61 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1, $2>(b: ((p0: $1) => $2)) => {
       return (c: $1) => {
@@ -2426,6 +2448,7 @@ Deno.test('Case 62 test', async () => {
     }
   `
 
+  // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
     export const $a = <$1>(b: $1) => {
       return <$2>(c: ((p0: $1) => $2)) => {
