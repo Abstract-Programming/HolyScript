@@ -1,6 +1,7 @@
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
 import { applicationArgPolarity, mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { activeRoots, collectVars, computeOwners, type Root } from './roots.ts'
+import { collectSources } from './sources.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as MS from '@awerlogus/data-types/lib/map-set.js'
 import * as MM from '@awerlogus/data-types/lib/map-map.js'
@@ -141,34 +142,11 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     return O.isSome(owner) && O.isSome(owner.typeGroup.function) && ids.every((id) => owner.typeGroup.function.params.some((param) => param.variables.has(id)))
   }
 
-  // Глубина источника — стрелка, чьим параметром (самим входом или членом его пересечения) переменная является. Получатель не глубже источников — слот, а не union.
-  const sourceDepth = new Map<number, number>()
+  // Глубина источника — стрелка, чьим входом переменная является. Получатель не глубже источников — слот, а не union.
   // Форма источника из переменных, объявленных не глубже получателя, описывается самим получателем (перегрузка); из более глубоких он описать не может, и форма остаётся на источнике.
-  const shapeDepth = new Map<number, number>()
+  const sources = collectSources(roots, (id) => owners.get(id)?.depth ?? -1)
 
-  for (const root of activeRoots(roots)) {
-    for (let func = root.typeGroup.function, depth = root.depth; O.isSome(func); func = func.result.function, depth += 1) {
-      for (const slot of func.params) {
-        const inner = new Set<number>()
-
-        for (const shape of O.toArray(slot.function)) {
-          for (const part of [...shape.params, shape.result]) {
-            collectVars(part, inner)
-          }
-        }
-
-        const selfShape = Array.from(slot.variables).some((id) => inner.has(id))
-        const deepest = Math.max(-1, ...Array.from(inner, (id) => { const owner = owners.get(id); return O.isSome(owner) ? owner.depth : -1 }))
-
-        for (const id of slot.variables) {
-          sourceDepth.set(id, Math.min(sourceDepth.get(id) ?? Infinity, depth))
-          shapeDepth.set(id, O.isNone(slot.function) || selfShape ? Infinity : Math.min(shapeDepth.get(id) ?? Infinity, deepest))
-        }
-      }
-    }
-  }
-
-  const sourcesNotShallower = ({ ids, depth }: Candidate) => ids.every((id) => (sourceDepth.get(id) ?? -1) >= depth && (shapeDepth.get(id) ?? Infinity) > depth)
+  const sourcesNotShallower = ({ ids, depth }: Candidate) => ids.every((id) => (sources.get(id)?.depth ?? -1) >= depth && (sources.get(id)?.shapeDepth ?? Infinity) > depth)
 
   let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && (indistinguishable(candidate.ids) || declaredTogether(candidate.ids) || sourcesNotShallower(candidate))))
 
