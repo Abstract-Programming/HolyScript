@@ -10,7 +10,11 @@ import assert from 'node:assert'
 
 // SECTION Types
 
-export type FunctionPart = Readonly<{ params: ReadonlyArray<TypeGroup>, result: TypeGroup }>
+/**
+ * `calls` — для пересечения (вход, вызванный несколько раз) исходные вызовы до слияния: `(a→b) ⊓ (c→d)` слитое в `(a⊔c)→(b⊓d)` теряет, какой результат у какого вызова.
+ * Это справочная информация: проходы, не знающие про неё, её теряют, а потребитель обязан сверить её с самой функцией.
+ */
+export type FunctionPart = Readonly<{ params: ReadonlyArray<TypeGroup>, result: TypeGroup, calls?: ReadonlyArray<FunctionPart> }>
 
 export type ApplicationsPart = ReadonlyMap<ApplicableType['kind'], ReadonlyArray<TypeGroup>>
 
@@ -76,7 +80,10 @@ const mergeFunctionParts = (a: Option<FunctionPart>, b: Option<FunctionPart>, po
     throw new Error('Arrow cardinality error')
   }
 
+  const calls = isPositivePolarity(polarity) ? undefined : [...(a.calls ?? [a]), ...(b.calls ?? [b])]
+
   return {
+    ...(calls === undefined ? {} : { calls }),
     // Объединение значений: функция с меньшим числом параметров годится везде, где передаётся больше (лишние аргументы игнорируются),
     // поэтому её недостающие параметры — пустые группы. Пересечение — это вызовы одного значения с разным числом аргументов: ошибка.
     params: zipArraysMax(a.params, b.params, (x, y) => mergeTypeGroups(x ?? typeGroup(), y ?? typeGroup(), flipPolarity(polarity))),
@@ -173,10 +180,13 @@ export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mappe
     applications.set(kind, args.map((arg) => mapTypeGroup(arg, rebuild, applicationArgPolarity(kind, polarity))))
   }
 
-  const func = O.map(group.function, (f) => ({
+  const mapFunction = (f: FunctionPart): FunctionPart => ({
     params: f.params.map((param) => mapTypeGroup(param, rebuild, flipPolarity(polarity))),
     result: mapTypeGroup(f.result, rebuild, polarity),
-  }))
+    ...(f.calls === undefined ? {} : { calls: f.calls.map((call) => ({ params: call.params.map((param) => mapTypeGroup(param, rebuild, flipPolarity(polarity))), result: mapTypeGroup(call.result, rebuild, polarity) })) }),
+  })
+
+  const func = O.map(group.function, mapFunction)
 
   return rebuild(group, { applications, function: func }, polarity)
 }

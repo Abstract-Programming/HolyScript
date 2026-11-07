@@ -1985,7 +1985,7 @@ Deno.test('Case 48 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: $1) => <$2, $3>(c: NoInfer<$2> & ((p0: $1, p1: $2) => unknown) & ((p0: $3, p1: $1) => unknown), d: NoInfer<$3>) => {
+    export const $a = <$1>(b: $1) => <$2, $3>(c: NoInfer<$2> & ((p0: $3, p1: $1) => unknown) & ((p0: $1, p1: $2) => unknown), d: NoInfer<$3>) => {
       c(b, c);
       c(d, b);
     }

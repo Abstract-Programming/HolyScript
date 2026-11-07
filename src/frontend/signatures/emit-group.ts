@@ -95,7 +95,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
  * TS при выводе сокращает на совпавших членах: `(p0: $1 | $3)` при `$1 = string` даёт `$3` только остаток аргумента.
  * Поэтому такой параметр разделяем на две части и пишем функцию пересечением стрелок: `(A | B) => R` ≡ `(A) => R & (B) => R`.
  */
-const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<{ type: ResolvedType, self: boolean }> => {
+const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<{ type: ResolvedType, self: boolean, vars?: ReadonlySet<number> }> => {
   // глобалы окружения инстанцируются одним вызовом; переменная, стоящая в той же группе сама по себе (`$4 & (p0: $4 | ..)`), выводится из всего аргумента
   const isOwn = (id: number) => {
     const owner = state.owners.get(id)
@@ -136,9 +136,9 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
 
   // перегрузка вызова самого значения идёт последней
   return [
-    ...own.filter((id) => !naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: false })),
-    ...(hasRest ? [{ type: emitGroup(state, { ...param, variables: new Set(rest) }, polarity), self: false }] : []),
-    ...own.filter((id) => naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: true })),
+    ...own.filter((id) => !naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: false, vars: new Set([id]) })),
+    ...(hasRest ? [{ type: emitGroup(state, { ...param, variables: new Set(rest) }, polarity), self: false, vars: new Set(rest) }] : []),
+    ...own.filter((id) => naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: true, vars: new Set([id]) })),
   ]
 }
 
@@ -159,7 +159,26 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
   // в негативной группе функция — вход, её параметры позитивны: их union'ы и надо раскладывать
   const options = f.params.map((param) => isPositivePolarity(polarity) ? [{ type: emitGroup(state, param, flipPolarity(polarity)), self: true }] : splitParam(state, param, flipPolarity(polarity), naked))
 
-  const combinations = options.reduce<ReadonlyArray<ReadonlyArray<{ type: ResolvedType, self: boolean }>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
+  const allCombinations = options.reduce<ReadonlyArray<ReadonlyArray<{ type: ResolvedType, self: boolean, vars?: ReadonlySet<number> }>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
+
+  // Исходные вызовы значения: из перекрёстного произведения оставляем только сочетания, которые действительно были вызовом.
+  // Сверка с самой функцией защищает от устаревших id: если вызовы не покрывают параметры, информации о них нет.
+  const calls = f.calls ?? []
+
+  const callsAreFresh = calls.length > 1 && f.params.every((param, i) => Array.from(param.variables).every((id) => calls.some((call) => call.params[i]?.variables.has(id) ?? false)))
+
+  // вызовы, согласованные со всеми одиночными выборами сочетания; объединённые выборы (`$1 | $2`) должны покрываться вызовами из этого множества
+  const consistentCalls = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => calls.filter((call) => combo.every((choice, i) => choice.vars === undefined || choice.vars.size !== 1 || Array.from(choice.vars).every((id) => call.params[i]?.variables.has(id) ?? false)))
+
+  const matches = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => {
+    const pool = consistentCalls(combo)
+
+    return pool.length > 0 && combo.every((choice, i) => choice.vars === undefined || Array.from(choice.vars).every((id) => pool.some((call) => call.params[i]?.variables.has(id) ?? false)))
+  }
+
+  const filtered = callsAreFresh ? allCombinations.filter(matches) : allCombinations
+  // перегрузки вызова самого значения идут последними
+  const combinations = (filtered.length > 0 ? filtered : allCombinations).toSorted((x, y) => Number(x.some(({ self }) => self)) - Number(y.some(({ self }) => self)))
 
   return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), isPositivePolarity(polarity) || options.every((choices) => choices.length === 1) || params.some(({ self }) => self) ? fullResult : otherResult()))
 }
