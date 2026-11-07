@@ -6779,3 +6779,57 @@ Deno.test('Case 242 test', async () => {
     const g: string = $a(() => 'x', () => 1)
   `)
 })
+
+Deno.test('Case 243 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      const c = (d) => {
+        e(d)
+
+        return d
+      }
+
+      e(c)
+
+      return c
+    }
+  `
+
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2> = {
+      e: ((p0: $1) => unknown) & ((p0: ((p0: $1 & $2) => $2)) => unknown)
+    }
+
+    export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
+      const c = (d: $1 & $2) => {
+        $.e(d);
+        return d;
+      }
+      $.e(c);
+      return c;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    declare const e1: (p: number | ((x: number) => number)) => void
+    const r1: number = $a({ e: e1 })(0)(1)
+
+    // overloaded e: inference looks only at the last signature, so the type arguments are explicit
+    declare const e2: { (p: (x: string & { tag: 1 }) => { tag: 1 }): void, (p: string): void }
+    const r2: string & { tag: 1 } = $a<string, { tag: 1 }>({ e: e2 })(0)('x' as string & { tag: 1 })
+    // @ts-expect-error c requires the intersection $1 & $2
+    $a<string, { tag: 1 }>({ e: e2 })(0)('x')
+
+    declare const e3: (p: number) => void
+    // @ts-expect-error e must accept the callback as well
+    $a({ e: e3 })
+
+    declare const e4: (p: unknown) => void
+    const r4: unknown = $a({ e: e4 })(0)(1)
+  `)
+})
