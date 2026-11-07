@@ -67,9 +67,9 @@ export const splitResults = (roots: ReadonlyArray<Root>): ReadonlyArray<Root> =>
     return roots
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
+  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
     const variables = new Set<number>()
-    const own = fresh.get(group)
+    const own = fresh.get(key)
 
     for (const id of group.variables) {
       const ids = split.get(id)

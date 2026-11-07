@@ -208,8 +208,8 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     return { introduced, roots }
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
-    const members = groupMembers.get(group)
+  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
+    const members = groupMembers.get(key)
     const variables = new Set<number>()
 
     for (const id of group.variables) {

@@ -145,27 +145,14 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
 const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
   const fullResult = emitGroup(state, f.result, polarity)
 
-  // результат вызова не-самого значения не упоминает самих значений: часть результата, выраженная через них, принадлежит вызову `c(c)`
-  const mentionsNaked = (func: FunctionPart) => Array.from([...func.params, func.result].flatMap((part) => Array.from(collectVars(part)))).some((id) => naked.has(id))
-
-  const resultMentionsNaked = Array.from(f.result.variables).some((id) => naked.has(id)) || (O.isSome(f.result.function) && mentionsNaked(f.result.function))
-
-  const otherResult = () => !resultMentionsNaked ? fullResult : emitGroup(state, {
-    ...f.result,
-    variables: new Set(Array.from(f.result.variables).filter((id) => !naked.has(id))),
-    function: O.isSome(f.result.function) && mentionsNaked(f.result.function) ? O.none : f.result.function,
-  }, polarity)
-
   // в негативной группе функция — вход, её параметры позитивны: их union'ы и надо раскладывать
   const options = f.params.map((param) => isPositivePolarity(polarity) ? [{ type: emitGroup(state, param, flipPolarity(polarity)), self: true }] : splitParam(state, param, flipPolarity(polarity), naked))
 
   const allCombinations = options.reduce<ReadonlyArray<ReadonlyArray<{ type: ResolvedType, self: boolean, vars?: ReadonlySet<number> }>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
 
   // Исходные вызовы значения: из перекрёстного произведения оставляем только сочетания, которые действительно были вызовом.
-  // Сверка с самой функцией защищает от устаревших id: если вызовы не покрывают параметры, информации о них нет.
-  const calls = f.calls ?? []
-
-  const callsAreFresh = calls.length > 1 && f.params.every((param, i) => Array.from(param.variables).every((id) => calls.some((call) => call.params[i]?.variables.has(id) ?? false)))
+  // Функция без записанных вызовов — единственный вызов самой себя.
+  const calls = f.calls ?? [f]
 
   // вызовы, согласованные со всеми одиночными выборами сочетания; объединённые выборы (`$1 | $2`) должны покрываться вызовами из этого множества
   const consistentCalls = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => calls.filter((call) => combo.every((choice, i) => choice.vars === undefined || choice.vars.size !== 1 || Array.from(choice.vars).every((id) => call.params[i]?.variables.has(id) ?? false)))
@@ -176,14 +163,14 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
     return pool.length > 0 && combo.every((choice, i) => choice.vars === undefined || Array.from(choice.vars).every((id) => pool.some((call) => call.params[i]?.variables.has(id) ?? false)))
   }
 
-  const filtered = callsAreFresh ? allCombinations.filter(matches) : allCombinations
+  const filtered = allCombinations.filter(matches)
   // перегрузки вызова самого значения идут последними
   const combinations = (filtered.length > 0 ? filtered : allCombinations).toSorted((x, y) => Number(x.some(({ self }) => self)) - Number(y.some(({ self }) => self)))
 
   // результат сочетания — объединение результатов вызовов, которым оно соответствует
   const callResult = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => emitGroup(state, consistentCalls(combo).map((call) => call.result).reduce((a, b) => mergeTypeGroups(a, b, polarity)), polarity)
 
-  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), callsAreFresh && filtered.length > 0 ? callResult(params) : isPositivePolarity(polarity) || options.every((choices) => choices.length === 1) || params.some(({ self }) => self) ? fullResult : otherResult()))
+  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), filtered.length > 0 ? callResult(params) : fullResult))
 }
 
 /** Как собрать итоговый тип из применения конструктора. */

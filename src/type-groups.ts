@@ -172,21 +172,32 @@ export const walkTypeGroup = (group: TypeGroup, polarity: Polarity, visit: (grou
   }
 }
 
-/** Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и применения конструкторов и полярность группы. */
-export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mapped: { applications: ApplicationsPart, function: Option<FunctionPart> }, polarity: Polarity) => TypeGroup, polarity: Polarity): TypeGroup => {
+/**
+ * Пересборка дерева: `rebuild` получает исходную группу, уже пересобранные функцию и применения конструкторов, полярность группы и её ключ.
+ * Ключ группы — та группа, по идентичности которой проходы хранят свои решения. Для обычной группы это она сама; для группы внутри
+ * вызова (`FunctionPart.calls`) — соответствующая ей по положению группа объединённой функции: вызов — часть объединения и получает те же решения.
+ */
+export const mapTypeGroup = (group: TypeGroup, rebuild: (group: TypeGroup, mapped: { applications: ApplicationsPart, function: Option<FunctionPart> }, polarity: Polarity, key: TypeGroup) => TypeGroup, polarity: Polarity, key: TypeGroup = group): TypeGroup => {
   const applications = new Map<ApplicableType['kind'], ReadonlyArray<TypeGroup>>()
 
   for (const [kind, args] of group.applications) {
-    applications.set(kind, args.map((arg) => mapTypeGroup(arg, rebuild, applicationArgPolarity(kind, polarity))))
+    const keys = key.applications.get(kind)
+
+    applications.set(kind, args.map((arg, i) => mapTypeGroup(arg, rebuild, applicationArgPolarity(kind, polarity), keys?.[i] ?? arg)))
   }
 
-  const mapFunction = (f: FunctionPart): FunctionPart => ({
-    params: f.params.map((param) => mapTypeGroup(param, rebuild, flipPolarity(polarity))),
-    result: mapTypeGroup(f.result, rebuild, polarity),
-    ...(f.calls === undefined ? {} : { calls: f.calls.map((call) => ({ params: call.params.map((param) => mapTypeGroup(param, rebuild, flipPolarity(polarity))), result: mapTypeGroup(call.result, rebuild, polarity) })) }),
-  })
+  const mapFunction = (f: FunctionPart): FunctionPart => {
+    const keyFunction = key.function
+
+    const mapPart = (part: FunctionPart): FunctionPart => ({
+      params: part.params.map((param, i) => mapTypeGroup(param, rebuild, flipPolarity(polarity), keyFunction?.params[i] ?? param)),
+      result: mapTypeGroup(part.result, rebuild, polarity, keyFunction?.result ?? part.result),
+    })
+
+    return { ...mapPart(f), ...(f.calls === undefined ? {} : { calls: f.calls.map(mapPart) }) }
+  }
 
   const func = O.map(group.function, mapFunction)
 
-  return rebuild(group, { applications, function: func }, polarity)
+  return rebuild(group, { applications, function: func }, polarity, key)
 }

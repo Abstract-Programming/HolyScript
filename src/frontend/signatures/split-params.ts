@@ -190,9 +190,9 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     return { independent: new Set(), slotLinks: selfSlots, roots, extended: new Map() }
   }
 
-  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity) => {
+  const rewrite = (root: Root) => mapTypeGroup(root.typeGroup, (group, mapped, polarity, key) => {
     const variables = new Set<number>()
-    const own = fresh.get(group)
+    const own = fresh.get(key)
 
     for (const id of group.variables) {
       const ids = split.get(id)
@@ -207,7 +207,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
         }
       } else if (O.isSome(own) && own.has(id)) {
         variables.add(own.get(id) as number)
-      } else if (selfFresh.has(id) && (selfScope.get(id)?.has(group) ?? false)) {
+      } else if (selfFresh.has(id) && (selfScope.get(id)?.has(key) ?? false)) {
         variables.add(selfFresh.get(id) as number)
       } else if (retained.has(id)) {
         variables.add(id)
