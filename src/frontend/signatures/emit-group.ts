@@ -22,6 +22,9 @@ export type EmitState = {
   shapes: ShapeBounds
 }
 
+/** Вариант параметра перегрузки: какая группа переменных идёт в параметр (`vars` — какие именно переменные, если выбор не весь параметр) и вызов ли это самого значения. */
+type ParamChoice = { group: TypeGroup, self: boolean, vars?: ReadonlySet<number> }
+
 // SECTION Library
 
 /**
@@ -95,7 +98,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
  * TS при выводе сокращает на совпавших членах: `(p0: $1 | $3)` при `$1 = string` даёт `$3` только остаток аргумента.
  * Поэтому такой параметр разделяем на две части и пишем функцию пересечением стрелок: `(A | B) => R` ≡ `(A) => R & (B) => R`.
  */
-const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<{ type: ResolvedType, self: boolean, vars?: ReadonlySet<number> }> => {
+const planParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ParamChoice> => {
   // глобалы окружения инстанцируются одним вызовом; переменная, стоящая в той же группе сама по себе (`$4 & (p0: $4 | ..)`), выводится из всего аргумента
   const isOwn = (id: number) => {
     const owner = state.owners.get(id)
@@ -131,47 +134,52 @@ const splitParam = (state: EmitState, param: TypeGroup, polarity: Polarity, nake
   const hasRest = rest.length > 0 || param.primitives.size > 0 || O.isSome(param.function) || param.applications.size > 0
 
   if (!isPositivePolarity(polarity) || own.length === 0 || selfPromise || (!hasRest && (own.length === 1 || !own.some((id) => naked.has(id))))) {
-    return [{ type: emitGroup(state, param, polarity), self: own.some((id) => naked.has(id)) }]
+    return [{ group: param, self: own.some((id) => naked.has(id)) }]
   }
 
   // перегрузка вызова самого значения идёт последней
   return [
-    ...own.filter((id) => !naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: false, vars: new Set([id]) })),
-    ...(hasRest ? [{ type: emitGroup(state, { ...param, variables: new Set(rest) }, polarity), self: false, vars: new Set(rest) }] : []),
-    ...own.filter((id) => naked.has(id)).map((id) => ({ type: emitGroup(state, variablesTypeGroup(new Set([id])), polarity), self: true, vars: new Set([id]) })),
+    ...own.filter((id) => !naked.has(id)).map((id) => ({ group: variablesTypeGroup(new Set([id])), self: false, vars: new Set([id]) })),
+    ...(hasRest ? [{ group: { ...param, variables: new Set(rest) }, self: false, vars: new Set(rest) }] : []),
+    ...own.filter((id) => naked.has(id)).map((id) => ({ group: variablesTypeGroup(new Set([id])), self: true, vars: new Set([id]) })),
   ]
 }
 
-const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => {
-  const fullResult = emitGroup(state, f.result, polarity)
+/** Одна перегрузка функции-входа: выбор для каждого параметра и группа результата. */
+type Overload = { params: ReadonlyArray<ParamChoice>, result: TypeGroup }
 
+/**
+ * План перегрузок функции: решение без печати типов.
+ * Из перекрёстного произведения выборов параметров остаются только сочетания, которые действительно были вызовом (`FunctionPart.calls`),
+ * результат сочетания — объединение результатов согласованных с ним вызовов. Перегрузки вызова самого значения идут последними.
+ */
+const planArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<Overload> => {
   // в негативной группе функция — вход, её параметры позитивны: их union'ы и надо раскладывать
-  const options = f.params.map((param) => isPositivePolarity(polarity) ? [{ type: emitGroup(state, param, flipPolarity(polarity)), self: true }] : splitParam(state, param, flipPolarity(polarity), naked))
+  const options = f.params.map((param): ReadonlyArray<ParamChoice> => isPositivePolarity(polarity) ? [{ group: param, self: true }] : planParam(state, param, flipPolarity(polarity), naked))
 
-  const allCombinations = options.reduce<ReadonlyArray<ReadonlyArray<{ type: ResolvedType, self: boolean, vars?: ReadonlySet<number> }>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
+  const allCombinations = options.reduce<ReadonlyArray<ReadonlyArray<ParamChoice>>>((acc, choices) => acc.flatMap((prefix) => choices.map((choice) => [...prefix, choice])), [[]])
 
-  // Исходные вызовы значения: из перекрёстного произведения оставляем только сочетания, которые действительно были вызовом.
-  // Функция без записанных вызовов — единственный вызов самой себя.
+  // функция без записанных вызовов — единственный вызов самой себя
   const calls = f.calls ?? [f]
 
   // вызовы, согласованные со всеми одиночными выборами сочетания; объединённые выборы (`$1 | $2`) должны покрываться вызовами из этого множества
-  const consistentCalls = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => calls.filter((call) => combo.every((choice, i) => choice.vars === undefined || choice.vars.size !== 1 || Array.from(choice.vars).every((id) => call.params[i]?.variables.has(id) ?? false)))
+  const consistentCalls = (combo: ReadonlyArray<ParamChoice>) => calls.filter((call) => combo.every((choice, i) => choice.vars === undefined || choice.vars.size !== 1 || Array.from(choice.vars).every((id) => call.params[i]?.variables.has(id) ?? false)))
 
-  const matches = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => {
+  const matches = (combo: ReadonlyArray<ParamChoice>) => {
     const pool = consistentCalls(combo)
 
     return pool.length > 0 && combo.every((choice, i) => choice.vars === undefined || Array.from(choice.vars).every((id) => pool.some((call) => call.params[i]?.variables.has(id) ?? false)))
   }
 
   const filtered = allCombinations.filter(matches)
-  // перегрузки вызова самого значения идут последними
-  const combinations = (filtered.length > 0 ? filtered : allCombinations).toSorted((x, y) => Number(x.some(({ self }) => self)) - Number(y.some(({ self }) => self)))
 
-  // результат сочетания — объединение результатов вызовов, которым оно соответствует
-  const callResult = (combo: ReadonlyArray<{ vars?: ReadonlySet<number> }>) => emitGroup(state, consistentCalls(combo).map((call) => call.result).reduce((a, b) => mergeTypeGroups(a, b, polarity)), polarity)
-
-  return combinations.map((params) => resolvedArrow(params.map(({ type }) => type), filtered.length > 0 ? callResult(params) : fullResult))
+  return (filtered.length > 0 ? filtered : allCombinations)
+    .toSorted((x, y) => Number(x.some(({ self }) => self)) - Number(y.some(({ self }) => self)))
+    .map((params) => ({ params, result: filtered.length > 0 ? consistentCalls(params).map((call) => call.result).reduce((a, b) => mergeTypeGroups(a, b, polarity)) : f.result }))
 }
+
+const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ResolvedType> => planArrows(state, f, polarity, naked)
+  .map(({ params, result }) => resolvedArrow(params.map(({ group }) => emitGroup(state, group, flipPolarity(polarity))), emitGroup(state, result, polarity)))
 
 /** Как собрать итоговый тип из применения конструктора. */
 const appResolvers: Record<ApplicableType['kind'], (args: ReadonlyArray<ResolvedType>) => ResolvedType> = {
