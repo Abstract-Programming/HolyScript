@@ -293,7 +293,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpSlotPlanSection(absorbedPlan))
 
-    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays)
+    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays, plan)
     const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined)
 
     dump(dumpBoundsSection(bounds))

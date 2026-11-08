@@ -45,6 +45,35 @@ const collectReceivedVars = (root: Root): ReadonlySet<number> => {
 }
 
 /**
+ * Собственная форма источника при слотах-связках: параметры и результат его вызовов (`c(e)`, `c(f)`) питают приёмников — теперь у них свои экземпляры формы.
+ * В собственной форме остаются только переменные с реальным источником (значения, которые корень получает снаружи); результат вызова никем не используется.
+ */
+const ownShape = (state: EmitState, func: FunctionPart): FunctionPart => {
+  const receivedByOwner = new Map<Root, ReadonlySet<number>>()
+
+  const isReceived = (id: number) => {
+    const owner = state.owners.get(id)
+
+    if (owner === undefined) {
+      return true
+    }
+
+    const received = receivedByOwner.get(owner) ?? collectReceivedVars(owner)
+
+    receivedByOwner.set(owner, received)
+
+    return received.has(id)
+  }
+
+  const trim = (part: FunctionPart): FunctionPart => ({
+    params: part.params.map((param) => ({ ...param, variables: new Set(Array.from(param.variables).filter(isReceived)) })),
+    result: { ...part.result, variables: new Set(Array.from(part.result.variables).filter(isReceived)) },
+  })
+
+  return { ...trim(func), ...(func.calls === undefined ? {} : { calls: func.calls.map(trim) }) }
+}
+
+/**
  * Форма-граница слота, подставленная в тип провайдера (`d: ((p0: $9) => …)` при `$9 ≥ b`, где `b: (p0: $3 | $5) => $4`): параметры формы — то, что провайдер подаёт нашему
  * колбэку. В них остаются только переменные, которых питает сам слот (свободные, без собственного источника у корня). Остальные (`$3` — это `c`) приходят из других мест
  * и объединяются с потоком провайдера лишь в параметре `b`, который объявлен глубже: ему они нужны, провайдеру нет.
@@ -70,6 +99,23 @@ const emitAtom = (state: EmitState, atom: Atom): ResolvedType => isPrimitiveAtom
   : emitVar(state, variableAtomId(atom))
 
 const emitVar = (state: EmitState, id: number): ResolvedType => {
+  const instance = state.shapes.decoupled.get(id)
+
+  if (instance !== undefined) {
+    return emitGroup(state, instance, negativePolarity, true)
+  }
+
+  // переменная экземпляра формы объявляется корнем своего слота, остальные корни лишь ссылаются на неё
+  const slot = state.shapes.freshOwners.get(id)
+
+  if (slot !== undefined) {
+    if (state.owners.get(slot) === state.root && !state.generics.has(id)) {
+      state.generics.set(id, resolvedUnknown)
+    }
+
+    return resolvedGeneric(id)
+  }
+
   const shapeBounds = state.shapes.bounds.get(id) ?? []
   const idBounds = state.bounds.get(id) ?? []
 
@@ -99,6 +145,21 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
  * Поэтому такой параметр разделяем на две части и пишем функцию пересечением стрелок: `(A | B) => R` ≡ `(A) => R & (B) => R`.
  */
 const planParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked: ReadonlySet<number>): ReadonlyArray<ParamChoice> => {
+  // экземпляр формы слота-связки — вызов со своим слотом: всегда своя перегрузка, остальное планируется как обычно
+  const instances = Array.from(param.variables).filter((id) => state.shapes.decoupled.has(id))
+
+  if (isPositivePolarity(polarity) && instances.length > 0) {
+    const others = { ...param, variables: new Set(Array.from(param.variables).filter((id) => !instances.includes(id))) }
+    const hasOthers = others.variables.size > 0 || others.primitives.size > 0 || O.isSome(others.function) || others.applications.size > 0
+    const base = hasOthers ? planParam(state, others, polarity, naked) : []
+
+    return [
+      ...base.filter(({ self }) => !self),
+      ...instances.map((id) => ({ group: variablesTypeGroup(new Set([id])), self: false, vars: new Set([id]) })),
+      ...base.filter(({ self }) => self),
+    ]
+  }
+
   // глобалы окружения инстанцируются одним вызовом; переменная, стоящая в той же группе сама по себе (`$4 & (p0: $4 | ..)`), выводится из всего аргумента
   const isOwn = (id: number) => {
     const owner = state.owners.get(id)
@@ -206,7 +267,9 @@ export const emitGroup = (state: EmitState, group: TypeGroup, polarity: Polarity
 
   const prims = Array.from(group.primitives).filter((p) => !implied.has(primitiveAtom(p))).map(primitiveKindToResoledType)
 
-  const func = O.toArray(O.map(O.isSome(group.function) && !keepImplied && state.shapes.implied.has(group.function) ? O.none : group.function, (f) => emitArrows(state, f, polarity, group.variables))).flat()
+  const decoupledSource = !isPositivePolarity(polarity) && Array.from(group.variables).some((id) => state.shapes.decoupled.has(id))
+
+  const func = O.toArray(O.map(O.isSome(group.function) && !keepImplied && state.shapes.implied.has(group.function) ? O.none : group.function, (f) => emitArrows(state, decoupledSource ? ownShape(state, f) : f, polarity, group.variables))).flat()
 
   const apps = Array.from(group.applications.entries())
     .filter(([, args]) => keepImplied || !state.shapes.implied.has(args))
