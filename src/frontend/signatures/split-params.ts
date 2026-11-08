@@ -121,7 +121,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
           if (!slots.includes(group) && !nested.has(group) && !resultSlots.has(group)) {
             otherNegative.add(id)
           }
-        } else if (trackDepth(id, group) && direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member))) {
+        } else if (trackDepth(id, group) && direct.has(group) && group.primitives.size === 0 && group.applications.size === 0 && O.isNone(group.function) && Array.from(group.variables).every((member) => member === id || shaped.has(member) || sources.has(member))) {
           MA.add(paramOccurrences, id, { group, slot: direct.get(group) as TypeGroup, depth: slotDepth.get(direct.get(group) as TypeGroup) as number })
         } else {
           if (!(selfScope.get(id)?.has(group) ?? false)) {
@@ -151,9 +151,9 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
     // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
     const sourceDepth = sources.get(id)?.depth ?? 0
-    // результат входа-функции — источник лишь для разделения приёмников; течь дальше (`$2 extends $1`) он не может
+    // результат входа-функции, который ещё и возвращается из стрелки, течёт дальше как собственная переменная: `e: () => $2`, `$2 extends $1`
     const fromResult = Array.from(own).every((slot) => resultGroups.has(slot))
-    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && !nonParamPositive.has(id) && !otherNegative.has(id) && own.size > 0 && !fromResult
+    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && (fromResult || !nonParamPositive.has(id)) && !otherNegative.has(id) && own.size > 0
 
     // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
     const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))

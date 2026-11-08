@@ -4197,17 +4197,17 @@ Deno.test('Case 154 test', async () => {
 `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $MapArray<$1, $2, $3, $4, $5, $6, $7> = {
+    export type $MapArray<$1 extends $9, $2, $3, $4, $5, $6, $7, $8, $9, $10> = {
       emptyArray: (() => $1)
       getByIndex: ((p0: $2, p1: $3) => $4)
       length: ((p0: $5) => NoInfer<$6>)
-      next: ((p0: $3) => NoInfer<$3>)
-      push: ((p0: $1, p1: $7) => unknown)
-      reached: ((p0: $3, p1: $6) => boolean)
-      start: NoInfer<$3>
+      next: ((p0: $7) => NoInfer<$3 & $7 & $8>)
+      push: ((p0: $9, p1: $10) => unknown)
+      reached: ((p0: $8, p1: $6) => boolean)
+      start: NoInfer<$3 & $7 & $8>
     }
 
-    export const $mapArray = <$1, $2, $3, $4, $5, $6, $7>($: $MapArray<$1, $2, $3, $4, $5, $6, $7>) => (array: $2 & $5, func: ((p0: $4) => $7)) => {
+    export const $mapArray = <$1 extends $9, $2, $3, $4, $5, $6, $7, $8, $9, $10>($: $MapArray<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10>) => (array: $2 & $5, func: ((p0: $4) => $10)) => {
       const result = $.emptyArray();
       const end = $.length(array);
       for (let i = $.start; !$.reached(i, end); i = $.next(i)) {
@@ -4893,14 +4893,14 @@ Deno.test('Case 177 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2 extends $1> = {
+    export type $A<$1, $2, $3, $4 extends $2 & $3> = {
       c: $1
-      d: ((p0: $1) => boolean)
-      e: ((p0: $1) => $2)
+      d: ((p0: $1 | $2) => boolean)
+      e: ((p0: $1 | $3) => $4)
     }
 
-    export const $a = <$1, $2 extends $1>($: $A<$1, $2>) => () => {
-      let b = $.c;
+    export const $a = <$1, $2, $3, $4 extends $2 & $3>($: $A<$1, $2, $3, $4>) => () => {
+      let b: $1 | $4 = $.c;
       while ($.d(b)) {
         b = $.e(b);
       }
