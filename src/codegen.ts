@@ -518,8 +518,15 @@ const codegenNode = (term: TraversableTerm, state: CodegenData, offset: number):
       const upper = O.isSome(upperType) ? getSignature(upperType, state).type : resolvedUnknown
       const annotation = isResolvedUnknown(lower) || isResolvedUnknown(upper) ? lower : withUpperBound(lower, upper, state.genericBounds)
 
+      const valueType = state.termsTypes.get(term.value)
+      const valueSignature = O.isSome(valueType) ? state.signatures.get(valueType) : O.none
+
+      // тип, совпадающий с типом инициализатора, TS выведет сам: аннотация нужна лишь когда `let` шире инициализатора (присваивания других значений);
+      // сигнатура известна только у значений-корней (глобалы, стрелки, другие `let`), у остальных выражений аннотацию оставляем
+      const redundant = O.isSome(valueSignature) && resolvedTypesEqual(annotation, valueSignature.type)
+
       // `unknown` значит, что вывод ничего не знает о типе (всё упрощено до одной полярности): тогда TS выводит тип по инициализатору, как раньше
-      return `${term.name}${isResolvedUnknown(annotation) ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`
+      return `${term.name}${isResolvedUnknown(annotation) || redundant ? '' : `: ${serializeResolvedTypeToCode(annotation, state)}`} = ${codegenNode(term.value, state, offset)}`
     }
 
     case 'let-statement': {
