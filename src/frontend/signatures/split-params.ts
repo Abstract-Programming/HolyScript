@@ -151,12 +151,11 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
     // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
     // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
     const sourceDepth = sources.get(id)?.depth ?? 0
-    // результат входа-функции, который ещё и возвращается из стрелки, течёт дальше как собственная переменная: `e: () => $2`, `$2 extends $1`
-    const fromResult = Array.from(own).every((slot) => resultGroups.has(slot))
-    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && (fromResult || !nonParamPositive.has(id)) && !otherNegative.has(id) && own.size > 0
-
     // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
     const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))
+
+    // источник, который ещё и возвращается из стрелки, течёт дальше как собственная переменная (`$3 extends $1 & $2`); если источник ещё и вход более глубокой стрелки (`(e) => …`), так нельзя: слот приёмника получил бы форму вызова, а источник стал бы обязан быть вызываемым
+    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && (!nonParamPositive.has(id) || (sources.get(id)?.deepest ?? 0) === sourceDepth) && !otherNegative.has(id) && own.size > 0
 
     const independentSources = !otherPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) === 1
     const manySlots = new Set(occurrences.map(({ slot }) => slot)).size >= 2

@@ -16,6 +16,9 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
 
   const rank = rankOf(owners)
 
+  // переменная приёмника, заменённая покрывающим слотом union'а (splitUnions), в границах источника — этот слот
+  const coverOf = new Map(Array.from(plan).flatMap(([id, roles]) => roles.flatMap((role) => role.kind === 'cover' ? role.members.map((member): [number, number] => [member, id]) : [])))
+
   for (const id of ids) {
     const negative = cooccurrences.get(occurrenceKey(id, negativePolarity))
 
@@ -41,7 +44,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
       return (!hasRole(plan, id, 'receiver', 'link', 'relay') || inlined.has(w)) && rank(w) < rank(id)
     })
 
-    const slots = [...rolesOf(plan, id, 'absorbed').map(({ into }) => into), ...rolesOf(plan, id, 'source').flatMap(({ receivers }) => receivers)].map(variableAtom).filter((atom) => !atoms.includes(atom))
+    const slots = [...rolesOf(plan, id, 'absorbed').map(({ into }) => into), ...rolesOf(plan, id, 'source').flatMap(({ receivers }) => receivers).map((receiver) => rolesOf(plan, receiver, 'absorbed')[0]?.into ?? coverOf.get(receiver) ?? receiver)].map(variableAtom).filter((atom, i, all) => !atoms.includes(atom) && all.indexOf(atom) === i)
     const all = [...atoms, ...slots]
 
     if (all.length > 0) {
