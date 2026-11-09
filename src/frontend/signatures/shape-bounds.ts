@@ -61,7 +61,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean) => {
     const used = collectVars(shape, new Set())
 
-    if ((own && used.size > 0) || used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
+    if ((own && used.size > 0) || used.has(id)) {
       return
     }
 
@@ -70,6 +70,10 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
         decoupled.set(id, instantiate(id, shape.function))
       }
 
+      return
+    }
+
+    if (!S.every(used, (w) => isInScope(id, w))) {
       return
     }
 
