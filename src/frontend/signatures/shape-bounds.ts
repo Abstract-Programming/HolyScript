@@ -23,7 +23,7 @@ export type ShapeBounds = {
   /** generic'и, не попадающие в результат ни одной стрелки: вместо `extends` подставляется сама форма */
   inlined: ReadonlySet<number>
   /**
-   * Слоты-связки (приёмники источника с формой): приёмник получает не форму источника, а свой экземпляр её структуры со свежими переменными,
+   * Слоты-связки (приёмники источника с формой, построенной только из внешних переменных): приёмник получает не форму источника, а свой экземпляр её структуры со свежими переменными,
    * а источник удовлетворяет всем экземплярам и своей формой — пересечением сигнатур (`c: ((p0: $1) => $2) & ((p0: $6) => $7) & …`).
    */
   decoupled: ReadonlyMap<number, TypeGroup>
@@ -59,17 +59,17 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   }
 
   const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean) => {
+    const used = collectVars(shape, new Set())
+
+    if ((own && used.size > 0) || used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
+      return
+    }
+
     if (decouple && O.isSome(shape.function)) {
       if (!decoupled.has(id)) {
         decoupled.set(id, instantiate(id, shape.function))
       }
 
-      return
-    }
-
-    const used = collectVars(shape, new Set())
-
-    if ((own && used.size > 0) || used.has(id) || !S.every(used, (w) => isInScope(id, w))) {
       return
     }
 
@@ -83,7 +83,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
         return
       }
 
-      // источник с формой и несколькими слотами-связками (`b(c); d(c)`): у каждого приёмника свой экземпляр формы
+      // слоты-связки источника с формой (`b(c); d(c)`): у каждого приёмника свой экземпляр формы, а источник — пересечение перегрузок;
       // слот, чью переменную форма сама упоминает (`c(c)`), приёмником не считается: это слот самого источника
       const shapeVars = O.isSome(group.function) ? collectVars(functionTypeGroup(group.function), new Set()) : new Set<number>()
       const links = Array.from(group.variables).filter((id) => hasRole(plan, id, 'link') && !shapeVars.has(id))
@@ -93,7 +93,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
         const isOwn = owners.get(id) === root
 
         if (O.isSome(group.function)) {
-          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.length >= 2 && links.includes(id))
+          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.includes(id))
         }
 
         for (const [kind, args] of group.applications) {
