@@ -14,7 +14,7 @@ export type SourceInfo = {
   deepest: number
   /** Группы-входы, в которых она стоит негативно */
   slots: ReadonlySet<TypeGroup>
-  /** Глубина самой глубокой переменной формы входа; `Infinity`, если формы нет или она применяет саму переменную (`c(c)`): форма принадлежит источнику, а не получателю */
+  /** Глубина самой глубокой переменной формы входа; `Infinity`, если формы нет */
   shapeDepth: number
 }
 
@@ -37,7 +37,6 @@ export const collectSources = (roots: ReadonlyArray<Root>, ownerDepth: (id: numb
         }
       }
 
-      const selfShape = Array.from(slot.variables).some((id) => inner.has(id))
       const deepest = Math.max(-1, ...Array.from(inner, ownerDepth))
 
       // результат входа-функции (`c: () => $3`): значение, которое вход отдаёт, — тот же источник; его группа и есть «слот» источника
@@ -57,7 +56,7 @@ export const collectSources = (roots: ReadonlyArray<Root>, ownerDepth: (id: numb
         info.depth = Math.min(info.depth, root.depth)
         info.deepest = Math.max(info.deepest, root.depth)
         info.slots.add(slot)
-        info.shapeDepth = O.isNone(slot.function) || selfShape ? info.shapeDepth : Math.min(info.shapeDepth, deepest)
+        info.shapeDepth = O.isNone(slot.function) ? info.shapeDepth : Math.min(info.shapeDepth, deepest)
 
         result.set(id, info)
       }

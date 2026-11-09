@@ -102,7 +102,15 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
   const instance = state.shapes.decoupled.get(id)
 
   if (instance !== undefined) {
-    return emitGroup(state, instance, negativePolarity, true)
+    // самослоты экземпляра (`c(c)`) выводятся из самого источника: слот приёмника без собственной формы источника — просто они, вместе с формой — тип источника
+    const declaring = state.owners.get(id) === state.root
+    const selfs = (state.shapes.selfLeaves.get(id) ?? []).map((leaf) => {
+      const emitted = emitVar(state, leaf)
+
+      return declaring && emitted.kind === 'generic' ? resolvedGeneric(emitted.id, true) : emitted
+    })
+
+    return resolvedIntersection([...selfs, emitGroup(state, instance, negativePolarity, true)])
   }
 
   // переменная экземпляра формы объявляется корнем своего слота, остальные корни лишь ссылаются на неё

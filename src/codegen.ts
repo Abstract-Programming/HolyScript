@@ -45,10 +45,10 @@ const getCheckOnlyRef = (type: ResolvedType, state: CodegenData): O.Option<strin
   const slot = state.noInfer.get(type.id)
 
   if (O.isSome(slot)) {
-    return state.checkOnly.has(type) ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(slot, state)
+    return state.checkOnly.has(type) || type.checkOnly === true ? `NoInfer<${serializeGenericRefToCode(slot, state)}>` : serializeGenericRefToCode(slot, state)
   }
 
-  return state.checkOnly.has(type) ? serializeGenericRefToCode(type.id, state) : O.none
+  return state.checkOnly.has(type) || type.checkOnly === true ? serializeGenericRefToCode(type.id, state) : O.none
 }
 
 const serializeResolvedGenericToCode = (type: ResolvedGeneric, state: CodegenData): string => {

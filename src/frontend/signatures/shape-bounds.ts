@@ -29,6 +29,8 @@ export type ShapeBounds = {
   decoupled: ReadonlyMap<number, TypeGroup>
   /** свежая переменная экземпляра формы → слот-связка, чей это экземпляр (объявляет её корень слота) */
   freshOwners: ReadonlyMap<number, number>
+  /** листья экземпляра формы, в которые источник передаёт сам себя (`c(c)`): они выводятся из самого источника, у приёмника стоят как `NoInfer<…>` */
+  selfLeaves: ReadonlyMap<number, ReadonlyArray<number>>
   /** собственные реле слотов-форм, переданных в параметры разных функций */
   slotRelays: ReadonlyMap<number, SlotRelays>
 }
@@ -45,20 +47,38 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   const decoupled = new Map<number, TypeGroup>()
   const freshOwners = new Map<number, number>()
 
-  // экземпляр структуры формы: свежие переменные на параметрах и результате, идентификаторы выводятся из слота и позиции
-  const instantiate = (id: number, func: FunctionPart): TypeGroup => {
-    const fresh = (position: number) => {
+  const selfLeaves = new Map<number, Array<number>>()
+
+  // экземпляр формы: структура копируется вглубь по стрелкам, на листьях свежие переменные; идентификаторы выводятся из слота и позиции листа.
+  // Лист, где стоит переменная самого источника (`selfVars`), — самослот: в него источник передаёт сам себя
+  const instantiate = (id: number, func: FunctionPart, selfVars: ReadonlySet<number>): TypeGroup => {
+    let position = 0
+
+    const leaf = (group: TypeGroup): TypeGroup => {
+      const isPureFunction = O.isSome(group.function) && group.variables.size === 0 && group.primitives.size === 0 && group.applications.size === 0
+
+      if (isPureFunction) {
+        return functionTypeGroup(copy(group.function as FunctionPart))
+      }
+
       const freshId = -(id * 1000 + position + 1)
 
+      position += 1
       freshOwners.set(freshId, id)
+
+      if (S.some(group.variables, (w) => selfVars.has(w))) {
+        MA.add(selfLeaves, id, freshId)
+      }
 
       return variableTypeGroup(freshId)
     }
 
-    return functionTypeGroup({ params: func.params.map((_, i) => fresh(i)), result: fresh(func.params.length) })
+    const copy = (part: FunctionPart): FunctionPart => ({ params: part.params.map(leaf), result: leaf(part.result) })
+
+    return functionTypeGroup(copy(func))
   }
 
-  const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean) => {
+  const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean, sourceVars: ReadonlySet<number>) => {
     const used = collectVars(shape, new Set())
 
     if ((own && used.size > 0) || used.has(id)) {
@@ -67,7 +87,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
 
     if (decouple && O.isSome(shape.function)) {
       if (!decoupled.has(id)) {
-        decoupled.set(id, instantiate(id, shape.function))
+        decoupled.set(id, instantiate(id, shape.function, new Set(Array.from(used).filter((w) => sourceVars.has(w)))))
       }
 
       return
@@ -96,11 +116,11 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
         const isOwn = owners.get(id) === root
 
         if (O.isSome(group.function)) {
-          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.includes(id))
+          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.includes(id), group.variables)
         }
 
         for (const [kind, args] of group.applications) {
-          tryBound(id, args, applicationTypeGroup(kind, args), isOwn, false)
+          tryBound(id, args, applicationTypeGroup(kind, args), isOwn, false, group.variables)
         }
       }
     })
@@ -162,5 +182,5 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
   }
 
-  return { bounds, implied, inlined, decoupled, freshOwners, slotRelays }
+  return { bounds, implied, inlined, decoupled, freshOwners, selfLeaves, slotRelays }
 }
