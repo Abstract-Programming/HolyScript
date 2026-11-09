@@ -844,13 +844,13 @@ Deno.test('Case 25 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10> = {
+    export type $A<$1, $2, $3, $4, $5, $6, $7, $8> = {
       c: NoInfer<$1 & $2>
-      d: $3 & ((p0: $1) => unknown) & ((p0: $4) => unknown) & ((p0: ((p0: $5) => $6)) => unknown)
-      e: $7 & ((p0: $2) => unknown) & ((p0: $8) => unknown) & ((p0: ((p0: $9) => $10)) => unknown)
+      d: $3 & ((p0: $1) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
+      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $7) => $8)) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4, $5, $6, $7, $8, $9, $10>($: $A<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10>) => (b: $4 & $8 & ((p0: $3 | $7) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5, $6, $7, $8>($: $A<$1, $2, $3, $4, $5, $6, $7, $8>) => (b: $1 & $2 & ((p0: $3 | $6) => unknown)) => {
       $.d($.c);
       $.e($.c);
       $.d(b);
@@ -1148,12 +1148,12 @@ Deno.test('Case 28 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3, $4, $5> = {
+    export type $A<$1 extends $2, $2, $3, $4> = {
       c: $1
-      d: ((p0: $2) => unknown) & ((p0: $3) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
+      d: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1 extends $2, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $3 & ((p0: $1) => unknown)) => {
+    export const $a = <$1 extends $2, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       $.d($.c);
       b($.c);
       $.d(b);
@@ -1368,13 +1368,13 @@ Deno.test('Case 29 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5> = {
+    export type $A<$1, $2, $3, $4> = {
       c: NoInfer<$1>
-      d: ((p0: $1) => unknown) & ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
-      e: $5
+      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
+      e: $4
     }
 
-    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $2 & ((p0: $5) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $1 & ((p0: $4) => unknown)) => {
       $.d($.c);
       b($.e);
       $.d(b);

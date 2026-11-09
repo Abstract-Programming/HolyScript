@@ -24,7 +24,10 @@ export type UnionSplit = {
   roots: ReadonlyArray<Root>
 }
 
-type Candidate = { group: TypeGroup, ids: ReadonlyArray<number>, sameDepth: boolean, depth: number }
+/** `unused` — результаты всех вызовов функции не используются: слоты источников с формой неразличимы и склеиваются, иначе нужны перегрузки с разными результатами */
+type Candidate = { group: TypeGroup, ids: ReadonlyArray<number>, sameDepth: boolean, depth: number, unused: boolean }
+
+const isEmptyGroup = (group: TypeGroup) => group.variables.size === 0 && group.primitives.size === 0 && O.isNone(group.function) && group.applications.size === 0
 
 // SECTION Library
 
@@ -37,7 +40,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   const shapedGroups: Array<{ shape: ReadonlySet<number>, vars: ReadonlySet<number> }> = []
 
   // depth — глубина стрелки, в чьей собственной сигнатуре лежит группа; split нужен, только если владелец переменных — эта же стрелка
-  const collectGroupCandidates = (group: TypeGroup, depth: number) => {
+  const collectGroupCandidates = (group: TypeGroup, depth: number, unused: boolean) => {
     const byOwner = new Map<Root, Array<number>>()
 
     for (const id of group.variables) {
@@ -50,7 +53,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
 
     for (const [owner, ids] of byOwner) {
       if (ids.length > 1) {
-        candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth, depth })
+        candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth, depth, unused })
       }
     }
   }
@@ -75,7 +78,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     if (O.isSome(group.function)) {
       for (const param of group.function.params) {
         if (!isPositivePolarity(polarity)) {
-          collectGroupCandidates(param, depth)
+          collectGroupCandidates(param, depth, (group.function.calls ?? [group.function]).every(({ result }) => isEmptyGroup(result)))
         }
 
         visit(param, flipPolarity(polarity), depth, false)
@@ -146,7 +149,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   // Форма источника из переменных, объявленных не глубже получателя, описывается самим получателем (перегрузка); из более глубоких он описать не может, и форма остаётся на источнике.
   const sources = collectSources(roots, (id) => owners.get(id)?.depth ?? -1)
 
-  const sourcesNotShallower = ({ ids, depth }: Candidate) => ids.every((id) => (sources.get(id)?.depth ?? -1) >= depth && (sources.get(id)?.shapeDepth ?? Infinity) > depth)
+  const sourcesNotShallower = ({ ids, depth, unused }: Candidate) => ids.every((id) => (sources.get(id)?.depth ?? -1) >= depth && (unused || (sources.get(id)?.shapeDepth ?? Infinity) > depth))
 
   let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && (indistinguishable(candidate.ids) || declaredTogether(candidate.ids) || sourcesNotShallower(candidate))))
 
