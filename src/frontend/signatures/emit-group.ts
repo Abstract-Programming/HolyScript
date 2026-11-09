@@ -20,8 +20,6 @@ export type EmitState = {
   owners: Map<number, Root>
   root: Root
   shapes: ShapeBounds
-  /** внутренний признак: требования приёмника уже выделены, планируем остальное */
-  demandPlanning?: boolean
 }
 
 /** Вариант параметра перегрузки: какая группа переменных идёт в параметр (`vars` — какие именно переменные, если выбор не весь параметр) и вызов ли это самого значения. */
@@ -162,15 +160,20 @@ const planParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked
     ]
   }
 
-  // слот источника, чью форму описать приёмнику нельзя (`c(c)`), остаётся переменной, а экземпляр формы — второе требование к приёмнику
+  // источник с формой — отдельный источник: свой слот-перегрузка плюс требование «параметр — функция такой структуры»; остальные источники планируются как обычно
   const demands = Array.from(param.variables).filter((id) => state.shapes.demanded.has(id))
 
-  if (isPositivePolarity(polarity) && demands.length > 0 && !(state.demandPlanning ?? false)) {
-    const base = planParam({ ...state, demandPlanning: true }, param, polarity, naked)
+  if (isPositivePolarity(polarity) && demands.length > 0) {
+    const others = { ...param, variables: new Set(Array.from(param.variables).filter((id) => !demands.includes(id))) }
+    const hasOthers = others.variables.size > 0 || others.primitives.size > 0 || O.isSome(others.function) || others.applications.size > 0
+    const base = hasOthers ? planParam(state, others, polarity, naked) : []
 
     return [
       ...base.filter(({ self }) => !self),
-      ...demands.map((id) => ({ group: state.shapes.demanded.get(id) as TypeGroup, self: false, vars: new Set([id]) })),
+      ...demands.flatMap((id) => [
+        { group: variablesTypeGroup(new Set([id])), self: false, vars: new Set([id]) },
+        { group: state.shapes.demanded.get(id) as TypeGroup, self: false, vars: new Set([id]) },
+      ]),
       ...base.filter(({ self }) => self),
     ]
   }
@@ -282,7 +285,7 @@ export const emitGroup = (state: EmitState, group: TypeGroup, polarity: Polarity
 
   const prims = Array.from(group.primitives).filter((p) => !implied.has(primitiveAtom(p))).map(primitiveKindToResoledType)
 
-  const decoupledSource = !isPositivePolarity(polarity) && Array.from(group.variables).some((id) => state.shapes.decoupled.has(id))
+  const decoupledSource = !isPositivePolarity(polarity) && Array.from(group.variables).some((id) => state.shapes.demanded.has(id))
 
   const func = O.toArray(O.map(O.isSome(group.function) && !keepImplied && state.shapes.implied.has(group.function) ? O.none : group.function, (f) => emitArrows(state, decoupledSource ? ownShape(state, f) : f, polarity, group.variables))).flat()
 

@@ -597,12 +597,12 @@ Deno.test('Case 17 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
+    export type $A<$1, $2, $3, $4> = {
       c: $1
-      d: ((p0: ((p0: $2) => $3)) => unknown)
+      d: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2) => $3) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       b($.c);
       $.d(b);
     }
@@ -633,12 +633,12 @@ Deno.test('Case 18 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
+    export type $A<$1, $2, $3, $4> = {
       c: $1
-      d: ((p0: ((p0: $2) => $3)) => unknown)
+      d: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2) => $3) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       $.d(b);
       b($.c);
     }
@@ -702,11 +702,11 @@ Deno.test('Case 20 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: $1 & ((p0: ((p0: $2) => $3)) => unknown)
+    export type $A<$1, $2, $3, $4> = {
+      c: $1 & ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2) => $3) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       $.c(b);
       b($.c);
     }
@@ -728,11 +728,11 @@ Deno.test('Case 21 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: $1 & ((p0: ((p0: $2) => $3)) => unknown)
+    export type $A<$1, $2, $3, $4> = {
+      c: $1 & ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2) => $3) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       b($.c);
       $.c(b);
     }
@@ -777,11 +777,11 @@ Deno.test('Case 23 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: ((p0: ((p0: $1) => $2)) => $3)
+    export type $A<$1, $2, $3, $4> = {
+      c: ((p0: $1) => $2) & ((p0: ((p0: $3) => $4)) => $2)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $1) => $2) & ((p0: $3) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $1 & ((p0: $2) => unknown)) => {
       b($.c(b));
     }
   `)
@@ -844,13 +844,13 @@ Deno.test('Case 25 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5, $6, $7, $8> = {
+    export type $A<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10> = {
       c: NoInfer<$1 & $2>
-      d: $3 & ((p0: $1) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
-      e: $6 & ((p0: $2) => unknown) & ((p0: ((p0: $7) => $8)) => unknown)
+      d: $3 & ((p0: $1) => unknown) & ((p0: $4) => unknown) & ((p0: ((p0: $5) => $6)) => unknown)
+      e: $7 & ((p0: $2) => unknown) & ((p0: $8) => unknown) & ((p0: ((p0: $9) => $10)) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4, $5, $6, $7, $8>($: $A<$1, $2, $3, $4, $5, $6, $7, $8>) => (b: ((p0: $4) => $5) & ((p0: $7) => $8) & ((p0: $3 | $6) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5, $6, $7, $8, $9, $10>($: $A<$1, $2, $3, $4, $5, $6, $7, $8, $9, $10>) => (b: $4 & $8 & ((p0: $3 | $7) => unknown)) => {
       $.d($.c);
       $.e($.c);
       $.d(b);
@@ -1148,12 +1148,12 @@ Deno.test('Case 28 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends $2, $2, $3, $4> = {
+    export type $A<$1 extends $2, $2, $3, $4, $5> = {
       c: $1
-      d: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
+      d: ((p0: $2) => unknown) & ((p0: $3) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
     }
 
-    export const $a = <$1 extends $2, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3) => $4) & ((p0: $1) => unknown)) => {
+    export const $a = <$1 extends $2, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $3 & ((p0: $1) => unknown)) => {
       $.d($.c);
       b($.c);
       $.d(b);
@@ -1221,35 +1221,29 @@ Deno.test('Case 28 test', async () => {
 
     $a({ c: cA6, d: dA6 })(bA6)
 
-    // Imprecisions of the current signature: the rows below are valid calls that it
-    // rejects, so they carry a directive until the signature is fixed.
-    // d accepts a value only, so $3 and $4 are never inferred and default to unknown
+    // d accepts a value only: it does not constrain b
     const bB1 = (x: number) => 'a' as string
     const cB1 = 1 as number
     const dB1 = (x: unknown) => 0
 
-    // @ts-expect-error imprecision: b is forced to accept unknown
     $a({ c: cB1, d: dB1 })(bB1)
 
     const bB2 = (x: object) => 'a' as string
     const cB2 = (n: number) => 1
     const dB2 = (x: object) => 0
 
-    // @ts-expect-error imprecision: b is forced to accept unknown
     $a({ c: cB2, d: dB2 })(bB2)
 
     const bB3 = (x: {}) => 'a' as string
     const cB3 = 1 as number
     const dB3 = (x: {}) => 0
 
-    // @ts-expect-error imprecision: b is forced to accept unknown
     $a({ c: cB3, d: dB3 })(bB3)
 
     const bB4 = (x: Function) => 'a' as string
     const cB4 = (n: number) => 1
     const dB4 = (x: Function) => 0
 
-    // @ts-expect-error imprecision: b is forced to accept unknown
     $a({ c: cB4, d: dB4 })(bB4)
 
     // a callable member restores the inference in either position
@@ -1271,26 +1265,23 @@ Deno.test('Case 28 test', async () => {
 
     $a({ c: cB7, d: dB7 })(bB7)
 
-    // a union of callback members: $3 and $4 come from the first member only
+    // a union of callback members
     const bC1 = (x: unknown) => true
     const cC1 = (y: number) => 'a' as string
     const dC1 = (x: ((y: number) => string) | ((y: number) => boolean)) => 0
 
-    // @ts-expect-error imprecision: b is forced to return string, the return of the first member
     $a({ c: cC1, d: dC1 })(bC1)
 
     const bC2 = (x: unknown) => 'a' as string
     const cC2 = (y: number) => 'a' as string
     const dC2 = (x: ((y: number) => boolean) | ((y: number) => string)) => 0
 
-    // @ts-expect-error imprecision: b is forced to return boolean, the return of the first member
     $a({ c: cC2, d: dC2 })(bC2)
 
     const bC3 = (x: unknown) => 'a' as string
     const cC3 = (y: number) => 'a' as string
     const dC3 = (x: ((y: string) => number) | ((y: number) => string)) => 0
 
-    // @ts-expect-error imprecision: $3 and $4 are taken from the first member only
     $a({ c: cC3, d: dC3 })(bC3)
 
     // b may match the first member instead
@@ -1377,13 +1368,13 @@ Deno.test('Case 29 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: NoInfer<$1>
-      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
-      e: $4
+      d: ((p0: $1) => unknown) & ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
+      e: $5
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $2) => $3) & ((p0: $4) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $2 & ((p0: $5) => unknown)) => {
       $.d($.c);
       b($.e);
       $.d(b);
@@ -1421,13 +1412,13 @@ Deno.test('Case 30 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: $1 & ((p0: $2) => unknown)
-      d: ((p0: ((p0: $3) => $4)) => unknown)
+      d: ((p0: $3) => unknown) & ((p0: ((p0: $4) => $5)) => unknown)
       e: NoInfer<$2>
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3) => $4) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $3 & ((p0: $1) => unknown)) => {
       $.d(b);
       $.c($.e);
       b($.c);
@@ -1452,13 +1443,13 @@ Deno.test('Case 31 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: $1
-      e: ((p0: ((p0: $2) => $3)) => unknown)
-      f: $4
+      e: ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
+      f: $5
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $1) => ((p0: $2) => $3) & ((p0: $4) => unknown))) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: ((p0: $1) => $2 & ((p0: $5) => unknown))) => {
       const d = b($.c);
       $.e(d);
       d($.f);
@@ -1482,12 +1473,12 @@ Deno.test('Case 32 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: $1
-      e: ((p0: ((p0: $2) => $3)) => $4)
+      e: ((p0: $2) => $3) & ((p0: ((p0: $4) => $5)) => $3)
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $1) => ((p0: $2) => $3) & ((p0: $4) => unknown))) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: ((p0: $1) => $2 & ((p0: $3) => unknown))) => {
       const d = b($.c);
       d($.e(d));
     }
@@ -1509,13 +1500,13 @@ Deno.test('Case 33 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: NoInfer<$1>
-      d: ((p0: ((p0: $2) => $3)) => ((p0: $1) => unknown))
-      e: $4
+      d: ((p0: $2) => ((p0: $1) => unknown)) & ((p0: ((p0: $3) => $4)) => ((p0: $1) => unknown))
+      e: $5
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $2) => $3) & ((p0: $4) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $2 & ((p0: $5) => unknown)) => {
       $.d(b)($.c);
       b($.e);
     }
@@ -1548,12 +1539,12 @@ Deno.test('Case 34 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
+    export type $A<$1, $2, $3, $4, $5> = {
       c: NoInfer<$1>
-      d: $2 & ((p0: ((p0: $3) => $4)) => ((p0: $1) => unknown))
+      d: $2 & ((p0: $3) => ((p0: $1) => unknown)) & ((p0: ((p0: $4) => $5)) => ((p0: $1) => unknown))
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: ((p0: $3) => $4) & ((p0: $2) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => (b: $3 & ((p0: $2) => unknown)) => {
       $.d(b)($.c);
       b($.d);
     }
@@ -5068,11 +5059,11 @@ Deno.test('Case 183 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3> = {
-      c: $1 & ((p0: ((p0: $2) => $3)) => unknown)
+    export type $A<$1, $2, $3, $4> = {
+      c: $1 & ((p0: $2) => unknown) & ((p0: ((p0: $3) => $4)) => unknown)
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => (b: ((p0: $2) => $3) & ((p0: $1) => unknown)) => {
+    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => (b: $2 & ((p0: $1) => unknown)) => {
       b($.c);
       $.c(b);
       b($.c);
@@ -5294,13 +5285,13 @@ Deno.test('Case 191 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4> = {
-      d: ((p0: ((p0: $1) => $2)) => unknown)
-      e: $3
-      f: $4
+    export type $A<$1, $2, $3, $4, $5> = {
+      d: ((p0: $1) => unknown) & ((p0: ((p0: $2) => $3)) => unknown)
+      e: $4
+      f: $5
     }
 
-    export const $a = <$1, $2, $3, $4>($: $A<$1, $2, $3, $4>) => <$5, $6>(b: ((p0: ((p0: $5) => $6)) => unknown)) => (c: ((p0: $5) => $6) & ((p0: $1) => $2) & ((p0: $3 | $4) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5>($: $A<$1, $2, $3, $4, $5>) => <$6, $7, $8>(b: ((p0: $6) => unknown) & ((p0: ((p0: $7) => $8)) => unknown)) => (c: $1 & $6 & ((p0: $4 | $5) => unknown)) => {
       b(c);
       $.d(c);
       c($.e);

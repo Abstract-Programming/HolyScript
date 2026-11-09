@@ -87,11 +87,8 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
 
     if (decouple && O.isSome(shape.function)) {
-      // форма из видимых получателю переменных описывается его экземпляром; из более глубоких (`c(c)`) описать нельзя: экземпляр лишь требование к приёмнику
-      const target = S.every(used, (w) => isInScope(id, w)) ? decoupled : demanded
-
-      if (!decoupled.has(id) && !demanded.has(id)) {
-        target.set(id, instantiate(id, shape.function))
+      if (!demanded.has(id)) {
+        demanded.set(id, instantiate(id, shape.function))
       }
 
       return
