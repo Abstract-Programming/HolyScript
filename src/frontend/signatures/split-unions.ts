@@ -24,8 +24,7 @@ export type UnionSplit = {
   roots: ReadonlyArray<Root>
 }
 
-/** `receivers` — переменные функции, чей это параметр: если среди участников есть они сами (`b(b)`), получатель — сам источник и экземпляр формы ему не нужен */
-type Candidate = { group: TypeGroup, ids: ReadonlyArray<number>, sameDepth: boolean, depth: number, receivers: ReadonlySet<number> }
+type Candidate = { group: TypeGroup, ids: ReadonlyArray<number>, sameDepth: boolean, depth: number }
 
 // SECTION Library
 
@@ -38,7 +37,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   const shapedGroups: Array<{ shape: ReadonlySet<number>, vars: ReadonlySet<number> }> = []
 
   // depth — глубина стрелки, в чьей собственной сигнатуре лежит группа; split нужен, только если владелец переменных — эта же стрелка
-  const collectGroupCandidates = (group: TypeGroup, depth: number, receivers: ReadonlySet<number>) => {
+  const collectGroupCandidates = (group: TypeGroup, depth: number) => {
     const byOwner = new Map<Root, Array<number>>()
 
     for (const id of group.variables) {
@@ -51,7 +50,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
 
     for (const [owner, ids] of byOwner) {
       if (ids.length > 1) {
-        candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth, depth, receivers })
+        candidates.push({ group, ids: ids.toSorted((x, y) => x - y), sameDepth: owner.depth === depth, depth })
       }
     }
   }
@@ -76,7 +75,7 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     if (O.isSome(group.function)) {
       for (const param of group.function.params) {
         if (!isPositivePolarity(polarity)) {
-          collectGroupCandidates(param, depth, group.variables)
+          collectGroupCandidates(param, depth)
         }
 
         visit(param, flipPolarity(polarity), depth, false)
@@ -144,10 +143,10 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
   }
 
   // Глубина источника — стрелка, чьим входом переменная является. Получатель не глубже источников — слот, а не union.
-  // Источник с формой получатель описывает своим экземпляром формы (перегрузка) с любыми переменными, даже объявленными глубже: union только для источников без формы.
+  // Форма источника из переменных, объявленных не глубже получателя, описывается самим получателем (перегрузка); из более глубоких он описать не может, и форма остаётся на источнике.
   const sources = collectSources(roots, (id) => owners.get(id)?.depth ?? -1)
 
-  const sourcesNotShallower = ({ ids, depth, receivers }: Candidate) => ids.every((id) => (sources.get(id)?.depth ?? -1) >= depth && ((sources.get(id)?.shapeDepth ?? Infinity) === Infinity || ids.some((member) => receivers.has(member))))
+  const sourcesNotShallower = ({ ids, depth }: Candidate) => ids.every((id) => (sources.get(id)?.depth ?? -1) >= depth && (sources.get(id)?.shapeDepth ?? Infinity) > depth)
 
   let eligible = new Set(candidates.filter((candidate) => candidate.sameDepth && !interdependent(candidate) && (indistinguishable(candidate.ids) || declaredTogether(candidate.ids) || sourcesNotShallower(candidate))))
 

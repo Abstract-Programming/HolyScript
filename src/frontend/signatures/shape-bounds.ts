@@ -4,7 +4,7 @@ import { activeRoots, collectPositiveVars, collectVars, rankOf, Root } from './r
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
-import { hasRole, type SlotPlan } from './slot-plan.ts'
+import { hasRole, rolesOf, type SlotPlan } from './slot-plan.ts'
 import type { SlotRelays } from './split-relays.ts'
 
 // MODULE Shape bounds
@@ -29,8 +29,11 @@ export type ShapeBounds = {
   decoupled: ReadonlyMap<number, TypeGroup>
   /** свежая переменная экземпляра формы → слот-связка, чей это экземпляр (объявляет её корень слота) */
   freshOwners: ReadonlyMap<number, number>
-  /** листья экземпляра формы, в которые источник передаёт сам себя (`c(c)`): они выводятся из самого источника, у приёмника стоят как `NoInfer<…>` */
-  selfLeaves: ReadonlyMap<number, ReadonlyArray<number>>
+  /**
+   * Слоты-связки источника, форма которого использует переменные, объявленные глубже получателя (`c(c)`): слот остаётся переменной (весь тип параметра приёмника, выводится из реального вызова),
+   * а экземпляр формы — отдельное требование к приёмнику (перегрузка «параметр — функция такой структуры»); на источник экземпляр не копируется.
+   */
+  demanded: ReadonlyMap<number, TypeGroup>
   /** собственные реле слотов-форм, переданных в параметры разных функций */
   slotRelays: ReadonlyMap<number, SlotRelays>
 }
@@ -44,14 +47,16 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
 
   const isInScope = (id: number, w: number) => owners.get(w) === owners.get(id) || rank(w) < rank(id) || (rank(w) === 0 && rank(id) === 0)
 
+  // слот-связка; покрытие union'а, в которое вошла связка, — тоже связка
+  const isLink = (id: number) => hasRole(plan, id, 'link') || rolesOf(plan, id, 'cover').some(({ members }) => members.some((member) => hasRole(plan, member, 'link')))
+
   const decoupled = new Map<number, TypeGroup>()
   const freshOwners = new Map<number, number>()
 
-  const selfLeaves = new Map<number, Array<number>>()
+  const demanded = new Map<number, TypeGroup>()
 
-  // экземпляр формы: структура копируется вглубь по стрелкам, на листьях свежие переменные; идентификаторы выводятся из слота и позиции листа.
-  // Лист, где стоит переменная самого источника (`selfVars`), — самослот: в него источник передаёт сам себя
-  const instantiate = (id: number, func: FunctionPart, selfVars: ReadonlySet<number>): TypeGroup => {
+  // экземпляр формы: структура копируется вглубь по стрелкам, на листьях свежие переменные; идентификаторы выводятся из слота и позиции листа
+  const instantiate = (id: number, func: FunctionPart): TypeGroup => {
     let position = 0
 
     const leaf = (group: TypeGroup): TypeGroup => {
@@ -66,10 +71,6 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
       position += 1
       freshOwners.set(freshId, id)
 
-      if (S.some(group.variables, (w) => selfVars.has(w))) {
-        MA.add(selfLeaves, id, freshId)
-      }
-
       return variableTypeGroup(freshId)
     }
 
@@ -78,7 +79,7 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     return functionTypeGroup(copy(func))
   }
 
-  const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean, sourceVars: ReadonlySet<number>) => {
+  const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean) => {
     const used = collectVars(shape, new Set())
 
     if ((own && used.size > 0) || used.has(id)) {
@@ -86,8 +87,11 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
 
     if (decouple && O.isSome(shape.function)) {
-      if (!decoupled.has(id)) {
-        decoupled.set(id, instantiate(id, shape.function, new Set(Array.from(used).filter((w) => sourceVars.has(w)))))
+      // форма из видимых получателю переменных описывается его экземпляром; из более глубоких (`c(c)`) описать нельзя: экземпляр лишь требование к приёмнику
+      const target = S.every(used, (w) => isInScope(id, w)) ? decoupled : demanded
+
+      if (!decoupled.has(id) && !demanded.has(id)) {
+        target.set(id, instantiate(id, shape.function))
       }
 
       return
@@ -109,18 +113,18 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
 
       // слоты-связки источника с формой (`b(c); d(c)`): у каждого приёмника свой экземпляр формы, а источник — пересечение перегрузок;
       // собственный слот источника (`c(c)`) — такой же приёмник
-      const links = Array.from(group.variables).filter((id) => hasRole(plan, id, 'link'))
+      const links = Array.from(group.variables).filter(isLink)
 
       // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
       for (const id of Array.from(group.variables).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
         const isOwn = owners.get(id) === root
 
         if (O.isSome(group.function)) {
-          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.includes(id), group.variables)
+          tryBound(id, group.function, functionTypeGroup(group.function), isOwn, links.includes(id))
         }
 
         for (const [kind, args] of group.applications) {
-          tryBound(id, args, applicationTypeGroup(kind, args), isOwn, false, group.variables)
+          tryBound(id, args, applicationTypeGroup(kind, args), isOwn, false)
         }
       }
     })
@@ -182,5 +186,5 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
   }
 
-  return { bounds, implied, inlined, decoupled, freshOwners, selfLeaves, slotRelays }
+  return { bounds, implied, inlined, decoupled, demanded, freshOwners, slotRelays }
 }

@@ -7,8 +7,6 @@ import { memoizeW } from './utils.ts'
 export type ResolvedGeneric = Readonly<{
   id: number
   kind: 'generic'
-  /** вхождение, которое только проверяется и ничего не выводит (`NoInfer<$1>`): решение эмиттера, а не кодгена */
-  checkOnly?: true
 }>
 
 export type ResolvedArrow = Readonly<{
@@ -109,7 +107,7 @@ const depromisify = (type: ResolvedIntersection | ResolvedUnion): ResolvedType =
 
 // SECTION Constructors
 
-export const resolvedGeneric = (id: number, checkOnly = false): ResolvedGeneric => checkOnly ? ({ id, kind: 'generic', checkOnly }) : ({ id, kind: 'generic' })
+export const resolvedGeneric = (id: number): ResolvedGeneric => ({ id, kind: 'generic' })
 
 export const resolvedArrow = (params: ReadonlyArray<ResolvedType>, result: ResolvedType): ResolvedArrow => ({ kind: 'arrow', params, result })
 

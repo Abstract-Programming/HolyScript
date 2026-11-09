@@ -20,6 +20,8 @@ export type EmitState = {
   owners: Map<number, Root>
   root: Root
   shapes: ShapeBounds
+  /** внутренний признак: требования приёмника уже выделены, планируем остальное */
+  demandPlanning?: boolean
 }
 
 /** Вариант параметра перегрузки: какая группа переменных идёт в параметр (`vars` — какие именно переменные, если выбор не весь параметр) и вызов ли это самого значения. */
@@ -102,15 +104,7 @@ const emitVar = (state: EmitState, id: number): ResolvedType => {
   const instance = state.shapes.decoupled.get(id)
 
   if (instance !== undefined) {
-    // самослоты экземпляра (`c(c)`) выводятся из самого источника: слот приёмника без собственной формы источника — просто они, вместе с формой — тип источника
-    const declaring = state.owners.get(id) === state.root
-    const selfs = (state.shapes.selfLeaves.get(id) ?? []).map((leaf) => {
-      const emitted = emitVar(state, leaf)
-
-      return declaring && emitted.kind === 'generic' ? resolvedGeneric(emitted.id, true) : emitted
-    })
-
-    return resolvedIntersection([...selfs, emitGroup(state, instance, negativePolarity, true)])
+    return emitGroup(state, instance, negativePolarity, true)
   }
 
   // переменная экземпляра формы объявляется корнем своего слота, остальные корни лишь ссылаются на неё
@@ -164,6 +158,19 @@ const planParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked
     return [
       ...base.filter(({ self }) => !self),
       ...instances.map((id) => ({ group: variablesTypeGroup(new Set([id])), self: false, vars: new Set([id]) })),
+      ...base.filter(({ self }) => self),
+    ]
+  }
+
+  // слот источника, чью форму описать приёмнику нельзя (`c(c)`), остаётся переменной, а экземпляр формы — второе требование к приёмнику
+  const demands = Array.from(param.variables).filter((id) => state.shapes.demanded.has(id))
+
+  if (isPositivePolarity(polarity) && demands.length > 0 && !(state.demandPlanning ?? false)) {
+    const base = planParam({ ...state, demandPlanning: true }, param, polarity, naked)
+
+    return [
+      ...base.filter(({ self }) => !self),
+      ...demands.map((id) => ({ group: state.shapes.demanded.get(id) as TypeGroup, self: false, vars: new Set([id]) })),
       ...base.filter(({ self }) => self),
     ]
   }
