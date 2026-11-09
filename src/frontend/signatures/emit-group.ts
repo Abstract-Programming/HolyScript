@@ -243,7 +243,20 @@ const planArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
   const calls = f.calls ?? [f]
 
   // вызовы, согласованные со всеми одиночными выборами сочетания; объединённые выборы (`$1 | $2`) должны покрываться вызовами из этого множества
-  const consistentCalls = (combo: ReadonlyArray<ParamChoice>) => calls.filter((call) => combo.every((choice, i) => choice.vars === undefined || choice.vars.size !== 1 || Array.from(choice.vars).every((id) => call.params[i]?.variables.has(id) ?? false)))
+  const hasAny = (call: FunctionPart, i: number, vars: ReadonlySet<number>) => Array.from(vars).some((id) => call.params[i]?.variables.has(id) ?? false)
+
+  // объединённый выбор обслуживает вызовы, где есть хоть одна из его переменных (если вызовы их не знают — любые)
+  const consistentCalls = (combo: ReadonlyArray<ParamChoice>) => calls.filter((call) => combo.every((choice, i) => {
+    if (choice.vars === undefined) {
+      return true
+    }
+
+    if (choice.vars.size === 1) {
+      return hasAny(call, i, choice.vars)
+    }
+
+    return hasAny(call, i, choice.vars) || !calls.some((other) => hasAny(other, i, choice.vars as ReadonlySet<number>))
+  }))
 
   const matches = (combo: ReadonlyArray<ParamChoice>) => {
     const pool = consistentCalls(combo)
