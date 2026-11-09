@@ -166,7 +166,8 @@ const planParam = (state: EmitState, param: TypeGroup, polarity: Polarity, naked
   if (isPositivePolarity(polarity) && demands.length > 0) {
     const others = { ...param, variables: new Set(Array.from(param.variables).filter((id) => !demands.includes(id))) }
     const hasOthers = others.variables.size > 0 || others.primitives.size > 0 || O.isSome(others.function) || others.applications.size > 0
-    const base = hasOthers ? planParam(state, others, polarity, naked) : []
+    // остальные источники обслуживают только свои вызовы: результат перегрузки — результаты этих вызовов
+    const base = hasOthers ? planParam(state, others, polarity, naked).map((choice) => ({ ...choice, vars: choice.vars ?? others.variables })) : []
 
     return [
       ...base.filter(({ self }) => !self),

@@ -6830,3 +6830,40 @@ Deno.test('Case 243 test', async () => {
     const r4: unknown = $a({ e: e4 })(0)(1)
   `)
 })
+
+Deno.test('Case 244 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      const x = d(b)
+      const y = d(e)
+
+      g(x)
+      h(y)
+      b(f)
+    }
+  `
+
+  // every overload of d returns the result of its own calls: the slot of e gives $2 for h, the slot of b gives $4 for g
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1, $2, $3, $4, $5, $6, $7> = {
+      d: ((p0: $1) => NoInfer<$2>) & ((p0: $3) => NoInfer<$4>) & ((p0: ((p0: $5) => $6)) => NoInfer<$4>)
+      e: NoInfer<$1>
+      f: $7
+      g: ((p0: $4) => unknown)
+      h: ((p0: $2) => unknown)
+    }
+
+    export const $a = <$1, $2, $3, $4, $5, $6, $7>($: $A<$1, $2, $3, $4, $5, $6, $7>) => (b: $3 & ((p0: $7) => unknown)) => {
+      const x = $.d(b);
+      const y = $.d($.e);
+      $.g(x);
+      $.h(y);
+      b($.f);
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+})
