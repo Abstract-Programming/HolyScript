@@ -84,9 +84,8 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
       }
 
       // слоты-связки источника с формой (`b(c); d(c)`): у каждого приёмника свой экземпляр формы, а источник — пересечение перегрузок;
-      // слот, чью переменную форма сама упоминает (`c(c)`), приёмником не считается: это слот самого источника
-      const shapeVars = O.isSome(group.function) ? collectVars(functionTypeGroup(group.function), new Set()) : new Set<number>()
-      const links = Array.from(group.variables).filter((id) => hasRole(plan, id, 'link') && !shapeVars.has(id))
+      // собственный слот источника (`c(c)`) — такой же приёмник
+      const links = Array.from(group.variables).filter((id) => hasRole(plan, id, 'link'))
 
       // форма повторяется на каждом внешнем generic'е группы: иначе оставшийся без границы `$x & F` снова даёт `never` у вызывающего
       for (const id of Array.from(group.variables).toSorted((x, y) => rank(x) - rank(y) || x - y)) {
