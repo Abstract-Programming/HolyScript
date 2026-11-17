@@ -40,6 +40,11 @@ const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared:
       // Разделяемая уровнями переменная (см. computeSharedVars) остаётся: положительная — как параметр колбэка (допустимо и большее значение, чем течёт в неё),
       // отрицательная — как результат колбэка (поставщик входа сам решает, что колбэк должен вернуть). Из цепочки положительных промежуточных переменных
       // (аргумент вызова перед параметром) остаётся наименьшая.
+      // Более глубокий вход соединения `let` (b ≤ тип c) остаётся своей переменной с границей: `b: $2 extends $1 & F`, а не повтором `$1`
+      if (O.isNone(positive) && O.isSome(negative) && Array.from(negative).some((atom) => isVariableAtom(atom) && variableAtomId(atom) !== id && joins.has(variableAtomId(atom)))) {
+        continue
+      }
+
       if (shared.has(id)) {
         const intermediate = O.isSome(positive) && O.isNone(negative) && Array.from(positive).some((atom) => isVariableAtom(atom)
           && variableAtomId(atom) < id && shared.has(variableAtomId(atom)) && O.isNone(cooccurrences.get(occurrenceKey(variableAtomId(atom), negativePolarity))))

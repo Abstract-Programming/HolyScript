@@ -5640,7 +5640,7 @@ Deno.test('Case 202 test', async () => {
       d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => (b: $1 & (() => unknown)) => {
+    export const $a = <$1>($: $A<$1>) => <$2 extends $1 & (() => unknown)>(b: $2) => {
       let c = $.d;
       b();
       c = b;
@@ -5669,7 +5669,7 @@ Deno.test('Case 203 test', async () => {
       d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => (b: $1 & (() => unknown)) => {
+    export const $a = <$1>($: $A<$1>) => <$2 extends $1 & (() => unknown)>(b: $2) => {
       let c = $.d;
       b();
       c = b;
@@ -5960,7 +5960,7 @@ Deno.test('Case 213 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: $1 & ((p0: $1) => unknown)) => {
+      const d = <$2 extends $1>(e: $2 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
       }
@@ -5995,7 +5995,7 @@ Deno.test('Case 214 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: $1 & ((p0: $1) => unknown)) => {
+      const d = <$2 extends $1>(e: $2 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
       }
@@ -6072,7 +6072,7 @@ Deno.test('Case 216 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: $1 & ((p0: $1) => unknown)) => {
+      const d = <$2 extends $1>(e: $2 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
       }
@@ -6109,7 +6109,7 @@ Deno.test('Case 217 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: $1 & ((p0: $1) => unknown)) => {
+      const d = <$2 extends $1>(e: $2 & ((p0: $1) => unknown)) => {
         b = e;
         e(b);
       }
@@ -6142,7 +6142,7 @@ Deno.test('Case 218 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: $1) => {
+      const d = (e: NoInfer<$1>) => {
         b = e;
       }
       return b;
@@ -6677,7 +6677,7 @@ Deno.test('Case 239 test', async () => {
     export const $a = <$1, $2>(b: $1, c: $2) => {
       let d: $1 | $2 = b;
       d = c;
-      const e = (f: $1 | $2) => {
+      const e = <$3 extends $1 | $2>(f: $3) => {
         d = f;
       }
       return d;
