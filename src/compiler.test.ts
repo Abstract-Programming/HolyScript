@@ -6910,3 +6910,39 @@ Deno.test('Case 245 test', async () => {
     $a((f: (p: number) => Promise<string>) => 0)
   `)
 })
+
+Deno.test('Case 246 test', async () => {
+  const sourceCode = `
+    const a = () => {
+      let b = c
+      f(b)
+      return b
+    }
+  `
+
+  // c is a source of the let: it keeps its own variable that extends the parameter of f (the receiver), the let itself is not a bound of itself
+  const expectedOutput = prepareExpectedOutput(`
+    export type $A<$1 extends $2, $2> = {
+      c: $1
+      f: ((p0: $2) => unknown)
+    }
+
+    export const $a = <$1 extends $2, $2>($: $A<$1, $2>) => () => {
+      let b = $.c;
+      $.f(b);
+      return b;
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    const r: number = $a({ c: 1, f: (p: number | string) => 0 })()
+
+    // @ts-expect-error
+    $a({ c: 1, f: (p: string) => 0 })
+  `)
+})

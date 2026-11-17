@@ -1,7 +1,7 @@
 import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedAwaited, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
 import { applicationArgPolarity, FunctionPart, mergeTypeGroups, TypeGroup, variablesTypeGroup, walkTypeGroup } from '../../type-groups.ts'
-import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
+import { flipPolarity, isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as A from '@awerlogus/data-types/lib/array.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
@@ -96,9 +96,10 @@ const feedOnlyShape = (shape: TypeGroup, received: ReadonlySet<number>, relays: 
     },
   }
 
-const emitAtom = (state: EmitState, atom: Atom): ResolvedType => isPrimitiveAtom(atom)
+/** `from` — переменная, чья это граница: источник соединения, ограниченный самим соединением, ссылается на него как на приёмник (`$1 extends $2`), а не на его раскрытие */
+const emitAtom = (state: EmitState, atom: Atom, from?: number): ResolvedType => isPrimitiveAtom(atom)
   ? primitiveKindToResoledType(primitiveAtomKind(atom))
-  : emitVar(state, variableAtomId(atom))
+  : emitVar(state, variableAtomId(atom), from !== undefined && state.joins.get(variableAtomId(atom))?.has(from) ? positivePolarity : negativePolarity)
 
 /** Переменная-соединение (`let`) нигде не объявлена: ссылка на неё — это объединение её источников. */
 const emitVar = (state: EmitState, id: number, polarity: Polarity = negativePolarity): ResolvedType => {
@@ -147,7 +148,7 @@ const emitVar = (state: EmitState, id: number, polarity: Polarity = negativePola
     state.generics.set(id, resolvedUnknown)
 
     state.generics.set(id, resolvedIntersection([
-      ...idBounds.map((atom) => emitAtom(state, atom)),
+      ...idBounds.map((atom) => emitAtom(state, atom, id)),
       ...shapeBounds.map((shape) => emitGroup(state, shape, negativePolarity, true)),
     ]))
   }
