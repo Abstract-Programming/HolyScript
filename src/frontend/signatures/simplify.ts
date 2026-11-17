@@ -3,7 +3,7 @@ import { isPrimitiveAtom, isVariableAtom, primitiveAtomKind, variableAtom, varia
 import { isPositivePolarity, negativePolarity, Polarity, positivePolarity } from '../../polarities.ts'
 import { occurrenceId, occurrenceKey } from '../../occurrences.ts'
 import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
-import { activeRoots, computeBornOwners, computeSharedVars, rankOf, Root } from './roots.ts'
+import { activeRoots, collectVars, computeBornOwners, computeSharedVars, rankOf, Root } from './roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { analyze, Cooccurrences } from './analyze.ts'
 import { isTypeVar, PrimitiveType } from '../../types.ts'
@@ -21,7 +21,7 @@ export type SimplifyRound = {
 
 // SECTION Library
 
-const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared: ReadonlySet<number>, joins: ReadonlySet<number>): Map<number, Substitution> => {
+const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared: ReadonlySet<number>, joins: ReadonlySet<number>, sourcedJoins: ReadonlySet<number>): Map<number, Substitution> => {
   const rank = rankOf(owners)
   const substitutions = new Map<number, Substitution>()
 
@@ -42,6 +42,10 @@ const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared:
       // (аргумент вызова перед параметром) остаётся наименьшая.
       // Более глубокий вход соединения `let` (b ≤ тип c) остаётся своей переменной с границей: `b: $2 extends $1 & F`, а не повтором `$1`
       if (O.isNone(positive) && O.isSome(negative) && Array.from(negative).some((atom) => isVariableAtom(atom) && variableAtomId(atom) !== id && joins.has(variableAtomId(atom)))) {
+        continue
+      }
+
+      if (sourcedJoins.has(id) && O.isNone(positive)) {
         continue
       }
 
@@ -174,7 +178,10 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
   for (; ;) {
     const cooccurrences = analyze(current)
     const joins = new Set(current.flatMap((root) => isTypeVar(root.type) && root.type.join ? [root.type.id] : []))
-    const substitutions = decide(cooccurrences, computeBornOwners(current), computeSharedVars(current), joins)
+    // соединение с источниками в отрицательной группе нельзя убирать как однополярное: это требование «не шире объединения источников»
+    const activeVars = new Set(activeRoots(current).flatMap((root) => Array.from(collectVars(root.typeGroup))))
+    const sourcedJoins = new Set(current.flatMap((root) => root.passenger && isPositivePolarity(root.polarity) && isTypeVar(root.type) && Array.from(collectVars(root.typeGroup)).some((id) => activeVars.has(id)) ? [root.type.id] : []))
+    const substitutions = decide(cooccurrences, computeBornOwners(current), computeSharedVars(current), joins, sourcedJoins)
 
     if (substitutions.size === 0) {
       rounds.push({ cooccurrences, roots: current, substitutions })

@@ -101,8 +101,9 @@ const emitAtom = (state: EmitState, atom: Atom): ResolvedType => isPrimitiveAtom
   : emitVar(state, variableAtomId(atom))
 
 /** Переменная-соединение (`let`) нигде не объявлена: ссылка на неё — это объединение её источников. */
-const emitVar = (state: EmitState, id: number): ResolvedType => {
-  const sources = state.joins.get(id)
+const emitVar = (state: EmitState, id: number, polarity: Polarity = negativePolarity): ResolvedType => {
+  // в положительной группе соединение — приёмник (параметр вызова, куда течёт `let`), он объявляется как есть; в отрицательной группе и в границах — тип самого `let`
+  const sources = isPositivePolarity(polarity) ? undefined : state.joins.get(id)
 
   if (sources !== undefined) {
     // что требуется от самого соединения (форма, границы), остаётся его верхней границей
@@ -312,7 +313,7 @@ export const emitGroup = (state: EmitState, group: TypeGroup, polarity: Polarity
     }
   }
 
-  const vars = Array.from(group.variables).filter((id) => !implied.has(variableAtom(id))).toSorted((x, y) => Number(state.shapes.inlined.has(x)) - Number(state.shapes.inlined.has(y))).map((id) => emitVar(state, id))
+  const vars = Array.from(group.variables).filter((id) => !implied.has(variableAtom(id))).toSorted((x, y) => Number(state.shapes.inlined.has(x)) - Number(state.shapes.inlined.has(y))).map((id) => emitVar(state, id, polarity))
 
   const prims = Array.from(group.primitives).filter((p) => !implied.has(primitiveAtom(p))).map(primitiveKindToResoledType)
 
