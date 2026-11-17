@@ -1,4 +1,4 @@
-import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
+import { primitiveKindToResoledType, resolvedArrow, resolvedGeneric, resolvedAsyncIterable, resolvedAwaited, resolvedIntersection, resolvedIterable, resolvedPromise, ResolvedType, resolvedTypesEqual, resolvedUnion, resolvedUnknown } from '../../resolved-types.ts'
 import { Atom, isPrimitiveAtom, primitiveAtom, primitiveAtomKind, variableAtom, variableAtomId } from '../../atoms.ts'
 import { applicationArgPolarity, FunctionPart, mergeTypeGroups, TypeGroup, variablesTypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
@@ -277,6 +277,8 @@ const emitArrows = (state: EmitState, f: FunctionPart, polarity: Polarity, naked
 /** Как собрать итоговый тип из применения конструктора. */
 const appResolvers: Record<ApplicableType['kind'], (args: ReadonlyArray<ResolvedType>) => ResolvedType> = {
   'async-iterable': (args) => resolvedAsyncIterable(args[0] ?? resolvedUnknown),
+  // async-возврат переменной без известной формы TS выводит как `Promise<$X>`, а не `Promise<Awaited<$X>>`: `Awaited` от голой переменной не печатаем
+  awaited: (args) => args[0] !== undefined && args[0].kind === 'generic' ? args[0] : resolvedAwaited(args[0] ?? resolvedUnknown),
   iterable: (args) => resolvedIterable(args[0] ?? resolvedUnknown),
   promise: (args) => resolvedPromise(args[0] ?? resolvedUnknown),
 }

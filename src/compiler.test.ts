@@ -5417,9 +5417,9 @@ Deno.test('Case 196 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1, $2 extends Promise<unknown>, $3>(b: ((p0: $1) => unknown) & ((p0: ((p0: $2 & Promise<$3>) => Promise<$3 | $2>)) => NoInfer<$1>)) => {
-      b(async (c: Promise<$3>) => (await c));
-      b(b(async (c: $2) => {
+    export const $a = <$1, $2, $3>(b: ((p0: $1) => unknown) & ((p0: ((p0: Promise<$2 & $3>) => Promise<$2 | $3>)) => NoInfer<$1>)) => {
+      b(async (c: Promise<$2>) => (await c));
+      b(b(async (c: Promise<$3>) => {
         (await c);
         return c;
       }));
@@ -5430,6 +5430,20 @@ Deno.test('Case 196 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+  // an async callback that returns its awaited parameter returns the awaited type, not a nested promise
+  await assertAcceptsCallers(compiledSourceCode, `
+    type Q = (p: Promise<number>) => Promise<number>
+    $a((f: Q): Q => f)
+    $a((f: (p: Promise<number>) => Promise<number | string>) => f)
+
+    // b must accept a function
+    // @ts-expect-error
+    $a((f: number) => f)
+
+    // the result must be wider than the awaited value
+    // @ts-expect-error
+    $a((f: (p: Promise<number>) => Promise<string>) => f)
+  `)
 })
 
 Deno.test('Case 197 test', async () => {
@@ -6866,4 +6880,33 @@ Deno.test('Case 244 test', async () => {
 
   assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
   assertEquals(compiledSourceCode, expectedOutput)
+})
+
+Deno.test('Case 245 test', async () => {
+  const sourceCode = `
+    const a = (b) => {
+      b(async (c) => c)
+    }
+  `
+
+  // for a variable of unknown shape tsc infers Promise<$1> for an async return, not Promise<Awaited<$1>>
+  const expectedOutput = prepareExpectedOutput(`
+    export const $a = <$1>(b: ((p0: ((p0: $1) => Promise<$1>)) => unknown)) => {
+      b(async (c: $1) => c);
+    }
+  `)
+
+  const compiledSourceCode = compileSourceCode(sourceCode) as string
+
+  assertEquals(await isValidTypescriptCode(compiledSourceCode), true)
+  assertEquals(compiledSourceCode, expectedOutput)
+
+  await assertAcceptsCallers(compiledSourceCode, `
+    $a((f: (p: number) => Promise<number>) => 0)
+    $a((f: (p: number) => Promise<number | string>) => 0)
+
+    // the callback returns a promise of its own parameter type
+    // @ts-expect-error
+    $a((f: (p: number) => Promise<string>) => 0)
+  `)
 })

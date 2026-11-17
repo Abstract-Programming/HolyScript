@@ -1,5 +1,5 @@
 import { substituteGenerics } from './frontend/signatures/merge-twins.ts'
-import { getResolvedTypeGenerics, getUniqueResolvedTypeGenerics, isResolvedIntersection, resolvedTypesEqual, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedGeneric, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
+import { getResolvedTypeGenerics, getUniqueResolvedTypeGenerics, isResolvedIntersection, resolvedTypesEqual, resolvedIntersection, resolvedUnknown, isResolvedArrow, isResolvedGeneric, isResolvedUnion, isResolvedUnknown, ResolvedArrow, ResolvedAsyncIterable, ResolvedBoolean, ResolvedGeneric, ResolvedIntersection, ResolvedIterable, ResolvedNever, ResolvedAwaited, ResolvedPromise, ResolvedType, ResolvedUnion, ResolvedUnknown, ResolvedVoid } from './resolved-types.ts'
 import { Expression, isBlockStatement, isIfStatement, RefExpression, RootConstStatement, Term, TraversableTerm } from './terms.ts'
 import { EmittedSignature, Generic } from './frontend/signatures/signatures.ts'
 import * as F from '@awerlogus/data-types/lib/function.js'
@@ -101,12 +101,18 @@ const serializeResolvedAsyncIterableToCode = (type: ResolvedAsyncIterable, state
 
 const serializeResolvedIterableToCode = (type: ResolvedIterable, state: CodegenData): string => `Iterable<${serializeResolvedTypeToCode(type.inner, state)}>`
 
+const serializeResolvedAwaitedToCode = (type: ResolvedAwaited, state: CodegenData): string => `Awaited<${serializeResolvedTypeToCode(type.inner, state)}>`
+
 const serializeResolvedPromiseToCode = (type: ResolvedPromise, state: CodegenData): string => `Promise<${serializeResolvedTypeToCode(type.inner, state)}>`
 
 export const serializeResolvedTypeToCode = (type: ResolvedType, state: CodegenData): string => {
   switch (type.kind) {
     case 'arrow': {
       return serializeResolvedArrowToCode(type, state)
+    }
+
+    case 'awaited': {
+      return serializeResolvedAwaitedToCode(type, state)
     }
 
     case 'boolean': {
@@ -264,6 +270,7 @@ const contravariantGenerics = (type: ResolvedType, positive: boolean): Array<num
     }
 
     case 'promise':
+    case 'awaited':
     case 'iterable':
     case 'async-iterable': {
       return contravariantGenerics(type.inner, positive)

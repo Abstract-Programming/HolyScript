@@ -1,4 +1,4 @@
-import { ApplicableType, arrowType, asyncIterableType, booleanType, isArrowType, isAsyncIterableType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
+import { ApplicableType, arrowType, asyncIterableType, awaitedType, booleanType, isAwaitedType, isArrowType, isAsyncIterableType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -37,7 +37,7 @@ const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(
 
 // SECTION Utils
 
-const newTypeVar = (state: TraverseState, depth: number, join = false) => typeVar(state.nextTypeId++, depth, join)
+const newTypeVar = (state: TraverseState, depth: number, join = false, settled = false) => typeVar(state.nextTypeId++, depth, join, settled)
 
 const setGlobalNewType = (state: TraverseState, name: string) => {
   assert(!state.globalsTypes.has(name))
@@ -45,12 +45,12 @@ const setGlobalNewType = (state: TraverseState, name: string) => {
   state.globalsTypes.set(name, newTypeVar(state, 0))
 }
 
-const setTermNewType = (state: TraverseState, term: TraversableTerm) => {
+const setTermNewType = (state: TraverseState, term: TraversableTerm, settled = false) => {
   assert(!state.termsTypes.has(term))
 
   const depth = M.getUnsafe(state.termsDepths, term)
 
-  state.termsTypes.set(term, newTypeVar(state, depth))
+  state.termsTypes.set(term, newTypeVar(state, depth, false, settled))
 }
 
 const getGlobalTypeU = (state: TraverseState, name: string) => M.getUnsafe(state.globalsTypes, name)
@@ -73,7 +73,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
       return type
     }
 
-    const fresh = newTypeVar(state, targetDepth, type.join)
+    const fresh = newTypeVar(state, targetDepth, type.join, type.settled)
 
     if (isPositivePolarity(polarity)) {
       addUpperBound(state, type, fresh)
@@ -111,6 +111,12 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
     const newInner = extrudeBound(state, type.inner, targetDepth, polarity)
 
     return newInner === type.inner ? type : asyncIterableType(newInner)
+  }
+
+  if (isAwaitedType(type)) {
+    const newInner = extrudeBound(state, type.inner, targetDepth, polarity)
+
+    return newInner === type.inner ? type : awaitedType(newInner)
   }
 
   if (isPrimitiveType(type)) {
@@ -158,6 +164,18 @@ const addLowerBound = (state: TraverseState, typeVariable: TypeVar, bound: Type)
 
 const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   if (typesEqual(lhs, rhs) || state.traversedPairs.has(serializeTypePair(lhs, rhs))) {
+    return
+  }
+
+  // `Awaited<$T>` — нижняя граница соединения async-результата: значение `$T` развёрнуто, форму `$T` разрешит сворачивание по его границам.
+  // Если соединение глубже/не переменная, развернуть нельзя, остаётся прежнее `$T ≤ rhs`
+  if (isAwaitedType(lhs)) {
+    if (isTypeVar(rhs) && isTypeVar(lhs.inner) && lhs.inner.depth <= rhs.depth) {
+      addLowerBound(state, rhs, lhs)
+    } else {
+      constrain(state, lhs.inner, rhs)
+    }
+
     return
   }
 
@@ -254,7 +272,8 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
       const returnedTypes = returnedExpressions.map(getTermTypeUC(state))
 
       for (const returnedType of returnedTypes) {
-        constrain(state, returnedType, returnType)
+        // `return x` в async-стрелке разворачивает промис: результат `Promise<Awaited<x>>`
+        constrain(state, arrow.async ? awaitedType(returnedType) : returnedType, returnType)
       }
     } else {
       // returnType — тип самого значения, `Promise<returnType>` для async-стрелки уже собран в resultType
@@ -305,7 +324,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'await-expression': {
       traverseTerm(state, term.expression)
-      setTermNewType(state, term)
+      setTermNewType(state, term, true)
 
       const exprType = getTermTypeU(state, term.expression)
       const type = getTermTypeU(state, term)

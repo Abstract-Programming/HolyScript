@@ -125,6 +125,7 @@ type GroupRole = 'arg' | 'param' | 'result' | 'root'
 export const isUnionInlineableApplication = (kind: ApplicableType['kind']): boolean => {
   switch (kind) {
     case 'async-iterable':
+    case 'awaited':
     case 'iterable': {
       return false
     }
@@ -143,6 +144,7 @@ export const isUnionInlineableApplication = (kind: ApplicableType['kind']): bool
 export const applicationArgPolarity = (kind: ApplicableType['kind'], polarity: Polarity): Polarity => {
   switch (kind) {
     case 'async-iterable':
+    case 'awaited':
     case 'iterable':
     case 'promise': {
       return polarity

@@ -420,6 +420,7 @@ const collectReachableTypeVars = (
       }
 
       case 'async-iterable':
+      case 'awaited':
       case 'iterable':
       case 'promise': {
         walk(type.inner)
@@ -613,6 +614,10 @@ const serializeResolved = (type: ResolvedType): string => {
 
     case 'promise': {
       return `Promise<${serializeResolved(type.inner)}>`
+    }
+
+    case 'awaited': {
+      return `Awaited<${serializeResolved(type.inner)}>`
     }
 
     case 'union': {

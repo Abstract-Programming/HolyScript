@@ -1,5 +1,5 @@
 import { applicationArgPolarity, applicationTypeGroup, functionTypeGroup, mergeTypeGroups, primitiveTypeGroup, typeGroup, TypeGroup, variableTypeGroup } from '../../type-groups.ts'
-import { ApplicableType, ArrowType, isApplicableType, isArrowType, isPrimitiveType, isTypeVar, Type, TypeVar } from '../../types.ts'
+import { ApplicableType, ArrowType, awaitedType, AwaitedType, isApplicableType, isAwaitedType, isPromiseType, isArrowType, isPrimitiveType, isTypeVar, Type, TypeVar } from '../../types.ts'
 import { flipPolarity, isPositivePolarity, Polarity } from '../../polarities.ts'
 import { OccurrenceKey, occurrenceKey } from '../../occurrences.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -53,6 +53,46 @@ const compactFunc = (state: CompactState, type: ArrowType, polarity: Polarity): 
   result: compactType(state, type.result, polarity),
 })
 
+/**
+ * `Awaited<$X>` разрешается по границам `$X`: верхняя граница-промис `Promise<U>` даёт `Awaited<U>` (значение уже известно как промис, а результат только шире),
+ * нижние границы разворачиваются каждая отдельно; остаток — `Awaited<$X>` для переменной без формы.
+ */
+const compactAwaited = (state: CompactState, type: AwaitedType, polarity: Polarity): TypeGroup => {
+  const { inner } = type
+
+  if (!isTypeVar(inner)) {
+    return compactType(state, awaitedType(inner), polarity)
+  }
+
+  if (inner.settled) {
+    return compactType(state, inner, polarity)
+  }
+
+  const upper = inner.upperBounds.find(isPromiseType)
+
+  if (O.isSome(upper)) {
+    return compactType(state, awaitedType(upper.inner), polarity)
+  }
+
+  const key = occurrenceKey(inner.id, polarity)
+
+  if (O.isSome(state.inProcess.get(key))) {
+    return typeGroup()
+  }
+
+  state.inProcess.set(key, state.depth)
+
+  const lowers = inner.lowerBounds.reduce(
+    (group, bound) => mergeTypeGroups(group, compactType(state, awaitedType(bound), polarity), polarity),
+    typeGroup(),
+  )
+
+  state.inProcess.delete(key)
+
+  // переменная с нижними границами (`let`, соединение) равна их объединению: форма известна без `Awaited<$X>`
+  return inner.lowerBounds.length > 0 ? lowers : mergeTypeGroups(applicationTypeGroup('awaited', [variableTypeGroup(inner.id)]), lowers, polarity)
+}
+
 const compactApplication = (state: CompactState, type: ApplicableType, polarity: Polarity): TypeGroup =>
   applicationTypeGroup(type.kind, [compactType(state, type.inner, applicationArgPolarity(type.kind, polarity))])
 
@@ -69,6 +109,10 @@ const compactType = (state: CompactState, type: Type, polarity: Polarity): TypeG
     state.depth--
 
     return result
+  }
+
+  if (isAwaitedType(type)) {
+    return compactAwaited(state, type, polarity)
   }
 
   if (isApplicableType(type)) {
