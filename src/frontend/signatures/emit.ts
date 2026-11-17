@@ -5,6 +5,7 @@ import type { Atom } from '../../atoms.ts'
 import { isPositivePolarity } from '../../polarities.ts'
 import { collectVars, type Root } from './roots.ts'
 import { resolvedUnion, resolvedUnknown, type ResolvedType } from '../../resolved-types.ts'
+import { isTypeVar } from '../../types.ts'
 import { mapTypeGroup } from '../../type-groups.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -27,13 +28,16 @@ const emitUpper = (state: EmitState): ResolvedType => {
   const group = mapTypeGroup(root.typeGroup, (inner, mapped) => ({
     ...mapped,
     primitives: inner.primitives,
-    variables: new Set(Array.from(inner.variables).filter((id) => (owners.get(id)?.depth ?? Infinity) <= root.depth)),
+    variables: new Set(Array.from(inner.variables).filter((id) => (owners.get(id)?.depth ?? Infinity) <= scopeDepth(root))),
   }), root.polarity)
 
   const type = emitGroup(state, group, root.polarity)
 
   return type.kind === 'unknown' || type.kind === 'never' ? resolvedUnknown : type
 }
+
+/** Глубина, до которой переменные видны в аннотации `let`: глубина стрелки с самим `let` (его параметры и все внешние входы) */
+const scopeDepth = (root: Root) => isTypeVar(root.type) ? Math.max(root.depth, root.type.scope) : root.depth
 
 /**
  * `known` — типы входов по id их переменной: убранная упрощением переменная входа в нижней границе let — это сам тип входа (если он объявлен не глубже let).
@@ -48,7 +52,7 @@ const emitPassenger = (state: EmitState, known: ReadonlyMap<number, KnownType>):
   }
 
   const unowned = Array.from(root.typeGroup.variables).filter((id) => O.isNone(owners.get(id)))
-  const isKnown = (id: number) => (known.get(id)?.depth ?? Infinity) <= root.depth
+  const isKnown = (id: number) => (known.get(id)?.depth ?? Infinity) <= scopeDepth(root)
 
   if (Array.from(vars).some((id) => O.isNone(owners.get(id)) && !isKnown(id))) {
     return resolvedUnknown
@@ -57,7 +61,7 @@ const emitPassenger = (state: EmitState, known: ReadonlyMap<number, KnownType>):
   const group = mapTypeGroup(root.typeGroup, (inner, mapped) => ({
     ...mapped,
     primitives: inner.primitives,
-    variables: new Set(Array.from(inner.variables).filter((id) => O.isSome(owners.get(id)) && (owners.get(id)?.depth ?? 0) <= root.depth)),
+    variables: new Set(Array.from(inner.variables).filter((id) => O.isSome(owners.get(id)) && (owners.get(id)?.depth ?? 0) <= scopeDepth(root))),
   }), root.polarity)
 
   const type = emitGroup(state, group, root.polarity)

@@ -13,6 +13,8 @@ export type TypeVar = Readonly<{
   join: boolean
   kind: 'var'
   lowerBounds: Array<Type>
+  /** Для соединения `let`: глубина стрелки с самим `let`. Вход не глубже неё объявлен там, где виден `let`, и может быть членом объединения (а не ограничением) */
+  scope: number
   /** Результат `await`: значение уже развёрнуто, `Awaited<$T> = $T` */
   settled: boolean
   upperBounds: Array<Type>
@@ -63,13 +65,14 @@ export type ApplicableType = AsyncIterableType | AwaitedType | IterableType | Pr
 
 // SECTION Constructors
 
-export const typeVar = (id: number, depth: number, join = false, settled = false): TypeVar => ({
+export const typeVar = (id: number, depth: number, join = false, settled = false, scope = depth): TypeVar => ({
   deeperInputs: [],
   depth,
   id,
   join,
   kind: 'var',
   lowerBounds: [],
+  scope,
   settled,
   upperBounds: [],
 })

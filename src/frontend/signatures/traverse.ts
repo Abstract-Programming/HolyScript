@@ -19,6 +19,7 @@ type TraverseState = {
   readonly arrowsToHandle: Set<ArrowExpression>
   readonly arrowsTotalities: ReadonlyMap<ArrowExpression, boolean>
   readonly globalsTypes: Map<string, TypeVar>
+  readonly letScopes: Map<VarDeclarator, number>
   nextTypeId: number
   readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<ParameterDeclaration | VarDeclarator>>
   readonly termsDepths: ReadonlyMap<TraversableTerm, number>
@@ -37,7 +38,7 @@ const shapesConflict = (a: Option<ShapeKind>, b: Option<ShapeKind>) => O.isSome(
 
 // SECTION Utils
 
-const newTypeVar = (state: TraverseState, depth: number, join = false, settled = false) => typeVar(state.nextTypeId++, depth, join, settled)
+const newTypeVar = (state: TraverseState, depth: number, join = false, settled = false, scope = depth) => typeVar(state.nextTypeId++, depth, join, settled, scope)
 
 const setGlobalNewType = (state: TraverseState, name: string) => {
   assert(!state.globalsTypes.has(name))
@@ -73,7 +74,7 @@ const extrudeBound = (state: TraverseState, type: Type, targetDepth: number, pol
       return type
     }
 
-    const fresh = newTypeVar(state, targetDepth, type.join, type.settled)
+    const fresh = newTypeVar(state, targetDepth, type.join, type.settled, type.scope)
 
     if (isPositivePolarity(polarity)) {
       addUpperBound(state, type, fresh)
@@ -180,6 +181,14 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   }
 
   if (isTypeVar(lhs) && isTypeVar(rhs)) {
+    // вход, объявленный там же, где виден `let` (параметр его стрелки), — источник объединения, а не ограничение на него
+    if (lhs.depth > rhs.depth && rhs.join && lhs.depth <= rhs.scope) {
+      addUpperBound(state, lhs, rhs)
+      addLowerBound(state, rhs, lhs)
+
+      return
+    }
+
     if (lhs.depth > rhs.depth) {
       addUpperBound(state, lhs, rhs)
       rhs.deeperInputs.push(lhs)
@@ -241,6 +250,7 @@ export const buildTermsTypes = (refsDeclarations: ReadonlyMap<RefExpression, Nul
     arrowsToHandle,
     arrowsTotalities,
     globalsTypes,
+    letScopes: new Map(),
     nextTypeId: 1,
     refsDeclarations,
     termsDepths,
@@ -488,7 +498,9 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'let-declarator': {
       traverseTerm(state, term.value)
 
-      state.termsTypes.set(term, newTypeVar(state, M.getUnsafe(state.termsDepths, term), true))
+      const depth = M.getUnsafe(state.termsDepths, term)
+
+      state.termsTypes.set(term, newTypeVar(state, depth, true, false, state.letScopes.get(term) ?? depth))
 
       const valueType = getTermTypeU(state, term.value)
       const letType = getTermTypeU(state, term)
@@ -500,6 +512,8 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
     case 'let-statement': {
       for (const declarator of term.declarators) {
+        state.letScopes.set(declarator, M.getUnsafe(state.termsDepths, term))
+
         traverseTerm(state, declarator)
       }
 

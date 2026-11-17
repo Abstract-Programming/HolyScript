@@ -5640,8 +5640,8 @@ Deno.test('Case 202 test', async () => {
       d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => <$2 extends $1 & (() => unknown)>(b: $2) => {
-      let c = $.d;
+    export const $a = <$1>($: $A<$1>) => <$2 extends (() => unknown)>(b: $2) => {
+      let c: $1 | $2 = $.d;
       b();
       c = b;
       return c;
@@ -5669,8 +5669,8 @@ Deno.test('Case 203 test', async () => {
       d: $1
     }
 
-    export const $a = <$1>($: $A<$1>) => <$2 extends $1 & (() => unknown)>(b: $2) => {
-      let c = $.d;
+    export const $a = <$1>($: $A<$1>) => <$2 extends (() => unknown)>(b: $2) => {
+      let c: $1 | $2 = $.d;
       b();
       c = b;
       return c;
