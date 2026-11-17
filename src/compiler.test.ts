@@ -5636,11 +5636,11 @@ Deno.test('Case 202 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends (() => unknown)> = {
+    export type $A<$1> = {
       d: $1
     }
 
-    export const $a = <$1 extends (() => unknown)>($: $A<$1>) => (b: $1) => {
+    export const $a = <$1>($: $A<$1>) => (b: $1 & (() => unknown)) => {
       let c = $.d;
       b();
       c = b;
@@ -5665,11 +5665,11 @@ Deno.test('Case 203 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1 extends (() => unknown)> = {
+    export type $A<$1> = {
       d: $1
     }
 
-    export const $a = <$1 extends (() => unknown)>($: $A<$1>) => (b: $1) => {
+    export const $a = <$1>($: $A<$1>) => (b: $1 & (() => unknown)) => {
       let c = $.d;
       b();
       c = b;

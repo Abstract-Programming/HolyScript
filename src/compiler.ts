@@ -263,7 +263,8 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
             return [id]
           }
 
-          if (sources.size === 1) {
+          // отрицательная группа: форма, не упоминающая источник, не должна повторяться на нём как на generic'е (`b: $1 & (() => unknown)`, а не `$1 extends (() => unknown)`)
+          if (sources.size === 1 && (isPositivePolarity(polarity) || Array.from(sources).some((source) => O.isSome(group.function) && collectVars(functionTypeGroup(group.function)).has(source)))) {
             return Array.from(sources)
           }
 
