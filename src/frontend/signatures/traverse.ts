@@ -1,4 +1,4 @@
-import { ApplicableType, arrowType, asyncIterableType, awaitedType, booleanType, isAwaitedType, isArrowType, isAsyncIterableType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
+import { ApplicableType, arrowType, asyncIterableType, awaitedType, booleanType, isAwaitedType, isArrowType, isAsyncIterableType, isIterableType, isPrimitiveType, isPromiseType, isTypeVar, isVoidType, iterableType, promiseType, serializeType, Type, typesEqual, typeVar, TypeVar, voidType } from '../../types.ts'
 import type { ArrowExpression, Expression, ParameterDeclaration, RefExpression, RootConstStatement, TraversableTerm, VarDeclarator } from '../../terms.ts'
 import { flipPolarity, isPositivePolarity, negativePolarity, Polarity } from '../../polarities.ts'
 import type { Nullable } from '@awerlogus/data-types/lib/nullable.js'
@@ -205,7 +205,8 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   if (isTypeVar(lhs)) {
     addUpperBound(state, lhs, rhs)
 
-    if (isPrimitiveType(rhs)) {
+    // `void` точен (у функции без возврата результат именно `void`); у `boolean` есть подтипы (`true`, `false`), поэтому `$x ≤ boolean` — только верхняя граница
+    if (isVoidType(rhs)) {
       addLowerBound(state, lhs, rhs)
     }
 
@@ -215,7 +216,7 @@ const constrain = (state: TraverseState, lhs: Type, rhs: Type) => {
   if (isTypeVar(rhs)) {
     addLowerBound(state, rhs, lhs)
 
-    if (isPrimitiveType(lhs)) {
+    if (isVoidType(lhs)) {
       addUpperBound(state, rhs, lhs)
     }
 

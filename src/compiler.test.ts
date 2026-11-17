@@ -4245,11 +4245,11 @@ Deno.test('Case 155 test ', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A = {
-      c: boolean
+    export type $A<$1 extends boolean> = {
+      c: $1
     }
 
-    export const $a = ($: $A) => (d: ((p0: (() => boolean)) => unknown)) => {
+    export const $a = <$1 extends boolean>($: $A<$1>) => (d: ((p0: (() => $1)) => unknown)) => {
       const b = () => {
         if ($.c) { }
         return $.c;
@@ -5606,13 +5606,13 @@ Deno.test('Case 201 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A = {
-      b: boolean
-      d: boolean
+    export type $A<$1 extends boolean, $2> = {
+      b: $1
+      d: $2
     }
 
-    export const $a = ($: $A) => () => {
-      let c = $.d;
+    export const $a = <$1 extends boolean, $2>($: $A<$1, $2>) => () => {
+      let c: $2 | $1 = $.d;
       c = $.b;
       if ($.b) { }
       return c;
