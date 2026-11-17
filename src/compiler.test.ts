@@ -5534,15 +5534,15 @@ Deno.test('Case 199 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1> = {
+    export type $A<$1, $2> = {
       c: $1
-      d: $1
+      d: $2
     }
 
-    export const $a = <$1>($: $A<$1>) => () => {
-      let b = $.c;
+    export const $a = <$1, $2>($: $A<$1, $2>) => () => {
+      let b: $1 | $2 = $.c;
       b = $.d;
-      const e = <$2 extends $1>(f: $2) => {
+      const e = <$3>(f: $3 & ($1 | $2)) => {
         b = f;
         return f;
       }
@@ -6674,10 +6674,10 @@ Deno.test('Case 239 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: $1, c: $1) => {
-      let d: $1 = b;
+    export const $a = <$1, $2>(b: $1, c: $2) => {
+      let d: $1 | $2 = b;
       d = c;
-      const e = (f: $1) => {
+      const e = (f: $1 | $2) => {
         d = f;
       }
       return d;

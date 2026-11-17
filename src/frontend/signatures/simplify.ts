@@ -6,7 +6,7 @@ import { mapTypeGroup, TypeGroup } from '../../type-groups.ts'
 import { activeRoots, computeBornOwners, computeSharedVars, rankOf, Root } from './roots.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import { analyze, Cooccurrences } from './analyze.ts'
-import { PrimitiveType } from '../../types.ts'
+import { isTypeVar, PrimitiveType } from '../../types.ts'
 
 // MODULE Simplify
 
@@ -21,7 +21,7 @@ export type SimplifyRound = {
 
 // SECTION Library
 
-const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared: ReadonlySet<number>): Map<number, Substitution> => {
+const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared: ReadonlySet<number>, joins: ReadonlySet<number>): Map<number, Substitution> => {
   const rank = rankOf(owners)
   const substitutions = new Map<number, Substitution>()
 
@@ -68,7 +68,8 @@ const decide = (cooccurrences: Cooccurrences, owners: Map<number, Root>, shared:
     // 3. id всегда рядом с id0 и в +, и в −: нижние границы id и так ограничены id0, поэтому id можно заменить на id0.
     // Взаимные пары (id0 тоже всегда рядом с id) предпочитаем: это неразличимые переменные.
     const candidates = bipolar.filter(isVariableAtom).map(variableAtomId)
-      .filter((id0) => id0 !== id && !substitutions.has(id0) && rank(id0) <= rank(id))
+      // источник нельзя заменить его же соединением (`let`): соединение само равно объединению источников, а не наоборот
+      .filter((id0) => id0 !== id && !substitutions.has(id0) && rank(id0) <= rank(id) && (joins.has(id) || !joins.has(id0)))
 
     const mutual = (id0: number) => {
       const id0Positive = cooccurrences.get(occurrenceKey(id0, positivePolarity))
@@ -167,7 +168,8 @@ export const simplify = (roots: ReadonlyArray<Root>, rounds: Array<SimplifyRound
 
   for (; ;) {
     const cooccurrences = analyze(current)
-    const substitutions = decide(cooccurrences, computeBornOwners(current), computeSharedVars(current))
+    const joins = new Set(current.flatMap((root) => isTypeVar(root.type) && root.type.join ? [root.type.id] : []))
+    const substitutions = decide(cooccurrences, computeBornOwners(current), computeSharedVars(current), joins)
 
     if (substitutions.size === 0) {
       rounds.push({ cooccurrences, roots: current, substitutions })

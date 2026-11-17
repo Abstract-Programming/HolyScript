@@ -247,7 +247,29 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const rounds: Array<SimplifyRound> = []
     const collapseRounds: Array<SimplifyRound> = []
-    const simplified = simplify(compacted, rounds)
+    const simplified0 = simplify(compacted, rounds)
+
+    // let-соединение с источниками: единственный источник заменяет его; несколько — в положительной группе рядом с ними оно избыточно (это их объединение), в отрицательной остаётся границей
+    const joinSources = new Map(simplified0.flatMap((root): Array<[number, ReadonlySet<number>]> => root.passenger && isPositivePolarity(root.polarity) && isTypeVar(root.type) && collectVars(root.typeGroup).size > 0 ? [[root.type.id, collectVars(root.typeGroup)]] : []))
+
+    const simplified = joinSources.size === 0
+      ? simplified0
+      : simplified0.map((root) => root.passenger
+        ? root
+        : { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped, polarity) => ({ ...group, ...mapped, variables: new Set(Array.from(group.variables).flatMap((id) => {
+          const sources = joinSources.get(id)
+
+          if (sources === undefined) {
+            return [id]
+          }
+
+          if (sources.size === 1) {
+            return Array.from(sources)
+          }
+
+          return isPositivePolarity(polarity) && Array.from(sources).some((source) => group.variables.has(source)) ? [] : [id]
+        })) }), root.polarity) })
+
     const inlinedRoots = inlineAppBounds(simplified)
     const preSplit = inlinedRoots === simplified ? simplified : simplify(inlinedRoots, collapseRounds)
 
@@ -293,12 +315,14 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpSlotPlanSection(absorbedPlan))
 
+    const joins = new Map(emittedRoots.flatMap((root): Array<[number, ReadonlySet<number>]> => root.passenger && isPositivePolarity(root.polarity) && isTypeVar(root.type) && collectVars(root.typeGroup).size > 0 ? [[root.type.id, collectVars(root.typeGroup)]] : []))
+
     const shapes = computeShapeBounds(emittedRoots, owners, slotRelays, plan)
     const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined)
 
     dump(dumpBoundsSection(bounds))
 
-    const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes)]))
+    const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes, new Map(), joins)]))
     // Тип входа по id его переменной. Глобал окружения — тот же параметр, только неявной внешней стрелки (глубина 0).
     // Убранная упрощением переменная входа в границе let — это именно его тип.
     const inputs = new Map<Type, { type: ResolvedType, var: TypeVar }>()
@@ -337,7 +361,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     }
 
     const knownTypes = new Map<number, KnownType>(Array.from(inputs.values(), ({ type, var: typeVar }) => [typeVar.id, { depth: typeVar.depth, type }]))
-    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
+    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes, joins)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
     const signatures = new Map(emittedRoots.flatMap((root, i): Array<[Type, EmittedSignature]> => {
       const signature = merged[i] as EmittedSignature
 

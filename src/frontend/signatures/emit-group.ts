@@ -17,6 +17,8 @@ import { ApplicableType } from '../../types.ts'
 export type EmitState = {
   bounds: ReadonlyMap<number, ReadonlyArray<Atom>>
   generics: Map<number, ResolvedType>
+  /** `let`-соединение → переменные его источников: сама переменная нигде не объявлена, ссылка на неё — это объединение источников */
+  joins: ReadonlyMap<number, ReadonlySet<number>>
   owners: Map<number, Root>
   root: Root
   shapes: ShapeBounds
@@ -98,7 +100,20 @@ const emitAtom = (state: EmitState, atom: Atom): ResolvedType => isPrimitiveAtom
   ? primitiveKindToResoledType(primitiveAtomKind(atom))
   : emitVar(state, variableAtomId(atom))
 
+/** Переменная-соединение (`let`) нигде не объявлена: ссылка на неё — это объединение её источников. */
 const emitVar = (state: EmitState, id: number): ResolvedType => {
+  const sources = state.joins.get(id)
+
+  if (sources !== undefined) {
+    // что требуется от самого соединения (форма, границы), остаётся его верхней границей
+    const required = resolvedIntersection([
+      ...(state.bounds.get(id) ?? []).map((atom) => emitAtom(state, atom)),
+      ...(state.shapes.bounds.get(id) ?? []).map((shape) => emitGroup(state, shape, negativePolarity, true)),
+    ])
+
+    return resolvedIntersection([resolvedUnion(Array.from(sources, (source) => emitVar(state, source))), required])
+  }
+
   const instance = state.shapes.decoupled.get(id)
 
   if (instance !== undefined) {
