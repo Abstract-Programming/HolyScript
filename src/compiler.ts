@@ -318,7 +318,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const joins = new Map(emittedRoots.flatMap((root): Array<[number, ReadonlySet<number>]> => root.passenger && isPositivePolarity(root.polarity) && isTypeVar(root.type) && collectVars(root.typeGroup).size > 0 ? [[root.type.id, collectVars(root.typeGroup)]] : []))
 
     const shapes = computeShapeBounds(emittedRoots, owners, slotRelays, plan)
-    const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined)
+    const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined, joins)
 
     dump(dumpBoundsSection(bounds))
 

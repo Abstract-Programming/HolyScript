@@ -10,11 +10,13 @@ import { hasRole, rolesOf, type SlotPlan } from './slot-plan.ts'
 
 // SECTION Library
 
-export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, plan: SlotPlan = new Map(), inlined: ReadonlySet<number> = new Set()): Map<number, ReadonlyArray<Atom>> => {
+export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, Root>, plan: SlotPlan = new Map(), inlined: ReadonlySet<number> = new Set(), joins: ReadonlyMap<number, ReadonlySet<number>> = new Map()): Map<number, ReadonlyArray<Atom>> => {
   const ids = Array.from(new Set(Array.from(cooccurrences.keys(), occurrenceId)))
   const bounds = new Map<number, ReadonlyArray<Atom>>()
 
-  const rank = rankOf(owners)
+  const ownerRank = rankOf(owners)
+  // `let`-соединение не объявлено само: оно не выше своих источников, объявленных самыми глубокими
+  const rank = (id: number) => Math.max(...Array.from(joins.get(id) ?? [id], ownerRank))
 
   // переменная приёмника, заменённая покрывающим слотом union'а (splitUnions), в границах источника — этот слот
   const coverOf = new Map(Array.from(plan).flatMap(([id, roles]) => roles.flatMap((role) => role.kind === 'cover' ? role.members.map((member): [number, number] => [member, id]) : [])))
