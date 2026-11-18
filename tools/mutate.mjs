@@ -3,8 +3,9 @@
 // Мутант проверяется тремя способами:
 //   1. тело проходит tsc с мутировавшей сигнатурой (иначе мутант некорректен);
 //   2. вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны);
+//   3. (пустые типы `number & функция` в параметрах результата считаются отказом)
 //   3. сгенерированный корпус окружений: формы глобалов из `$A<…>`, где каждое вхождение generic'а независимо заменяется типом из решётки, плюс вызовы возвращённой функции со значениями из решётки.
-// Итог по мутанту: GUARD (убрана перегрузка-требование формы: принимает больше, но допускает пустые типы — это защита), KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
+// Итог по мутанту: KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,7 +21,7 @@ const options = { strict: true, noEmit: true, skipLibCheck: true, target: ts.Scr
 const libCache = new Map()
 const baseHost = ts.createCompilerHost(options)
 
-const errorsOf = (code) => {
+const programOf = (code) => {
   const host = {
     ...baseHost,
     fileExists: (name) => name === 'case.ts' || baseHost.fileExists(name),
@@ -39,7 +40,12 @@ const errorsOf = (code) => {
   }
 
   const program = ts.createProgram(['case.ts'], options, host)
-  const file = program.getSourceFile('case.ts')
+
+  return { file: program.getSourceFile('case.ts'), program }
+}
+
+const errorsOf = (code) => {
+  const { file, program } = programOf(code)
 
   return ts.getPreEmitDiagnostics(program, file).map((d) => `${d.start === undefined ? '' : file.getLineAndCharacterOfPosition(d.start).line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`)
 }
@@ -233,18 +239,72 @@ const corpusOf = (code, seed, size = 150) => {
   return { calls, declarations: `${check}\n${declarations.join('\n')}` }
 }
 
-/** Вердикт по строкам вызовов: true — вызов принят */
+/** Тип, которому не соответствует ни одно значение: пересечение примитива с функцией (`number & ((x) => y)`); tsc такие пересечения в `never` не сводит */
+const isUninhabited = (checker, type, depth = 0) => {
+  if (depth > 3) {
+    return false
+  }
+
+  if ((type.flags & ts.TypeFlags.Never) !== 0) {
+    return true
+  }
+
+  if (type.isIntersection()) {
+    const primitive = type.types.some((member) => (member.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0)
+    const callable = type.types.some((member) => checker.getSignaturesOfType(member, ts.SignatureKind.Call).length > 0)
+
+    if (primitive && callable) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/** Результат вызова — функция, чей параметр пуст при выведенных типах: вызывающий получил бы неподходящий `c` */
+const hasUninhabitedParam = (checker, type) => checker.getSignaturesOfType(type, ts.SignatureKind.Call).some((signature) => signature.getParameters().some((parameter) => {
+  const parameterType = checker.getTypeOfSymbol(parameter)
+
+  return isUninhabited(checker, parameterType)
+}))
+
+/** Вердикт по строкам вызовов: true — вызов принят и не даёт пустого параметра */
 const verdict = (code, corpus) => {
   const text = `${code}\n\n${corpus.declarations}\n${corpus.calls.join('\n')}\n`
-  const start = text.split("\n").length - corpus.calls.length
-  const failed = new Set(errorsOf(text).map((line) => Number(line.split(':', 1)[0])))
+  const start = text.split('\n').length - corpus.calls.length
+  const { file, program } = programOf(text)
+  const checker = program.getTypeChecker()
+  const failed = new Set(ts.getPreEmitDiagnostics(program, file).map((d) => d.start === undefined ? -1 : file.getLineAndCharacterOfPosition(d.start).line + 1))
+  const statements = new Map(file.statements.map((statement) => [file.getLineAndCharacterOfPosition(statement.getStart(file)).line + 1, statement]))
 
-  return corpus.calls.map((_, i) => !failed.has(start + i))
+  // окружение, чей член сам пуст (`undefined & функция`), не реалистично: все его вызовы считаем отказом
+  const emptyEnv = new Set()
+
+  file.statements.forEach((statement) => {
+    if (ts.isVariableStatement(statement)) {
+      const declaration = statement.declarationList.declarations[0]
+      const match = /^env(\d+)$/.exec(declaration.name.getText(file))
+
+      if (match && checker.getPropertiesOfType(checker.getTypeAtLocation(declaration)).some((property) => isUninhabited(checker, checker.getTypeOfSymbol(property)))) {
+        emptyEnv.add(Number(match[1]))
+      }
+    }
+  })
+
+  return corpus.calls.map((_, i) => {
+    if (failed.has(start + i) || emptyEnv.has(Math.floor(i / 3))) {
+      return false
+    }
+
+    const statement = statements.get(start + i)
+
+    return !(statement && ts.isExpressionStatement(statement) && hasUninhabitedParam(checker, checker.getTypeAtLocation(ts.isCallExpression(statement.expression) && statement.expression.arguments.length > 0 ? statement.expression.arguments[0] : statement.expression)))
+  })
 }
 
 // SECTION Прогон
 
-const counts = { KILLED: 0, SAME: 0, GENERALIZES: 0, GUARD: 0, unsound: 0 }
+const counts = { KILLED: 0, SAME: 0, GENERALIZES: 0, unsound: 0 }
 
 for (const [name, code] of snapshot) {
   const number = name.replace(/^Case (\d+) test$/, '$1')
@@ -280,9 +340,7 @@ for (const [name, code] of snapshot) {
     const got = corpus ? verdict(mutant.code, corpus) : base
     const lost = base.some((ok, i) => ok && !got[i])
     const gained = base.some((ok, i) => !ok && got[i])
-    // убранная перегрузка-требование формы (`((p0: …) => unknown)`) принимает больше, но допускает источники-пустые типы (`number & функция`): это защита, а не лишнее
-    const guard = gained && !lost && mutant.desc.startsWith('пересечение: убрать ((p0:')
-    const kind = lost ? 'KILLED' : guard ? 'GUARD' : gained ? 'GENERALIZES' : 'SAME'
+    const kind = lost ? 'KILLED' : gained ? 'GENERALIZES' : 'SAME'
 
     counts[kind]++
 
