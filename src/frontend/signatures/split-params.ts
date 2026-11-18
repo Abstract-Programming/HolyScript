@@ -16,6 +16,51 @@ type Occurrence = { group: TypeGroup, slot: TypeGroup, depth: number }
 // SECTION Library
 
 /**
+ * Признаки переменной, которая стоит в параметрах функций других входов (приёмниках).
+ * - `hasSource`: переменная — сам вход (параметр стрелки), а не результат функции или let;
+ * - `sourceDepth` / `deepest`: глубина стрелки источника / наибольшая глубина стрелки, где он стоит входом;
+ * - `positiveDepth`: наибольшая глубина стрелки, в чьих позитивных вхождениях (приёмниках) переменная встречается;
+ * - `otherPositive` / `nonParamPositive`: позитивные вхождения не в чистых параметрах приёмников / вне параметров функций входов;
+ * - `otherNegative`: негативные вхождения не в качестве входа;
+ * - `rootCount`: в скольких корнях переменная стоит;
+ * - `manySlots`: приёмники — параметры разных функций;
+ * - `withCompanion`: в параметре вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`), функция принимает и то, и другое.
+ */
+export type ParamFlowFacts = {
+  deepest: number
+  hasSource: boolean
+  manySlots: boolean
+  nonParamPositive: boolean
+  otherNegative: boolean
+  otherPositive: boolean
+  positiveDepth: number
+  rootCount: number
+  sourceDepth: number
+  withCompanion: boolean
+}
+
+/**
+ * Таблица ролей источника, чьё значение передано в параметры приёмников (проход действует, если `flowsOn` и есть приёмники не глубже источника, либо `independent`):
+ * - `flowsOn`: источник течёт ещё и дальше (возвращается из стрелки, параметр вложенной стрелки): остаётся своей переменной (`$3 extends $1 & $2`), приёмникам — копии.
+ *   Если источник — ещё и вход более глубокой стрелки (`(e) => …`), так нельзя: слот приёмника получил бы форму вызова, а источник стал бы обязан быть вызываемым;
+ * - `independent`: источник нигде больше не стоит; копии нужны, если приёмников несколько (`manySlots`) или рядом форма-колбэк (`withCompanion`);
+ * - иначе остаётся общая переменная.
+ * `link` — переменная чистая связка источника с параметрами приёмников (в том числе с собственным: `c(c)`): она и есть слот, внешние generic'и остаются пересечением в источнике.
+ */
+export const classifyParamFlow = (facts: ParamFlowFacts): { flowsOn: boolean, independent: boolean, link: boolean } => {
+  const { deepest, hasSource, manySlots, nonParamPositive, otherNegative, otherPositive, positiveDepth, rootCount, sourceDepth, withCompanion } = facts
+
+  const flowsOn = positiveDepth > sourceDepth && (!nonParamPositive || deepest === sourceDepth) && !otherNegative && hasSource
+  const independent = !otherPositive && !otherNegative && hasSource && rootCount === 1 && (manySlots || withCompanion)
+
+  return {
+    flowsOn,
+    independent,
+    link: !flowsOn && hasSource && !otherPositive && !nonParamPositive && !otherNegative,
+  }
+}
+
+/**
  * Двойственно `splitResults`. Значение `c`, переданное в параметры разных функций-входов (`b(c)`, `e(c)`), удовлетворяет каждому из параметров: `c ≤ π₁`, `c ≤ π₂`, то есть `c ≤ π₁ ⊓ π₂`.
  * Общая переменная заставила бы функции иметь один и тот же параметр, а они разные. Каждому такому вхождению даём свою переменную, а негативные вхождения (сам `c`) становятся пересечением всех.
  * Созданные переменные получают в плане роль `receiver`: параметры разных функций независимы, поэтому поглощать одну другой (union-слот) нельзя.
@@ -132,26 +177,28 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
   for (const [id, occurrences] of paramOccurrences) {
     const own = sources.get(id)?.slots ?? new Set<TypeGroup>()
-
-    // источник — сам вход (не результат функции и не let), приёмники — параметры других входов того же корня; применение входа к самому себе не разделяем
-    // источник течёт ещё и дальше (параметр вложенной стрелки): слоты приёмников отделяются от него, он их лишь удовлетворяет (`$4 extends $1`)
     const sourceDepth = sources.get(id)?.depth ?? 0
-    // в параметре функции вместе с источником стоит форма-колбэк (`d(c)`, `d(b)`): функция принимает и то, и другое, это перегрузки со слотом источника
-    const withCompanion = occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member)))
 
-    // источник, который ещё и возвращается из стрелки, течёт дальше как собственная переменная (`$3 extends $1 & $2`); если источник ещё и вход более глубокой стрелки (`(e) => …`), так нельзя: слот приёмника получил бы форму вызова, а источник стал бы обязан быть вызываемым
-    const flowsOn = (positiveDepth.get(id) ?? 0) > sourceDepth && (!nonParamPositive.has(id) || (sources.get(id)?.deepest ?? 0) === sourceDepth) && !otherNegative.has(id) && own.size > 0
+    const { flowsOn, independent, link } = classifyParamFlow({
+      deepest: sources.get(id)?.deepest ?? 0,
+      hasSource: own.size > 0,
+      manySlots: new Set(occurrences.map(({ slot }) => slot)).size >= 2,
+      nonParamPositive: nonParamPositive.has(id),
+      otherNegative: otherNegative.has(id),
+      otherPositive: otherPositive.has(id),
+      positiveDepth: positiveDepth.get(id) ?? 0,
+      rootCount: rootsOf.get(id)?.size ?? 0,
+      sourceDepth,
+      withCompanion: occurrences.some(({ group }) => Array.from(group.variables).some((member) => member !== id && shaped.has(member) && !selfApplied.has(member))),
+    })
 
-    const independentSources = !otherPositive.has(id) && !otherNegative.has(id) && own.size > 0 && (rootsOf.get(id)?.size ?? 0) === 1
-    const manySlots = new Set(occurrences.map(({ slot }) => slot)).size >= 2
     const receivers = occurrences.filter(({ depth }) => depth <= sourceDepth)
 
-    // переменная — чистая связка источника с параметрами приёмников (в том числе с собственным: `c(c)`): она и есть слот приёмника, внешние generic'и остаются пересечением в источнике, а не границей
-    if (!flowsOn && own.size > 0 && !otherPositive.has(id) && !nonParamPositive.has(id) && !otherNegative.has(id)) {
+    if (link) {
       selfSlots.add(id)
     }
 
-    if (!((flowsOn && receivers.length > 0) || (independentSources && (manySlots || withCompanion)))) {
+    if (!((flowsOn && receivers.length > 0) || independent)) {
       continue
     }
 
