@@ -21,6 +21,7 @@ import { findNonLetAssignments } from './frontend/non-let-assignment.ts'
 import { getRefsDeclarations } from './frontend/refs-declarations.ts'
 import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitParams } from './frontend/signatures/split-params.ts'
+import { splitCallbacks } from './frontend/signatures/split-callbacks.ts'
 import { buildSlotPlan, hasRole, withAbsorption } from './frontend/signatures/slot-plan.ts'
 import { splitRelays } from './frontend/signatures/split-relays.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
@@ -277,7 +278,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpSimplifySection(usage, rounds))
 
     const { roots: resultsSplit, split: resultSplit } = splitResults(preSplit)
-    const { slotLinks, roots: paramsSplit, extended, split: paramSplit } = splitParams(resultsSplit)
+    const { slotLinks, roots: paramsSplit0, extended: extended0, split: paramSplit0 } = splitParams(resultsSplit)
+    const { roots: paramsSplit, split: callbackSplit } = splitCallbacks(paramsSplit0)
+    const extended = new Map([...extended0, ...callbackSplit])
+    const paramSplit = new Map([...paramSplit0, ...callbackSplit])
     const preUnions = paramsSplit === preSplit ? preSplit : simplify(paramsSplit, collapseRounds)
 
     const { introduced: collapsed, roots: splitRoots } = splitUnions(preUnions)

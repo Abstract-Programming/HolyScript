@@ -6812,7 +6812,7 @@ Deno.test('Case 243 test', async () => {
     }
 
     export const $a = <$1, $2>($: $A<$1, $2>) => (b: unknown) => {
-      const c = (d: $1 & $2) => {
+      const c = <$3 extends $1 & $2>(d: $3) => {
         $.e(d);
         return d;
       }
