@@ -6142,7 +6142,7 @@ Deno.test('Case 218 test', async () => {
 
     export const $a = <$1>($: $A<$1>) => () => {
       let b = $.c;
-      const d = (e: NoInfer<$1>) => {
+      const d = <$2 extends $1>(e: $2) => {
         b = e;
       }
       return b;

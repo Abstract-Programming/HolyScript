@@ -314,7 +314,8 @@ const registerNoInferGenerics = (types: ReadonlyArray<ResolvedType>, declared: R
   for (const generic of declared) {
     const { upperBound } = generic
 
-    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && covariants.some(({ id }) => id === generic.id) && (inputIds.has(generic.id) || !inputIds.has(upperBound.id)) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
+    // NoInfer защищает вывод слота; слот внешней стрелки (не объявленный здесь) из этой стрелки не выводится, и защищать нечего
+    if (upperBound.kind === 'generic' && upperBound.id !== generic.id && declared.some((other) => other.id === upperBound.id) && covariants.some(({ id }) => id === generic.id) && (inputIds.has(generic.id) || !inputIds.has(upperBound.id)) && !state.flowsOut.has(generic.id) && !partnersMention(generic.id, upperBound.id) && occurrences.filter(({ id }) => id === generic.id).length === 1) {
       candidates.set(generic.id, upperBound.id)
     }
   }
