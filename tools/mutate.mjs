@@ -1,7 +1,10 @@
 // Мутационная проверка выходов: «выход нельзя улучшить» ≈ ни одна упрощающая или ослабляющая правка сигнатуры не остаётся и корректной, и принимающей все вызывающие кода из теста.
 //   node tools/dev.mjs snapshot <имя>; node tools/mutate.mjs <имя> [regex номера кейса]
-// Мутант «выживает», если тело проходит tsc с мутировавшей сигнатурой и все вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны).
-// Выживший мутант: либо сигнатуру можно упростить/обобщить, либо вызывающих в тесте не хватает, чтобы его убить.
+// Мутант проверяется тремя способами:
+//   1. тело проходит tsc с мутировавшей сигнатурой (иначе мутант некорректен);
+//   2. вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны);
+//   3. сгенерированный корпус окружений: формы глобалов из `$A<…>`, где каждое вхождение generic'а независимо заменяется типом из решётки, плюс вызовы возвращённой функции со значениями из решётки.
+// Итог по мутанту: KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -132,10 +135,113 @@ const mutationsOf = (code) => {
   return mutants
 }
 
+// SECTION Корпус окружений
+
+const lattice = ['number', 'string', 'boolean', '1', '"a"', 'null', 'undefined', 'unknown', '{ a: number }', '(x: number) => number', 'Promise<number>', 'Promise<string>', 'void']
+const values = ['0', '"a"', 'true', 'null', 'undefined', '({ a: 1 })', '((x: number) => x)', 'Promise.resolve(0)', 'Promise.resolve("a")']
+
+const rngOf = (seed) => () => {
+  seed = (seed + 0x6D2B79F5) | 0
+
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
+/** Описание формы окружения исходного выхода: члены `$A` с generic'ами-дырками и число параметров возвращаемой функции */
+const describe = (code) => {
+  const file = ts.createSourceFile('case.ts', code, ts.ScriptTarget.ESNext, true)
+  let alias
+  let entry
+
+  for (const statement of file.statements) {
+    if (ts.isTypeAliasDeclaration(statement) && !alias) {
+      alias = statement
+    }
+
+    if (ts.isVariableStatement(statement) && !entry) {
+      entry = statement.declarationList.declarations[0]
+    }
+  }
+
+  if (!alias || !ts.isTypeLiteralNode(alias.type) || !entry?.initializer) {
+    return undefined
+  }
+
+  const holes = new Set((alias.typeParameters ?? []).map((tp) => tp.name.text))
+  const members = alias.type.members.filter(ts.isPropertySignature).map((member) => {
+    const edits = []
+
+    const visit = (node) => {
+      if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && holes.has(node.typeName.text)) {
+        edits.push({ end: node.end - member.type.getStart(file), hole: node.typeName.text, start: node.getStart(file) - member.type.getStart(file) })
+      }
+
+      ts.forEachChild(node, visit)
+    }
+
+    visit(member.type)
+
+    return { edits, name: member.name.getText(file), text: member.type.getText(file) }
+  })
+
+  const outer = entry.initializer
+  const inner = ts.isArrowFunction(outer) && ts.isArrowFunction(outer.body) ? outer.body : undefined
+
+  return { arity: inner?.parameters.length ?? 0, entry: entry.name.getText(file), members }
+}
+
+const corpusOf = (code, seed, size = 150) => {
+  const shape = describe(code)
+
+  if (!shape) {
+    return undefined
+  }
+
+  const random = rngOf(seed)
+  const pick = (array) => array[Math.floor(random() * array.length)]
+  const declarations = []
+  const calls = []
+
+  // согласованное окружение: тип на каждую дырку; вхождение с малой вероятностью отклоняется (должно отвергаться, если дырка общая)
+  const instantiate = (member, sigma, noise) => member.edits.toSorted((a, b) => b.start - a.start).reduce((acc, e) => {
+    if (!sigma.has(e.hole)) {
+      sigma.set(e.hole, pick(lattice))
+    }
+
+    return acc.slice(0, e.start) + `(${random() < noise ? pick(lattice) : sigma.get(e.hole)})` + acc.slice(e.end)
+  }, member.text)
+
+  for (let i = 0; i < size; i++) {
+    // треть корпуса — полностью согласованные окружения, остальные с шумом
+    const sigma = new Map()
+    const noise = i % 3 === 0 ? 0 : 0.12
+
+    declarations.push(`declare const env${i}: { ${shape.members.map((member) => `${member.name}: ${instantiate(member, sigma, noise)}`).join('; ')} }`)
+    calls.push(`${shape.entry}(env${i})`)
+
+    for (let j = 0; j < 2; j++) {
+      calls.push(`${shape.entry}(env${i})(${Array.from({ length: shape.arity }, () => pick(values)).join(', ')})`)
+    }
+  }
+
+  return { calls, declarations: declarations.join('\n') }
+}
+
+/** Вердикт по строкам вызовов: true — вызов принят */
+const verdict = (code, corpus) => {
+  const text = `${code}\n\n${corpus.declarations}\n${corpus.calls.join('\n')}\n`
+  const start = text.split("\n").length - corpus.calls.length
+  const failed = new Set(errorsOf(text).map((line) => Number(line.split(':', 1)[0])))
+
+  return corpus.calls.map((_, i) => !failed.has(start + i))
+}
+
 // SECTION Прогон
 
-let total = 0
-let survivors = 0
+const counts = { KILLED: 0, SAME: 0, GENERALIZES: 0, unsound: 0 }
 
 for (const [name, code] of snapshot) {
   const number = name.replace(/^Case (\d+) test$/, '$1')
@@ -146,34 +252,44 @@ for (const [name, code] of snapshot) {
 
   const callers = callersByCase.get(name) ?? []
 
-  if (callers.length === 0) {
-    continue
-  }
-
-  if (errorsOf(code).length > 0 || callers.some((c) => errorsOf(`${code}\n\n${c}`).length > 0)) {
+  if (callers.some((c) => errorsOf(`${code}\n\n${c}`).length > 0)) {
     console.log(`Case ${number}: исходный выход не проходит собственные вызовы!`)
     continue
   }
 
-  const alive = []
+  const corpus = corpusOf(code, Number(number))
+  const base = corpus ? verdict(code, corpus) : []
+  const accepted = base.filter(Boolean).length
+
+  const results = []
 
   for (const mutant of mutationsOf(code)) {
-    total++
-
     if (mutant.code === code || errorsOf(mutant.code).length > 0) {
+      counts.unsound++
       continue
     }
 
-    if (callers.every((c) => errorsOf(`${mutant.code}\n\n${c}`).length === 0)) {
-      alive.push(mutant)
+    if (!callers.every((c) => errorsOf(`${mutant.code}\n\n${c}`).length === 0)) {
+      counts.KILLED++
+      continue
+    }
+
+    const got = corpus ? verdict(mutant.code, corpus) : base
+    const lost = base.some((ok, i) => ok && !got[i])
+    const gained = base.some((ok, i) => !ok && got[i])
+    const kind = lost ? 'KILLED' : gained ? 'GENERALIZES' : 'SAME'
+
+    counts[kind]++
+
+    if (kind !== 'KILLED') {
+      const witness = base.findIndex((ok, i) => !ok && got[i])
+
+      results.push(`Case ${number}: ${kind} ${mutant.desc}${kind === 'GENERALIZES' ? `\n    свидетель: ${corpus.declarations.split('\n')[Math.floor(witness / 3)]}\n    вызов: ${corpus.calls[witness]}` : ''}`)
     }
   }
 
-  survivors += alive.length
-
-  for (const mutant of alive) {
-    console.log(`Case ${number}: ВЫЖИЛ ${mutant.desc}`)
-  }
+  console.log(`Case ${number}: корпус ${corpus ? `${accepted}/${base.length} принято` : 'нет'}, выживших ${results.length}`)
+  results.forEach((line) => console.log(line))
 }
 
-console.log(`мутантов: ${total}, выживших: ${survivors}`)
+console.log(JSON.stringify(counts))
