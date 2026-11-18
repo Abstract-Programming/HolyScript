@@ -1,7 +1,8 @@
 import { activeRoots, collectVars, computeOwners, rewriteVariables, type Root } from './roots.ts'
 import { collectSources } from './sources.ts'
+import { freshIdStart, placesOf } from './places.ts'
 import { TypeGroup, walkTypeGroup } from '../../type-groups.ts'
-import { flipPolarity, isPositivePolarity } from '../../polarities.ts'
+import { isPositivePolarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 
@@ -75,26 +76,10 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
 
   for (const root of activeRoots(roots)) {
     // входы корня — параметры его стрелки; вложенные в результат стрелки (`(b) => (c) => …`) — отдельные корни, их не обходим повторно
-    const slotDepth = new Map<TypeGroup, number>()
-    const nested = new Set<TypeGroup>()
-    const nestedInner = new Set<TypeGroup>()
-
-    O.toArray(root.typeGroup.function).forEach((func) => {
-      func.params.forEach((param) => slotDepth.set(param, root.depth))
-
-      // параметры вложенных стрелок цепочки результатов — входы собственных корней, там они учтены как источники
-      for (let inner = func.result.function; O.isSome(inner); inner = inner.result.function) {
-        inner.params.forEach((param) => {
-          nested.add(param)
-
-          walkTypeGroup(param, flipPolarity(root.polarity), (group) => nestedInner.add(group))
-        })
-      }
-    })
-
-    const slots = Array.from(slotDepth.keys())
-    const resultSlots = new Set(slots.flatMap((slot) => O.toArray(slot.function).map((func) => func.result)))
-    const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).flatMap((func) => func.params.map((param): [TypeGroup, TypeGroup] => [param, slot]))))
+    // параметры вложенных стрелок цепочки результатов — входы собственных корней, там они учтены как источники
+    const { slots, nestedParams: nested, nestedInner, paramsOf: direct, resultOf } = placesOf(root)
+    const slotDepth = new Map(slots.map((slot): [TypeGroup, number] => [slot, root.depth]))
+    const resultSlots = new Set(resultOf.keys())
 
     // позитивное вхождение (приёмник): глубина стрелки, чьей функции-входа оно параметр, иначе глубина корня
     const trackDepth = (id: number, group: TypeGroup): boolean => {
@@ -143,7 +128,7 @@ export const splitParams = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray<
   // слот собственного параметра входа: вложенные в его форму вхождения (`c(c)(c)`) — тот же параметр
   const selfFresh = new Map<number, number>()
 
-  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
+  let nextId = freshIdStart(roots)
 
   for (const [id, occurrences] of paramOccurrences) {
     const own = sources.get(id)?.slots ?? new Set<TypeGroup>()

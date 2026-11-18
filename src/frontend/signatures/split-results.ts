@@ -1,4 +1,5 @@
-import { activeRoots, collectVars, rewriteVariables, type Root } from './roots.ts'
+import { activeRoots, rewriteVariables, type Root } from './roots.ts'
+import { freshIdStart, placesOf } from './places.ts'
 import { TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { isPositivePolarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
@@ -25,9 +26,7 @@ export const splitResults = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray
 
   for (const root of activeRoots(roots)) {
     // входы: глобал окружения целиком (`c: () => $1`) или параметры позитивной стрелки; вложенные в параметры колбэков результаты сюда не относятся
-    const slots = O.toArray(root.typeGroup.function).flatMap((func) => func.params)
-
-    const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).map((func): [TypeGroup, TypeGroup] => [func.result, slot])))
+    const direct = placesOf(root).resultOf
 
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       for (const id of group.variables) {
@@ -45,7 +44,7 @@ export const splitResults = (roots: ReadonlyArray<Root>): { roots: ReadonlyArray
   const fresh = new Map<TypeGroup, number>()
   const split = new Map<number, ReadonlyArray<number>>()
 
-  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
+  let nextId = freshIdStart(roots)
 
   for (const [id, occurrences] of resultOccurrences) {
     if (otherNegative.has(id) || !positive.has(id) || new Set(occurrences.map(({ slot }) => slot)).size < 2) {

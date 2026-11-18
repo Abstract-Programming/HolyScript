@@ -1,4 +1,5 @@
 import { activeRoots, collectVars, type Root } from './roots.ts'
+import { freshIdStart, placesOf } from './places.ts'
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { flipPolarity, isPositivePolarity } from '../../polarities.ts'
 import * as O from '@awerlogus/data-types/lib/option.js'
@@ -17,17 +18,7 @@ export const splitCallbacks = (roots: ReadonlyArray<Root>): { roots: ReadonlyArr
   const active = activeRoots(roots)
   const split = new Map<number, number>()
   const sourceRoots = new Map<number, Root>()
-  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
-
-  const inputGroups = (root: Root): Set<TypeGroup> => {
-    const inputs = new Set<TypeGroup>()
-
-    for (const param of O.toArray(root.typeGroup.function).flatMap((func) => func.params)) {
-      walkTypeGroup(param, flipPolarity(root.polarity), (group) => inputs.add(group))
-    }
-
-    return inputs
-  }
+  let nextId = freshIdStart(roots)
 
   // вхождения переменной вне собственного корня: только внутри функций, вложенных в параметры входов
   const outsideInputs = (id: number, own: Root): boolean => active.every((root) => {
@@ -35,14 +26,8 @@ export const splitCallbacks = (roots: ReadonlyArray<Root>): { roots: ReadonlyArr
       return true
     }
 
-    const inputs = inputGroups(root)
-
     // результат-стрелку (цепочку результатов) эмитит её собственный корень, она не требует ничего от переменной
-    const results = new Set<TypeGroup>()
-
-    for (let inner = root.typeGroup.function; O.isSome(inner); inner = inner.result.function) {
-      walkTypeGroup(inner.result, root.polarity, (group) => results.add(group))
-    }
+    const { inputs, results } = placesOf(root)
 
     let ok = true
 
@@ -91,7 +76,7 @@ export const splitCallbacks = (roots: ReadonlyArray<Root>): { roots: ReadonlyArr
       return root
     }
 
-    const inputs = inputGroups(root)
+    const { inputs } = placesOf(root)
 
     return { ...root, typeGroup: mapTypeGroup(root.typeGroup, (group, mapped) => {
       const variables = new Set(group.variables)

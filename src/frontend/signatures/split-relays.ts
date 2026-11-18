@@ -1,4 +1,5 @@
-import { activeRoots, collectVars, computeOwners, type Root } from './roots.ts'
+import { activeRoots, computeOwners, type Root } from './roots.ts'
+import { freshIdStart, placesOf } from './places.ts'
 import { mapTypeGroup, TypeGroup, walkTypeGroup } from '../../type-groups.ts'
 import { isPositivePolarity } from '../../polarities.ts'
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
@@ -31,8 +32,7 @@ export const splitRelays = (roots: ReadonlyArray<Root>): RelaySplit => {
   const negative = new Set<number>()
 
   for (const root of activeRoots(roots)) {
-    const slots = O.toArray(root.typeGroup.function).flatMap((func) => func.params)
-    const direct = new Map(slots.flatMap((slot) => O.toArray(slot.function).flatMap((func) => func.params.map((param): [TypeGroup, TypeGroup] => [param, slot]))))
+    const direct = placesOf(root).paramsOf
 
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       for (const id of group.variables) {
@@ -56,7 +56,7 @@ export const splitRelays = (roots: ReadonlyArray<Root>): RelaySplit => {
   const replacements = new Map<TypeGroup, TypeGroup>()
   const slots = new Map<number, SlotRelays>()
 
-  let nextId = Math.max(0, ...roots.flatMap((root) => Array.from(collectVars(root.typeGroup)))) + 1
+  let nextId = freshIdStart(roots)
 
   for (const root of activeRoots(roots)) {
     if (root.depth === 0) {
