@@ -5,6 +5,7 @@
 //   2. вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны);
 //   3. (пустые типы `number & функция` в параметрах результата считаются отказом)
 //   3. сгенерированный корпус окружений: формы глобалов из `$A<…>`, где каждое вхождение generic'а независимо заменяется типом из решётки, плюс вызовы возвращённой функции со значениями из решётки.
+// WIDEN=1: монотонность по ширине — принятое окружение остаётся принятым, когда каждое значение и результат функции заменены подтипом с лишним полем (`T & { __extra: 1 }`).
 // Окружения не перегружены (перегрузки сливаются в одну сигнатуру); функциональные типы в решётке — только с FN=1: иначе обе перегрузки приёмника совпадают с одним параметром и вывод tsc вырожден.
 // Итог по мутанту: KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
 import { readFileSync } from 'node:fs'
@@ -144,8 +145,8 @@ const mutationsOf = (code) => {
 
 // SECTION Корпус окружений
 
-const lattice = ['number', 'string', 'boolean', '1', '"a"', 'null', 'undefined', 'unknown', '{ a: number }', '(x: number) => number', 'Promise<number>', 'Promise<string>', 'void'].filter((type) => process.env.FN || !type.includes('=>'))
-const values = ['0', '"a"', 'true', 'null', 'undefined', '({ a: 1 })', '((x: number) => x)', 'Promise.resolve(0)', 'Promise.resolve("a")']
+const lattice = ['number', 'string', 'boolean', '1', '"a"', 'null', 'undefined', 'unknown', '{ a: number }', '{ a: number; b: string }', '{}', '1 | 2', 'string | number', '(x: number) => number', 'Promise<number>', 'Promise<string>', 'void'].filter((type) => process.env.FN || !type.includes('=>'))
+const values = ['0', '"a"', 'true', 'null', 'undefined', '({ a: 1 })', '({ a: 1, b: "x" })', '((x: number) => x)', 'Promise.resolve(0)', 'Promise.resolve("a")']
 
 const rngOf = (seed) => () => {
   seed = (seed + 0x6D2B79F5) | 0
@@ -217,7 +218,7 @@ const describe = (code) => {
       return `${parameter.name.getText(file)}: ${types.join(' | ')}`
     })
 
-    const merged = `(${parameters.join(', ')}) => ${functions.map((fn) => `(${template(fn.type)})`).join(' & ')}`
+    const merged = `(${parameters.join(', ')}) => ${functions.map((fn) => `(${template(fn.type)})`).join(' & ')}@@WIDE@@`
 
     return [...others.map((part) => `(${template(part)})`), `(${merged})`].join(' & ')
   }
@@ -230,7 +231,7 @@ const describe = (code) => {
   return { arity: inner?.parameters.length ?? 0, entry: entry.name.getText(file), members }
 }
 
-const corpusOf = (code, seed, size = 150) => {
+const corpusOf = (code, seed, size = 150, widen = false) => {
   const shape = describe(code)
 
   if (!shape) {
@@ -243,7 +244,7 @@ const corpusOf = (code, seed, size = 150) => {
   const calls = []
 
   // согласованное окружение: тип на каждую дырку; вхождение с малой вероятностью отклоняется (должно отвергаться, если дырка общая)
-  const instantiate = (member, sigma, noise) => member.text.replace(/@@(\$\d+)@@/g, (_, hole) => {
+  const instantiate = (member, sigma, noise) => member.text.replace('@@WIDE@@', widen ? ' & { __extra: 1 }' : '').replace(/@@(\$\d+)@@/g, (_, hole) => {
     if (!sigma.has(hole)) {
       sigma.set(hole, pick(lattice))
     }
@@ -256,7 +257,7 @@ const corpusOf = (code, seed, size = 150) => {
     const sigma = new Map()
     const noise = i % 3 === 0 ? 0 : 0.12
 
-    declarations.push(`declare const env${i}: { ${shape.members.map((member) => `${member.name}: ${instantiate(member, sigma, noise)}`).join('; ')} }`)
+    declarations.push(`declare const env${i}: { ${shape.members.map((member) => `${member.name}: ${instantiate(member, sigma, noise)}${widen ? ' & { __extra: 1 }' : ''}`).join('; ')} }`)
     calls.push(`chk(${shape.entry}(env${i}))`)
 
     for (let j = 0; j < 2; j++) {
@@ -300,7 +301,7 @@ const isUninhabited = (checker, type) => {
 const hasUninhabitedParam = (checker, type, depth = 0) => depth < 4 && checker.getSignaturesOfType(type, ts.SignatureKind.Call).some((signature) => signature.getParameters().some((parameter) => isUninhabited(checker, checker.getTypeOfSymbol(parameter))) || hasUninhabitedParam(checker, checker.getReturnTypeOfSignature(signature), depth + 1))
 
 /** Вердикт по строкам вызовов: true — вызов принят и не даёт пустого параметра */
-const verdict = (code, corpus) => {
+const verdict = (code, corpus, detail = false) => {
   const text = `${code}\n\n${corpus.declarations}\n${corpus.calls.join('\n')}\n`
   const start = text.split('\n').length - corpus.calls.length
   const { file, program } = programOf(text)
@@ -316,13 +317,13 @@ const verdict = (code, corpus) => {
       const declaration = statement.declarationList.declarations[0]
       const match = /^env(\d+)$/.exec(declaration.name.getText(file))
 
-      if (match && checker.getPropertiesOfType(checker.getTypeAtLocation(declaration)).some((property) => isUninhabited(checker, checker.getTypeOfSymbol(property)))) {
+      if (match && checker.getPropertiesOfType(checker.getTypeAtLocation(declaration)).some((property) => isUninhabited(checker, checker.getTypeOfSymbol(property)) || checker.getSignaturesOfType(checker.getTypeOfSymbol(property), ts.SignatureKind.Call).some((signature) => (checker.getReturnTypeOfSignature(signature).flags & ts.TypeFlags.Never) !== 0))) {
         emptyEnv.add(Number(match[1]))
       }
     }
   })
 
-  return corpus.calls.map((_, i) => {
+  const result = corpus.calls.map((_, i) => {
     if (failed.has(start + i) || emptyEnv.has(Math.floor(i / 3))) {
       return false
     }
@@ -331,6 +332,43 @@ const verdict = (code, corpus) => {
 
     return !(statement && ts.isExpressionStatement(statement) && hasUninhabitedParam(checker, checker.getTypeAtLocation(ts.isCallExpression(statement.expression) && statement.expression.arguments.length > 0 ? statement.expression.arguments[0] : statement.expression)))
   })
+
+  return detail ? { emptyEnv, result } : result
+}
+
+// SECTION Режим WIDEN=1: монотонность по ширине значений. Окружение, принятое выходом, должно приниматься и тогда, когда каждое его значение — подтип с лишним полем (`T & { __extra: 1 }`)
+
+if (process.env.WIDEN) {
+  let regressions = 0
+
+  for (const [name, code] of snapshot) {
+    const number = name.replace(/^Case (\d+) test$/, '$1')
+
+    if (filter && !new RegExp(filter).test(number)) {
+      continue
+    }
+
+    const base = corpusOf(code, Number(number))
+    const wide = corpusOf(code, Number(number), 150, true)
+
+    if (!base || !wide) {
+      continue
+    }
+
+    const a = verdict(code, base)
+    const { emptyEnv, result: b } = verdict(code, wide, true)
+
+    // `null & { … }` схлопывается в never: такое окружение расширением не является
+    const lost = a.map((ok, i) => ok && !b[i] && !emptyEnv.has(Math.floor(i / 3)) ? i : -1).filter((i) => i >= 0)
+
+    if (lost.length > 0) {
+      regressions++
+      console.log(`Case ${number}: ${lost.length} из ${a.filter(Boolean).length} принятых не принимаются при расширении; пример:\n    ${wide.declarations.split('\n')[Math.floor(lost[0] / 3) + 1]}\n    ${wide.calls[lost[0]]}`)
+    }
+  }
+
+  console.log(`кейсов с регрессией: ${regressions}`)
+  process.exit(0)
 }
 
 // SECTION Прогон
