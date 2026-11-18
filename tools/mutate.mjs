@@ -4,7 +4,7 @@
 //   1. тело проходит tsc с мутировавшей сигнатурой (иначе мутант некорректен);
 //   2. вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны);
 //   3. сгенерированный корпус окружений: формы глобалов из `$A<…>`, где каждое вхождение generic'а независимо заменяется типом из решётки, плюс вызовы возвращённой функции со значениями из решётки.
-// Итог по мутанту: KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
+// Итог по мутанту: GUARD (убрана перегрузка-требование формы: принимает больше, но допускает пустые типы — это защита), KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -220,14 +220,17 @@ const corpusOf = (code, seed, size = 150) => {
     const noise = i % 3 === 0 ? 0 : 0.12
 
     declarations.push(`declare const env${i}: { ${shape.members.map((member) => `${member.name}: ${instantiate(member, sigma, noise)}`).join('; ')} }`)
-    calls.push(`${shape.entry}(env${i})`)
+    calls.push(`chk(${shape.entry}(env${i}))`)
 
     for (let j = 0; j < 2; j++) {
-      calls.push(`${shape.entry}(env${i})(${Array.from({ length: shape.arity }, () => pick(values)).join(', ')})`)
+      calls.push(`chk(${shape.entry}(env${i})(${Array.from({ length: shape.arity }, () => pick(values)).join(', ')}))`)
     }
   }
 
-  return { calls, declarations: declarations.join('\n') }
+  // вызов принят, только если у результата-функции нет параметра `never`: вывод, делающий значение невозможным (`number & функция`), вырожденный, а не более общий
+  const check = 'declare function chk<R>(r: R, ...e: R extends (...a: infer P) => unknown ? (true extends { [K in keyof P]: [P[K]] extends [never] ? true : false }[number] ? [never] : []) : []): void'
+
+  return { calls, declarations: `${check}\n${declarations.join('\n')}` }
 }
 
 /** Вердикт по строкам вызовов: true — вызов принят */
@@ -241,7 +244,7 @@ const verdict = (code, corpus) => {
 
 // SECTION Прогон
 
-const counts = { KILLED: 0, SAME: 0, GENERALIZES: 0, unsound: 0 }
+const counts = { KILLED: 0, SAME: 0, GENERALIZES: 0, GUARD: 0, unsound: 0 }
 
 for (const [name, code] of snapshot) {
   const number = name.replace(/^Case (\d+) test$/, '$1')
@@ -277,14 +280,16 @@ for (const [name, code] of snapshot) {
     const got = corpus ? verdict(mutant.code, corpus) : base
     const lost = base.some((ok, i) => ok && !got[i])
     const gained = base.some((ok, i) => !ok && got[i])
-    const kind = lost ? 'KILLED' : gained ? 'GENERALIZES' : 'SAME'
+    // убранная перегрузка-требование формы (`((p0: …) => unknown)`) принимает больше, но допускает источники-пустые типы (`number & функция`): это защита, а не лишнее
+    const guard = gained && !lost && mutant.desc.startsWith('пересечение: убрать ((p0:')
+    const kind = lost ? 'KILLED' : guard ? 'GUARD' : gained ? 'GENERALIZES' : 'SAME'
 
     counts[kind]++
 
     if (kind !== 'KILLED') {
       const witness = base.findIndex((ok, i) => !ok && got[i])
 
-      results.push(`Case ${number}: ${kind} ${mutant.desc}${kind === 'GENERALIZES' ? `\n    свидетель: ${corpus.declarations.split('\n')[Math.floor(witness / 3)]}\n    вызов: ${corpus.calls[witness]}` : ''}`)
+      results.push(`Case ${number}: ${kind} ${mutant.desc}${kind === 'GENERALIZES' ? `\n    свидетель: ${corpus.declarations.split('\n')[1 + Math.floor(witness / 3)]}\n    вызов: ${corpus.calls[witness]}` : ''}`)
     }
   }
 
