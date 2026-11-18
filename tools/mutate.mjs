@@ -5,6 +5,7 @@
 //   2. вызывающие из compiler.test.ts дают тот же вердикт (принимаются, а `@ts-expect-error` по-прежнему ошибочны);
 //   3. (пустые типы `number & функция` в параметрах результата считаются отказом)
 //   3. сгенерированный корпус окружений: формы глобалов из `$A<…>`, где каждое вхождение generic'а независимо заменяется типом из решётки, плюс вызовы возвращённой функции со значениями из решётки.
+// Окружения не перегружены (перегрузки сливаются в одну сигнатуру); функциональные типы в решётке — только с FN=1: иначе обе перегрузки приёмника совпадают с одним параметром и вывод tsc вырожден.
 // Итог по мутанту: KILLED (принимает меньше), GENERALIZES (принимает всё прежнее и ещё что-то — выход можно обобщить), SAME (на корпусе неотличим — избыточность или слабый корпус).
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -143,7 +144,7 @@ const mutationsOf = (code) => {
 
 // SECTION Корпус окружений
 
-const lattice = ['number', 'string', 'boolean', '1', '"a"', 'null', 'undefined', 'unknown', '{ a: number }', '(x: number) => number', 'Promise<number>', 'Promise<string>', 'void']
+const lattice = ['number', 'string', 'boolean', '1', '"a"', 'null', 'undefined', 'unknown', '{ a: number }', '(x: number) => number', 'Promise<number>', 'Promise<string>', 'void'].filter((type) => process.env.FN || !type.includes('=>'))
 const values = ['0', '"a"', 'true', 'null', 'undefined', '({ a: 1 })', '((x: number) => x)', 'Promise.resolve(0)', 'Promise.resolve("a")']
 
 const rngOf = (seed) => () => {
@@ -177,21 +178,51 @@ const describe = (code) => {
   }
 
   const holes = new Set((alias.typeParameters ?? []).map((tp) => tp.name.text))
-  const members = alias.type.members.filter(ts.isPropertySignature).map((member) => {
+
+  /** текст типа, где вхождения дырок заменены маркерами `@@$n@@` */
+  const template = (node) => {
     const edits = []
 
-    const visit = (node) => {
-      if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && holes.has(node.typeName.text)) {
-        edits.push({ end: node.end - member.type.getStart(file), hole: node.typeName.text, start: node.getStart(file) - member.type.getStart(file) })
+    const visit = (inner) => {
+      if (ts.isTypeReferenceNode(inner) && ts.isIdentifier(inner.typeName) && holes.has(inner.typeName.text)) {
+        edits.push({ end: inner.end - node.getStart(file), hole: inner.typeName.text, start: inner.getStart(file) - node.getStart(file) })
       }
 
-      ts.forEachChild(node, visit)
+      ts.forEachChild(inner, visit)
     }
 
-    visit(member.type)
+    visit(node)
 
-    return { edits, name: member.name.getText(file), text: member.type.getText(file) }
-  })
+    return edits.toSorted((x, y) => y.start - x.start).reduce((acc, e) => `${acc.slice(0, e.start)}@@${e.hole}@@${acc.slice(e.end)}`, node.getText(file))
+  }
+
+  const unwrap = (node) => ts.isParenthesizedTypeNode(node) ? unwrap(node.type) : node
+
+  /** Значение окружения — одна функция, а не перегруженная: перегрузки сливаются в сигнатуру с объединением параметров и пересечением результатов */
+  const memberTemplate = (type) => {
+    const node = unwrap(type)
+    const parts = ts.isIntersectionTypeNode(node) ? node.types.map(unwrap) : [node]
+    const functions = parts.filter(ts.isFunctionTypeNode)
+    const others = parts.filter((part) => !ts.isFunctionTypeNode(part))
+
+    if (functions.length === 0) {
+      return template(type)
+    }
+
+    const longest = functions.reduce((best, fn) => fn.parameters.length > best.parameters.length ? fn : best)
+
+    const parameters = longest.parameters.map((parameter, index) => {
+      const types = functions.flatMap((fn) => fn.parameters[index]?.type ? [`(${template(fn.parameters[index].type)})`] : [])
+
+      return `${parameter.name.getText(file)}: ${types.join(' | ')}`
+    })
+
+    const merged = `(${parameters.join(', ')}) => ${functions.map((fn) => `(${template(fn.type)})`).join(' & ')}`
+
+    return [...others.map((part) => `(${template(part)})`), `(${merged})`].join(' & ')
+  }
+
+  const members = alias.type.members.filter(ts.isPropertySignature).map((member) => ({ name: member.name.getText(file), text: memberTemplate(member.type) }))
 
   const outer = entry.initializer
   const inner = ts.isArrowFunction(outer) && ts.isArrowFunction(outer.body) ? outer.body : undefined
@@ -212,13 +243,13 @@ const corpusOf = (code, seed, size = 150) => {
   const calls = []
 
   // согласованное окружение: тип на каждую дырку; вхождение с малой вероятностью отклоняется (должно отвергаться, если дырка общая)
-  const instantiate = (member, sigma, noise) => member.edits.toSorted((a, b) => b.start - a.start).reduce((acc, e) => {
-    if (!sigma.has(e.hole)) {
-      sigma.set(e.hole, pick(lattice))
+  const instantiate = (member, sigma, noise) => member.text.replace(/@@(\$\d+)@@/g, (_, hole) => {
+    if (!sigma.has(hole)) {
+      sigma.set(hole, pick(lattice))
     }
 
-    return acc.slice(0, e.start) + `(${random() < noise ? pick(lattice) : sigma.get(e.hole)})` + acc.slice(e.end)
-  }, member.text)
+    return `(${random() < noise ? pick(lattice) : sigma.get(hole)})`
+  })
 
   for (let i = 0; i < size; i++) {
     // треть корпуса — полностью согласованные окружения, остальные с шумом
@@ -239,34 +270,34 @@ const corpusOf = (code, seed, size = 150) => {
   return { calls, declarations: `${check}\n${declarations.join('\n')}` }
 }
 
-/** Тип, которому не соответствует ни одно значение: пересечение примитива с функцией (`number & ((x) => y)`); tsc такие пересечения в `never` не сводит */
-const isUninhabited = (checker, type, depth = 0) => {
-  if (depth > 3) {
-    return false
-  }
+/** Тип, которому не соответствует ни одно значение: `never`, пересечение примитива с функцией (`number & ((x) => y)`; tsc такие пересечения в `never` не сводит), в том числе после раскрытия объединений */
+const isUninhabited = (checker, type) => {
+  const parts = (t) => t.isIntersection() ? t.types.flatMap(parts) : [t]
 
-  if ((type.flags & ts.TypeFlags.Never) !== 0) {
-    return true
-  }
-
-  if (type.isIntersection()) {
-    const primitive = type.types.some((member) => (member.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0)
-    const callable = type.types.some((member) => checker.getSignaturesOfType(member, ts.SignatureKind.Call).length > 0)
-
-    if (primitive && callable) {
+  const empty = (members) => {
+    if (members.some((member) => (member.flags & ts.TypeFlags.Never) !== 0)) {
       return true
     }
+
+    const union = members.find((member) => member.isUnion())
+
+    if (union) {
+      const rest = members.filter((member) => member !== union)
+
+      return union.types.every((alternative) => empty([...rest, ...parts(alternative)]))
+    }
+
+    const primitive = members.some((member) => (member.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0)
+    const callable = members.some((member) => checker.getSignaturesOfType(member, ts.SignatureKind.Call).length > 0)
+
+    return primitive && callable
   }
 
-  return false
+  return empty(parts(type))
 }
 
-/** Результат вызова — функция, чей параметр пуст при выведенных типах: вызывающий получил бы неподходящий `c` */
-const hasUninhabitedParam = (checker, type) => checker.getSignaturesOfType(type, ts.SignatureKind.Call).some((signature) => signature.getParameters().some((parameter) => {
-  const parameterType = checker.getTypeOfSymbol(parameter)
-
-  return isUninhabited(checker, parameterType)
-}))
+/** Результат вызова — функция (или цепочка вложенных функций), чей параметр пуст при выведенных типах: вызывающий не смог бы передать подходящее значение */
+const hasUninhabitedParam = (checker, type, depth = 0) => depth < 4 && checker.getSignaturesOfType(type, ts.SignatureKind.Call).some((signature) => signature.getParameters().some((parameter) => isUninhabited(checker, checker.getTypeOfSymbol(parameter))) || hasUninhabitedParam(checker, checker.getReturnTypeOfSignature(signature), depth + 1))
 
 /** Вердикт по строкам вызовов: true — вызов принят и не даёт пустого параметра */
 const verdict = (code, corpus) => {
