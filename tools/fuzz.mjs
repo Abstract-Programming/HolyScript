@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { headerOf, sameHeader } from './canon.mjs'
+import { errorsOf } from './tsc.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
 const [, , countArg = '1000', seedArg = '1'] = process.argv
@@ -79,12 +80,58 @@ const shrink = (program) => {
   return current
 }
 
-const counts = { same: 0, diff: 0, skip: 0 }
+const compileOf = (program) => {
+  try {
+    return compileSourceCode(render(program), { debug: false })
+  } catch {
+    return undefined
+  }
+}
+
+const invalid = (program) => {
+  const compiled = compileOf(program)
+
+  return compiled === undefined ? undefined : errorsOf(compiled)[0]
+}
+
+const shrinkInvalid = (program) => {
+  let current = program
+
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (let index = 0; index < current.statements.length && current.statements.length > 1; index++) {
+      const smaller = { ...current, statements: current.statements.filter((_, other) => other !== index) }
+
+      if (invalid(smaller) !== undefined) {
+        current = smaller
+        changed = true
+        break
+      }
+    }
+  }
+
+  return current
+}
+
+const counts = { same: 0, diff: 0, skip: 0, invalid: 0, total: 0 }
+const invalidSeen = new Map()
 const seen = new Map()
 
 for (let index = 0; index < Number(countArg); index++) {
   const program = generate()
   const result = check(program)
+  const error = invalid(program)
+
+  counts.total++
+
+  if (error !== undefined) {
+    counts.invalid++
+
+    const small = shrinkInvalid(program)
+
+    invalidSeen.set(render(small), `${invalid(small)}\n${compileOf(small)}`)
+  }
 
   counts[result.kind]++
 
@@ -104,4 +151,9 @@ for (const [code, result] of seen) {
   console.log(`--- расхождение\n${code}\n[компилятор]\n${result.compiled}\n[эталон]\n${result.reference}\n`)
 }
 
+for (const [code, detail] of invalidSeen) {
+  console.log(`--- невалидный выход компилятора\n${code}\n${detail}\n`)
+}
+
+console.log(`программ: ${counts.total}, невалидных выходов компилятора: ${counts.invalid} (уникальных: ${invalidSeen.size})`)
 console.log(`совпало: ${counts.same}, расходится: ${counts.diff} (уникальных после сжатия: ${seen.size}), вне фрагмента/ошибка: ${counts.skip}`)

@@ -67,9 +67,21 @@ const ownShape = (state: EmitState, func: FunctionPart): FunctionPart => {
     return received.has(id)
   }
 
+  // результат вызова может питать место другого значения (`g(b(h))`): тогда переменная места встречается в сигнатуре владельца и результат формы её сохраняет
+  const mentionedByOwner = (id: number) => {
+    const owner = state.owners.get(id)
+    let found = false
+
+    if (owner !== undefined) {
+      walkTypeGroup(owner.typeGroup, owner.polarity, (group) => void (found ||= group.variables.has(id)))
+    }
+
+    return found
+  }
+
   const trim = (part: FunctionPart): FunctionPart => ({
     params: part.params.map((param) => ({ ...param, variables: new Set(Array.from(param.variables).filter(isReceived)) })),
-    result: { ...part.result, variables: new Set(Array.from(part.result.variables).filter(isReceived)) },
+    result: { ...part.result, variables: new Set(Array.from(part.result.variables).filter((id) => isReceived(id) || mentionedByOwner(id))) },
   })
 
   return { ...trim(func), ...(func.calls === undefined ? {} : { calls: func.calls.map(trim) }) }
