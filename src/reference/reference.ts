@@ -4,36 +4,42 @@ import type { Type, TypeVar } from '../types.ts'
 // MODULE Reference signatures
 
 /**
- * Эталонная реализация теории сигнатур для простого фрагмента: единственная стрелка, глобалы-функции и значения, потоки между ними.
- * Вычисляет сигнатуру прямо из графа ограничений после обхода, без упрощений и проходов конвейера: три правила (см. docs/signature-theory.md).
- *   1. Место — одна переменная: вызовы одной функции окружения сливаются в одну сигнатуру (общие места параметров и результата).
- *   2. Поток `α ≤ β` в место β: вход — параметр стрелки, результат функции окружения или сама функция окружения.
- *   3. Ориентация: параметр стрелки — пересечение мест, в которые он течёт; результат функции окружения и она сама как значение — `NoInfer` мест, в которые они текут.
- * Фрагмент: поддерживаются потоки в параметры вызываемых глобалов; всё остальное (формы, `let`, вложенные стрелки, `await`) возвращает `undefined`.
+ * Эталонная реализация теории сигнатур для одной стрелки без `let`: значения — параметры стрелки и функции окружения, у каждого могут быть вызовы (форма), потоки идут в места вызовов.
+ * Вычисляет сигнатуру прямо из графа ограничений после обхода, без упрощений и проходов конвейера. Правила (см. docs/signature-theory.md):
+ *   1. Место — одна переменная: вызовы одного значения сливаются в одну форму (общие места параметров и результата).
+ *   2. Поток значения `u` в место `Y` вызова значения `o`. Область вывода — вызов: окружение (глобалы) или стрелка (параметры).
+ *      Если `u` и `o` из одной области, `u` место только проверяет: `NoInfer<Y>`. Иначе `u` — место вывода для `Y`:
+ *      единственный источник вывода несёт `Y` сам, несколько — каждый свою переменную, а `Y` — их объединение.
+ *      Остальные места, в которые течёт источник вывода, становятся `extends` его переменной.
+ *   3. Форма значения — `(p0: места…) => результат`; результат — такой же источник. Источник-функция, текущий в место вызова, добавляет получателю перегрузку-требование формы.
+ *   4. Источник, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами.
+ * Всё вне фрагмента (`let`, вложенные стрелки, `await`, примитивы, результат-функция) возвращает `undefined`.
  */
 export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }): string | undefined => {
+  const out = (why: string): undefined => {
+    if (process.env.REFDBG) {
+      console.error(`out: ${why}`)
+    }
+
+    return undefined
+  }
+
   const arrows = Array.from(raw.termsTypes.keys()).filter((term) => term.type === 'arrow-expression')
 
-  if (arrows.length !== 1 || raw.globalsTypes.size === 0) {
-    return (process.env.REFDBG && console.error('out: return1'), undefined)
+  if (arrows.length !== 1) {
+    return out('arrows')
   }
-
-  const params = arrows[0].params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar)
-
-  if (params.some((param) => param === undefined)) {
-    return (process.env.REFDBG && console.error('out: return2'), undefined)
-  }
-
-  // вне фрагмента: любые границы, кроме переменных и стрелок вызова; соединения (let); результат корневой стрелки не void-пустой
-  const rootArrow = raw.termsTypes.get(arrows[0]) as TypeVar
-  const scanned = new Set<number>()
 
   if (Array.from(raw.termsTypes.keys()).some((term) => (term.type as string) === 'let-declarator')) {
-    return (process.env.REFDBG && console.error('out: return3'), undefined)
+    return out('let')
   }
 
+  const rootArrow = raw.termsTypes.get(arrows[0]) as TypeVar
+  const paramVars = arrows[0].params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar)
+
+  // граф: только переменные и стрелки вызова; примитивы и промисы вне фрагмента
+  const scanned = new Set<number>()
   let inFragment = true
-  const reason = (why: string) => { if (process.env.REFDBG) console.error('out:', why); inFragment = false }
 
   const scan = (variable: TypeVar) => {
     if (scanned.has(variable.id)) {
@@ -43,41 +49,243 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     scanned.add(variable.id)
 
     if (variable.settled) {
-      reason(`settled ${variable.id}`)
+      inFragment = false
     }
 
     for (const bound of [...variable.lowerBounds, ...variable.upperBounds]) {
       if (bound.kind === 'var') {
         scan(bound)
       } else if (bound.kind === 'arrow') {
-        [...bound.params, bound.result].forEach((part) => part.kind === 'var' ? scan(part) : reason(`arrow part ${part.kind}`))
+        [...bound.params, bound.result].forEach((part) => part.kind === 'var' ? scan(part) : (inFragment = false))
       } else if (bound.kind !== 'void') {
-        reason(`bound ${bound.kind} on ${variable.id}`)
+        inFragment = false
       }
     }
   }
 
-  for (const variable of raw.termsTypes.values()) {
-    if (variable !== rootArrow) {
-      scan(variable)
+  Array.from(raw.termsTypes.values()).filter((variable) => variable !== rootArrow).forEach(scan)
+  raw.globalsTypes.forEach((variable) => scan(variable))
+
+  // ребро `u ≤ w` записано то в верхних границах `u`, то в нижних границах `w`: собираем обе стороны
+  const known = new Map<number, TypeVar>()
+
+  const collect = (variable: TypeVar) => {
+    if (known.has(variable.id)) {
+      return
+    }
+
+    known.set(variable.id, variable)
+
+    for (const bound of [...variable.lowerBounds, ...variable.upperBounds]) {
+      if (bound.kind === 'var') {
+        collect(bound)
+      } else if (bound.kind === 'arrow') {
+        [...bound.params, bound.result].forEach((part) => part.kind === 'var' && collect(part))
+      }
     }
   }
 
-  raw.globalsTypes.forEach(scan)
+  raw.termsTypes.forEach(collect)
+  raw.globalsTypes.forEach((variable) => collect(variable))
 
-  if (!inFragment) {
-    return (process.env.REFDBG && console.error('out: return4'), undefined)
+  const upperVars = new Map<number, Set<number>>()
+  const lowerVars = new Map<number, Set<number>>()
+
+  const link = (below: number, above: number) => {
+    upperVars.set(below, (upperVars.get(below) ?? new Set()).add(above))
+    lowerVars.set(above, (lowerVars.get(above) ?? new Set()).add(below))
   }
 
-  // что течёт в результат корневой стрелки (`return b`, `return g(…)`)
-  const rootShape = rootArrow.lowerBounds.find((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
+  known.forEach((variable) => {
+    variable.upperBounds.forEach((bound) => bound.kind === 'var' && link(variable.id, bound.id))
+    variable.lowerBounds.forEach((bound) => bound.kind === 'var' && link(bound.id, variable.id))
+  })
+
+  if (!inFragment) {
+    return out('graph')
+  }
+
+  // источники
+  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, scope: number, variable: TypeVar }
+
+  const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
+
+  const sources: Array<Source> = [
+    ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, name, scope: 0, variable })),
+    ...arrows[0].params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: 1, variable: paramVars[i] })),
+  ]
+
+  sources.forEach((source, index) => {
+    source.index = index
+    source.calls = source.variable.upperBounds.filter((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
+
+    if (source.variable.lowerBounds.length > 0 || source.calls.some((call) => call.params.some((param) => param.kind !== 'var') || call.result.kind !== 'var' || call.params.length !== source.calls[0].params.length)) {
+      inFragment = false
+    }
+  })
+
+  if (!inFragment) {
+    return out('sources')
+  }
+
+  // union-find мест вызовов и результатов; вызовы одного значения сливаются, пока их результаты текут в одни и те же места (иначе — отдельные формы-перегрузки)
+  type Call = Extract<Type, { kind: 'arrow' }>
+  type Shape = { calls: Array<Call>, index: number, result: number, slots: Array<number>, source: Source }
+
+  const parent = new Map<number, number>()
+  const find = (id: number): number => parent.get(id) === undefined || parent.get(id) === id ? id : (parent.set(id, find(parent.get(id) as number)), parent.get(id) as number)
+  const union = (a: number, b: number) => void parent.set(find(a), find(b))
+
+  let groups = new Map<Call, number>(sources.flatMap((source) => source.calls.map((call): [Call, number] => [call, 0])))
+  let shapesOf = new Map<Source, Array<Shape>>()
+  let owner = new Map<number, Shape>()
+  let slotClasses = new Set<number>()
+
+  const build = () => {
+    parent.clear()
+    shapesOf = new Map()
+    owner = new Map()
+
+    for (const source of sources) {
+      const byGroup = new Map<number, Array<Call>>()
+
+      source.calls.forEach((call) => byGroup.set(groups.get(call) as number, [...(byGroup.get(groups.get(call) as number) ?? []), call]))
+
+      const shapes = Array.from(byGroup.values()).map((calls, index): Shape => {
+        const arity = calls[0].params.length
+
+        for (let k = 0; k < arity; k++) {
+          calls.forEach((call) => union((call.params[k] as TypeVar).id, (calls[0].params[k] as TypeVar).id))
+        }
+
+        calls.forEach((call) => union((call.result as TypeVar).id, (calls[0].result as TypeVar).id))
+
+        return { calls, index, result: 0, slots: [], source }
+      })
+
+      shapesOf.set(source, shapes)
+    }
+
+    for (const shapes of shapesOf.values()) {
+      for (const shape of shapes) {
+        shape.slots = shape.calls[0].params.map((param) => find((param as TypeVar).id))
+        shape.result = find((shape.calls[0].result as TypeVar).id)
+        shape.slots.forEach((slot) => owner.set(slot, shape))
+      }
+    }
+
+    slotClasses = new Set(owner.keys())
+  }
+
+  // места, куда течёт значение переменных (через цепочки переменных без вызовов)
+  const destinations = (starts: ReadonlyArray<TypeVar>, resultStarts = false): Array<number> => {
+    const seen = new Set<number>()
+    const found = new Set<number>()
+
+    const visit = (variable: TypeVar, top: boolean) => {
+      for (const bound of variable.upperBounds) {
+        if (bound.kind === 'arrow') {
+          // собственные вызовы значения — его форма; вызов промежуточной переменной вне фрагмента; вызов результата — результат-функция
+          inFragment &&= top && !resultStarts
+        }
+      }
+
+      for (const nextId of upperVars.get(variable.id) ?? []) {
+        const next = known.get(nextId) as TypeVar
+
+        if (!seen.has(next.id)) {
+          seen.add(next.id)
+
+          if (slotClasses.has(find(next.id))) {
+            found.add(find(next.id))
+          } else {
+            visit(next, false)
+          }
+        }
+      }
+    }
+
+    starts.forEach((start) => visit(start, true))
+
+    return Array.from(found)
+  }
+
+  for (let round = 0; round < 12; round++) {
+    build()
+
+    const next = new Map<Call, number>()
+    let changed = false
+
+    for (const source of sources) {
+      const keyed = new Map<string, number>()
+
+      // вызовы с одинаковыми аргументами — один вызов: их результаты текут в объединение мест
+      const argumentsOf = (call: Call) => call.params.map((param) => Array.from(lowerVars.get((param as TypeVar).id) ?? []).toSorted((x, y) => x - y).join('+')).join(';')
+      const destsOf = (call: Call) => destinations([call.result as TypeVar], true)
+
+      const keys = source.calls.map((call) => {
+        const same = source.calls.filter((other) => argumentsOf(other) === argumentsOf(call))
+
+        return `${groups.get(call)}|${Array.from(new Set(same.flatMap(destsOf))).toSorted((x, y) => x - y).join(',')}`
+      })
+
+      // вызов с неиспользуемым результатом не добавляет ограничений и присоединяется к любой группе с теми же аргументами
+      const resolved = keys.map((key) => key.endsWith('|') ? keys.find((other) => other.startsWith(key) && other !== key) ?? key : key)
+
+      source.calls.forEach((call, index) => {
+        if (!keyed.has(resolved[index])) {
+          keyed.set(resolved[index], keyed.size)
+        }
+
+        next.set(call, keyed.get(resolved[index]) as number)
+      })
+
+      if (new Set(source.calls.map((call) => groups.get(call))).size !== keyed.size) {
+        changed = true
+      }
+    }
+
+    groups = next
+
+    if (!changed) {
+      build()
+      break
+    }
+  }
+
+  type Value = { dests: Array<number>, scope: number, shape?: Shape, source: Source }
+
+  const order = new Map<number, number>()
+
+  sources.forEach((source) => (shapesOf.get(source) ?? []).forEach((shape) => shape.slots.forEach((slot) => order.set(slot, order.size))))
+
+  const sorted = (classes: ReadonlyArray<number>) => classes.toSorted((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))
+
+  const valueOf = (source: Source): Value => ({ dests: sorted(destinations([source.variable])), scope: source.scope, source })
+
+  const resultValue = (shape: Shape): Value => ({ dests: sorted(destinations(shape.calls.map((call) => call.result as TypeVar), true)), scope: shape.source.scope, shape, source: shape.source })
+
+  const values = sources.map(valueOf)
+  const results = sources.flatMap((source) => (shapesOf.get(source) ?? []).map(resultValue))
+
+  // результат вызова течёт в место того же значения (`b(b(c))`): самоприменение вне фрагмента
+  if (results.some((value) => value.dests.some((slot) => (owner.get(slot) as Shape).source === value.source))) {
+    inFragment = false
+  }
+
+  if (!inFragment) {
+    return out('destinations')
+  }
+
+  // что течёт в результат корневой стрелки
   const reachesResult = new Set<number>()
+  const rootShape = rootArrow.lowerBounds.find((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
 
   const reach = (variable: TypeVar) => {
-    for (const bound of variable.lowerBounds) {
-      if (bound.kind === 'var' && !reachesResult.has(bound.id)) {
-        reachesResult.add(bound.id)
-        reach(bound)
+    for (const belowId of lowerVars.get(variable.id) ?? []) {
+      if (!reachesResult.has(belowId)) {
+        reachesResult.add(belowId)
+        reach(known.get(belowId) as TypeVar)
       }
     }
   }
@@ -86,169 +294,171 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     reach(rootShape.result)
   }
 
-  // union-find по переменным мест
-  const parent = new Map<number, number>()
-  const find = (id: number): number => parent.get(id) === undefined || parent.get(id) === id ? id : (parent.set(id, find(parent.get(id) as number)), parent.get(id) as number)
-  const union = (a: number, b: number) => void parent.set(find(a), find(b))
+  // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
+  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
+    const ownerScope = (owner.get(slot) as Shape).source.scope
 
-  const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
-  const shapes = new Map<string, { arity: number, params: Array<TypeVar>, results: Array<TypeVar> }>()
-  const valueFlows = new Map<string, Array<TypeVar>>()
-  let supported = true
+    return value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
+  }
 
-  for (const [name, global] of globals) {
-    const calls = global.upperBounds.filter((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
-    const flows = global.upperBounds.filter((bound): bound is TypeVar => bound.kind === 'var')
+  const everyone = [...values, ...results]
+  const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
+  const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
-    if (global.lowerBounds.length > 0 || global.upperBounds.length !== calls.length + flows.length) {
-      supported = false
+  const names = new Map<string, string>()
+  const label = (key: string) => {
+    if (!names.has(key)) {
+      names.set(key, `$${names.size + 1}`)
     }
 
-    valueFlows.set(name, flows)
+    return names.get(key) as string
+  }
 
-    if (calls.length > 0) {
-      const arity = calls[0].params.length
+  const bounds = new Map<string, Array<number>>()
+  const slotLabel = (slot: number) => `s:${slot}`
+  const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${slot}`
 
-      if (calls.some((call) => call.params.length !== arity || call.params.some((param) => param.kind !== 'var') || call.result.kind !== 'var')) {
-        supported = false
-        continue
+  const slotText = (slot: number): string => {
+    const infer = inferSources(slot)
+
+    return infer.length >= 2 ? infer.map((value) => label(ownLabel(value, slot))).join(' | ') : label(slotLabel(slot))
+  }
+
+  let fresh = 0
+
+  /** Часть типа значения: куда оно течёт (без формы) */
+  const flowText = (value: Value): string | undefined => {
+    const carried: Array<string> = []
+    const checks: Array<number> = []
+    const plain: Array<number> = []
+
+    for (const slot of value.dests) {
+      const mode = modeOf(value, slot)
+
+      if (mode === 'infer') {
+        carried.push(inferSources(slot).length >= 2 ? ownLabel(value, slot) : slotLabel(slot))
+      } else if (mode === 'check') {
+        checks.push(slot)
+      } else {
+        plain.push(slot)
       }
-
-      const slots = Array.from({ length: arity }, (_, k) => calls.map((call) => call.params[k] as TypeVar))
-      const results = calls.map((call) => call.result as TypeVar)
-
-      slots.forEach((slot) => slot.forEach((member) => union(member.id, slot[0].id)))
-      results.forEach((member) => union(member.id, results[0].id))
-      shapes.set(name, { arity, params: slots.map((slot) => slot[0]), results: [results[0]] })
     }
+
+    if ((carried.length > 0 ? 1 : 0) + (checks.length > 0 && carried.length === 0 ? 1 : 0) + (plain.length > 0 ? 1 : 0) > 1) {
+      inFragment = false
+    }
+
+    if (plain.length > 0) {
+      return plain.map(slotText).join(' & ')
+    }
+
+    if (carried.length > 0) {
+      carried.forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
+
+      return carried.map(label).join(' & ')
+    }
+
+    return checks.length > 0 ? `NoInfer<${checks.map(slotText).join(' & ')}>` : undefined
   }
 
-  if (!supported) {
-    return (process.env.REFDBG && console.error('out: return5'), undefined)
+  const resultText = (shape: Shape): string => {
+    const value = results.find((candidate) => candidate.shape === shape) as Value
+    const text = flowText(value)
+
+    if (text !== undefined) {
+      return text
+    }
+
+    const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
+
+    return returned ? label(`ret:${shape.source.key}:${shape.index}`) : 'unknown'
   }
 
-  const slotClasses = new Set(Array.from(shapes.values()).flatMap((shape) => shape.params.map((param) => find(param.id))))
-  const resultClass = (name: string) => find((shapes.get(name) as { results: Array<TypeVar> }).results[0].id)
+  const textOf = (source: Source): string => {
+    const value = values[source.index]
+    const parts: Array<string> = []
+    const flow = flowText(value)
 
-  /** Места, куда течёт значение переменной (через цепочки неклассовых переменных) */
-  const targets = (start: TypeVar): Array<number> => {
-    const seen = new Set<number>()
-    const out = new Set<number>()
+    if (flow !== undefined) {
+      parts.push(flow)
+    }
 
-    const visit = (variable: TypeVar) => {
-      for (const next of variable.upperBounds) {
-        if (next.kind !== 'var') {
-          if (next.kind === 'arrow') {
-            supported = false
+    for (const shape of shapesOf.get(source) ?? []) {
+      const slotsText = shape.slots.map((slot, k) => `p${k}: ${slotText(slot)}`).join(', ')
+      const result = resultText(shape)
+
+      parts.push(`((${slotsText}) => ${result})`)
+
+      // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции
+      shape.slots.forEach((slot) => {
+        const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && !candidate.shape && candidate.source !== source && modeOf(candidate, slot) === 'plain' && (shapesOf.get(candidate.source)?.length ?? 0) > 0)
+
+        shaped.forEach((candidate) => {
+          const candidateShapes = shapesOf.get(candidate.source) as Array<Shape>
+
+          if (shape.slots.length !== 1 || candidateShapes.length !== 1 || candidateShapes[0].slots.length !== 1) {
+            inFragment = false
           }
 
-          continue
-        }
-
-        const root = find(next.id)
-
-        if (slotClasses.has(root)) {
-          out.add(root)
-        }
-
-        if (!seen.has(next.id)) {
-          seen.add(next.id)
-          visit(next)
-        }
-      }
+          fresh++
+          parts.push(`((p0: ((p0: ${label(`f:${fresh}a`)}) => ${label(`f:${fresh}b`)})) => ${result})`)
+        })
+      })
     }
-
-    visit(start)
-
-    return Array.from(out)
-  }
-
-  // результат функции окружения течёт в места через границы переменных-результатов: нижние границы получателей
-  const resultTargets = (name: string): Array<number> => {
-    const klass = resultClass(name)
-    const out = new Set<number>()
-
-    for (const slot of slotClasses) {
-      void slot
-    }
-
-    const members = Array.from(raw.globalsTypes.values()).flatMap((global) => global.upperBounds).flatMap((bound) => bound.kind === 'arrow' ? [bound.result] : [])
-
-    for (const result of members) {
-      if (result.kind === 'var' && find(result.id) === klass) {
-        targets(result).forEach((target) => out.add(target))
-      }
-    }
-
-    return Array.from(out)
-  }
-
-  // порядок мест: по имени функции окружения и номеру параметра
-  const order = new Map<number, number>()
-
-  globals.forEach(([name]) => (shapes.get(name)?.params ?? []).forEach((param) => order.set(find(param.id), order.size)))
-
-  const sorted = (classes: ReadonlyArray<number>) => classes.toSorted((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))
-
-  const names = new Map<number, string>()
-  const label = (klass: number) => {
-    if (!names.has(klass)) {
-      names.set(klass, `$${names.size + 1}`)
-    }
-
-    return names.get(klass) as string
-  }
-
-  const member = (name: string, global: TypeVar): string => {
-    const shape = shapes.get(name)
-    const valueTargets = (valueFlows.get(name) ?? []).flatMap((flow) => [find(flow.id)].filter((klass) => slotClasses.has(klass)))
-    const parts: Array<string> = []
-
-    if (valueTargets.length > 0) {
-      parts.push(`NoInfer<${sorted(valueTargets).map(label).join(' & ')}>`)
-    }
-
-    if (shape) {
-      const result = resultTargets(name)
-      const returned = (raw.globalsTypes.get(name) as TypeVar).upperBounds.some((bound) => bound.kind === 'arrow' && bound.result.kind === 'var' && reachesResult.has(bound.result.id))
-      const parameters = shape.params.map((param, k) => `p${k}: ${label(find(param.id))}`).join(', ')
-
-      parts.push(`((${parameters}) => ${result.length > 0 ? `NoInfer<${sorted(result).map(label).join(' & ')}>` : returned ? label(resultClass(name)) : 'unknown'})`)
-    }
-
-    void global
 
     return parts.join(' & ')
   }
 
-  const alias = globals.map(([name, global]) => `  ${name}: ${member(name, global)}`)
-
+  const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
   const own: Array<string> = []
 
   const paramTexts = arrows[0].params.map((param, index) => {
-    const placed = targets(params[index])
-    const constraint = placed.length > 0 ? sorted(placed).map(label).join(' & ') : undefined
+    const source = sources.find((candidate) => candidate.key === `p:${param.name}`) as Source
 
-    // источник, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами
-    if (reachesResult.has(params[index].id)) {
-      const generic = `$${names.size + own.length + 1}`
+    if (reachesResult.has(paramVars[index].id)) {
+      if ((shapesOf.get(source)?.length ?? 0) > 0) {
+        inFragment = false
 
-      own.push(constraint === undefined ? generic : `${generic} extends ${constraint}`)
+        return ''
+      }
+
+      const flow = flowText(values[source.index])
+      const generic = label(`own:${param.name}`)
+
+      own.push(flow === undefined ? generic : `${generic} extends ${flow}`)
 
       return `${param.name}: ${generic}`
     }
 
-    return `${param.name}: ${constraint ?? 'unknown'}`
+    return `${param.name}: ${textOf(source) || 'unknown'}`
   })
 
-  if (!supported) {
-    return (process.env.REFDBG && console.error('out: return6'), undefined)
+  if (!inFragment) {
+    return out('emit')
   }
 
-  const generics = Array.from(names.values())
-  const header = generics.length > 0 ? `<${generics.join(', ')}>` : ''
+  const aliasText = alias.join('\n')
+  const mentioned = new Set(aliasText.match(/\$\d+/g) ?? [])
 
-  const inner = own.length > 0 ? `<${own.join(', ')}>` : ''
+  const printed = (key: string) => {
+    const base = label(key)
+    const limit = bounds.get(key)
 
-  return `export type $A${header} = {\n${alias.join('\n')}\n}\n\nexport const $a = ${header}($: $A${header}) => ${inner}(${paramTexts.join(', ')}) => {`
+    return limit && limit.length > 0 ? `${base} extends ${limit.map(slotText).join(' & ')}` : base
+  }
+
+  const allKeys = Array.from(names.keys()).filter((key) => !key.startsWith('own:'))
+  const envKeys = allKeys.filter((key) => mentioned.has(label(key)))
+  const arrowKeys = allKeys.filter((key) => !mentioned.has(label(key)))
+  const arrowGenerics = [...arrowKeys.map(printed), ...own]
+
+  if (globals.length === 0) {
+    return `export const $a = ${arrowGenerics.length > 0 ? `<${arrowGenerics.join(', ')}>` : ''}(${paramTexts.join(', ')}) => {`
+  }
+
+  const header = envKeys.length > 0 ? `<${envKeys.map(printed).join(', ')}>` : ''
+  const envArgs = envKeys.length > 0 ? `<${envKeys.map(label).join(', ')}>` : ''
+  const inner = arrowGenerics.length > 0 ? `<${arrowGenerics.join(', ')}>` : ''
+
+  return `export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${inner}(${paramTexts.join(', ')}) => {`
 }
