@@ -6,6 +6,7 @@
     "dbg": "node tools/dev.mjs dbg",
     "mutate": "node tools/mutate.mjs",
     "reference": "node tools/reference.mjs",
+    "fuzz": "node tools/fuzz.mjs",
     "mutate:widen": "WIDEN=1 node tools/mutate.mjs"
   },
   "dependencies": {

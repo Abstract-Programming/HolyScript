@@ -1,0 +1,107 @@
+// Случайные программы из фрагмента эталона: сравнение эталона с компилятором (не из тестов, калибровки на них нет).
+// node tools/dev.mjs build; node tools/fuzz.mjs [число программ] [seed]
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import { headerOf, sameHeader } from './canon.mjs'
+
+const out = join(tmpdir(), 'holyscript-build')
+const [, , countArg = '1000', seedArg = '1'] = process.argv
+const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
+const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
+
+let state = Number(seedArg) >>> 0
+const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+const pick = (items) => items[Math.floor(random() * items.length)]
+const chance = (p) => random() < p
+
+const generate = () => {
+  const levels = pick([1, 1, 2, 2, 3])
+  const paramNames = ['b', 'c', 'd'].slice(0, 3)
+  const levelParams = []
+  let rest = ['b', 'c', 'd', 'e']
+
+  for (let level = 0; level < levels; level++) {
+    const count = chance(0.25) ? 2 : 1
+    levelParams.push(rest.slice(0, count))
+    rest = rest.slice(count)
+  }
+
+  const params = levelParams.flat()
+  const globals = ['g', 'h', 'i', 'j'].slice(0, pick([1, 2, 3, 4]))
+  const names = [...params, ...globals]
+  const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
+
+  const call = (depth) => {
+    const callee = pick(names)
+    const args = Array.from({ length: arity.get(callee) }, () => depth < 1 && chance(0.25) ? call(depth + 1) : pick(names))
+
+    return args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
+  }
+
+  const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => call(0))
+
+  return { levelParams, statements }
+}
+
+const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names) => `(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
+
+const check = (program) => {
+  const code = render(program)
+  let reference
+
+  try {
+    const compiled = compileSourceCode(code, { debug: false, onRawGraph: (raw) => { reference = referenceSignature(raw) } })
+
+    return reference === undefined ? { kind: 'skip' } : sameHeader(headerOf(compiled), reference) ? { kind: 'same' } : { kind: 'diff', compiled: headerOf(compiled), reference }
+  } catch (error) {
+    return { kind: 'skip' }
+  }
+}
+
+const shrink = (program) => {
+  let current = program
+
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (let index = 0; index < current.statements.length && current.statements.length > 1; index++) {
+      const smaller = { ...current, statements: current.statements.filter((_, other) => other !== index) }
+
+      if (check(smaller).kind === 'diff') {
+        current = smaller
+        changed = true
+        break
+      }
+    }
+  }
+
+  return current
+}
+
+const counts = { same: 0, diff: 0, skip: 0 }
+const seen = new Map()
+
+for (let index = 0; index < Number(countArg); index++) {
+  const program = generate()
+  const result = check(program)
+
+  counts[result.kind]++
+
+  if (result.kind === 'diff') {
+    const small = shrink(program)
+    const key = render(small)
+
+    if (!seen.has(key)) {
+      const final = check(small)
+
+      seen.set(key, final)
+    }
+  }
+}
+
+for (const [code, result] of seen) {
+  console.log(`--- расхождение\n${code}\n[компилятор]\n${result.compiled}\n[эталон]\n${result.reference}\n`)
+}
+
+console.log(`совпало: ${counts.same}, расходится: ${counts.diff} (уникальных после сжатия: ${seen.size}), вне фрагмента/ошибка: ${counts.skip}`)
