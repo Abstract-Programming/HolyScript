@@ -26,7 +26,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const arrows = Array.from(raw.termsTypes.keys()).filter((term) => term.type === 'arrow-expression')
 
-  if (arrows.length !== 1) {
+  // цепочка каррированных стрелок: тело каждой — следующая стрелка
+  const chain: Array<typeof arrows[number]> = []
+
+  for (let arrow: Term | undefined = arrows.find((term) => !arrows.some((other) => (other as { body: Term }).body === term)); arrow !== undefined && arrow.type === 'arrow-expression'; arrow = (arrow.body as Term)) {
+    chain.push(arrow)
+  }
+
+  if (arrows.length === 0 || chain.length !== arrows.length) {
     return out('arrows')
   }
 
@@ -34,8 +41,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return out('let')
   }
 
-  const rootArrow = raw.termsTypes.get(arrows[0]) as TypeVar
-  const paramVars = arrows[0].params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar)
+  const chainVars = chain.map((arrow) => raw.termsTypes.get(arrow) as TypeVar)
+  const rootArrow = chainVars[0]
+  const paramVarsOf = chain.map((arrow) => arrow.params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar))
 
   // граф: только переменные и стрелки вызова; примитивы и промисы вне фрагмента
   const scanned = new Set<number>()
@@ -63,7 +71,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
   }
 
-  Array.from(raw.termsTypes.values()).filter((variable) => variable !== rootArrow).forEach(scan)
+  Array.from(raw.termsTypes.values()).filter((variable) => !chainVars.includes(variable)).forEach(scan)
   raw.globalsTypes.forEach((variable) => scan(variable))
 
   // ребро `u ≤ w` записано то в верхних границах `u`, то в нижних границах `w`: собираем обе стороны
@@ -112,7 +120,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const sources: Array<Source> = [
     ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, name, scope: 0, variable })),
-    ...arrows[0].params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: 1, variable: paramVars[i] })),
+    ...chain.flatMap((arrow, depth) => arrow.params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: depth + 1, variable: paramVarsOf[depth][i] }))),
   ]
 
   sources.forEach((source, index) => {
@@ -210,6 +218,24 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return Array.from(found)
   }
 
+  // откуда течёт значение в место вызова: области источников (через цепочки переменных)
+  const sourceScopeOf = new Map<number, number>(sources.map((source) => [source.variable.id, source.scope]))
+
+  sources.forEach((source) => source.calls.forEach((call) => sourceScopeOf.set((call.result as TypeVar).id, source.scope)))
+
+  const originScopes = (id: number, seen = new Set<number>()): Array<number> => Array.from(lowerVars.get(id) ?? []).flatMap((below) => {
+    if (seen.has(below)) {
+      return []
+    }
+
+    seen.add(below)
+
+    return sourceScopeOf.has(below) ? [sourceScopeOf.get(below) as number] : originScopes(below, seen)
+  })
+
+  // вызовы с разным набором мест, получающих источник вывода (из более ранней области), — разные перегрузки
+  const modesOf = (call: Call, source: Source) => call.params.map((param) => originScopes((param as TypeVar).id).some((scope) => scope < source.scope) ? 'i' : '-').join('')
+
   for (let round = 0; round < 12; round++) {
     build()
 
@@ -226,7 +252,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       const keys = source.calls.map((call) => {
         const same = source.calls.filter((other) => argumentsOf(other) === argumentsOf(call))
 
-        return `${groups.get(call)}|${Array.from(new Set(same.flatMap(destsOf))).toSorted((x, y) => x - y).join(',')}`
+        return `${groups.get(call)}|${modesOf(call, source)}|${Array.from(new Set(same.flatMap(destsOf))).toSorted((x, y) => x - y).join(',')}`
       })
 
       // вызов с неиспользуемым результатом не добавляет ограничений и присоединяется к любой группе с теми же аргументами
@@ -279,7 +305,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   // что течёт в результат корневой стрелки
   const reachesResult = new Set<number>()
-  const rootShape = rootArrow.lowerBounds.find((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
+  let rootShape: Extract<Type, { kind: 'arrow' }> | undefined
+
+  for (let level: TypeVar | undefined = rootArrow, depth = 0; level !== undefined && depth < chain.length; depth++) {
+    rootShape = level.lowerBounds.find((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
+    level = rootShape?.result.kind === 'var' && depth < chain.length - 1 ? rootShape.result : undefined
+  }
 
   const reach = (variable: TypeVar) => {
     for (const belowId of lowerVars.get(variable.id) ?? []) {
@@ -315,7 +346,18 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const bounds = new Map<string, Array<number>>()
-  const slotLabel = (slot: number) => `s:${slot}`
+  // источник вывода, текущий в места одного и того же значения (разные перегрузки), несёт одну переменную на все эти места
+  const labelParent = new Map<number, number>()
+  const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
+
+  for (const value of everyone) {
+    const byOwner = new Map<Source, Array<number>>()
+
+    value.dests.filter((slot) => modeOf(value, slot) === 'infer').forEach((slot) => byOwner.set((owner.get(slot) as Shape).source, [...(byOwner.get((owner.get(slot) as Shape).source) ?? []), slot]))
+    byOwner.forEach((slots) => slots.slice(1).forEach((slot) => labelParent.set(labelRoot(slot), labelRoot(slots[0]))))
+  }
+
+  const slotLabel = (slot: number) => `s:${labelRoot(slot)}`
   const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${slot}`
 
   const slotText = (slot: number): string => {
@@ -353,9 +395,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     if (carried.length > 0) {
-      carried.forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
+      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
 
-      return carried.map(label).join(' & ')
+      return Array.from(new Set(carried)).map(label).join(' & ')
     }
 
     return checks.length > 0 ? `NoInfer<${checks.map(slotText).join(' & ')}>` : undefined
@@ -410,12 +452,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
-  const own: Array<string> = []
+  const ownOf = chain.map((): Array<string> => [])
 
-  const paramTexts = arrows[0].params.map((param, index) => {
+  const paramTextsOf = chain.map((arrow, depth) => arrow.params.map((param, index) => {
     const source = sources.find((candidate) => candidate.key === `p:${param.name}`) as Source
 
-    if (reachesResult.has(paramVars[index].id)) {
+    if (reachesResult.has(paramVarsOf[depth][index].id)) {
       if ((shapesOf.get(source)?.length ?? 0) > 0) {
         inFragment = false
 
@@ -425,13 +467,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       const flow = flowText(values[source.index])
       const generic = label(`own:${param.name}`)
 
-      own.push(flow === undefined ? generic : `${generic} extends ${flow}`)
+      ownOf[depth].push(flow === undefined ? generic : `${generic} extends ${flow}`)
 
       return `${param.name}: ${generic}`
     }
 
     return `${param.name}: ${textOf(source) || 'unknown'}`
-  })
+  }))
 
   if (!inFragment) {
     return out('emit')
@@ -449,16 +491,24 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const allKeys = Array.from(names.keys()).filter((key) => !key.startsWith('own:'))
   const envKeys = allKeys.filter((key) => mentioned.has(label(key)))
+
+  // generic значения объявляется на стрелке, в параметрах которой он упомянут первым
+  const levelTexts = paramTextsOf.map((texts) => texts.join(', '))
+  const levelOf = (key: string) => Math.max(0, levelTexts.findIndex((text) => text.includes(`${label(key)}`) && new RegExp(`\\${label(key)}(?!\\d)`).test(text)))
   const arrowKeys = allKeys.filter((key) => !mentioned.has(label(key)))
-  const arrowGenerics = [...arrowKeys.map(printed), ...own]
+
+  const levels = chain.map((_, depth) => {
+    const generics = [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth]]
+
+    return `${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${levelTexts[depth]}) => `
+  }).join('')
 
   if (globals.length === 0) {
-    return `export const $a = ${arrowGenerics.length > 0 ? `<${arrowGenerics.join(', ')}>` : ''}(${paramTexts.join(', ')}) => {`
+    return `export const $a = ${levels}{`
   }
 
   const header = envKeys.length > 0 ? `<${envKeys.map(printed).join(', ')}>` : ''
   const envArgs = envKeys.length > 0 ? `<${envKeys.map(label).join(', ')}>` : ''
-  const inner = arrowGenerics.length > 0 ? `<${arrowGenerics.join(', ')}>` : ''
 
-  return `export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${inner}(${paramTexts.join(', ')}) => {`
+  return `export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`
 }
