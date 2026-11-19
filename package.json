@@ -5,6 +5,7 @@
     "test:node": "node tools/dev.mjs test",
     "dbg": "node tools/dev.mjs dbg",
     "mutate": "node tools/mutate.mjs",
+    "reference": "node tools/reference.mjs",
     "mutate:widen": "WIDEN=1 node tools/mutate.mjs"
   },
   "dependencies": {

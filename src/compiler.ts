@@ -46,7 +46,7 @@ import { arrowType, isTypeVar, Type, TypeVar, voidType } from './types.ts'
 import { ResolvedType } from './resolved-types.ts'
 import assert from 'node:assert'
 
-export type CompilerOptions = { debug: boolean }
+export type CompilerOptions = { debug: boolean, /** Отдаёт граф ограничений сразу после обхода, до упрощения (эталонная реализация сигнатур) */ onRawGraph?: (raw: { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }) => void }
 
 export const compileSourceCode = (sourceCode: string, compilerOptions?: CompilerOptions) => {
   const dump = (value: string) => {
@@ -176,6 +176,8 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     const { globalsTypes, termsTypes } = buildTermsTypes(
       refsDeclarations, termsDepths, arrowsIsTotal, arrowsReturnedExpressions, rootConst,
     )
+
+    compilerOptions?.onRawGraph?.({ globalsTypes, termsTypes: termsTypes as ReadonlyMap<Term, TypeVar> })
 
     dump(dumpDebug({ globalsTypes, root: rootConst, termsTypes }))
 
