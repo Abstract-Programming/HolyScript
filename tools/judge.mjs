@@ -64,7 +64,7 @@ const asDeclaration = (header, rename) => header
   .replace(/\$A\b/g, `$${rename}A`)
   .replace(/\$a\b/g, `$${rename}a`)
 
-export const judge = (source, count = 200, seed = 1) => {
+export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const { levels, body, params, globals, arities } = parseProgram(source)
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
@@ -92,7 +92,7 @@ export const judge = (source, count = 200, seed = 1) => {
     return `((${parameters.join(', ')}) => ${pick(resultTypes)})`
   }
 
-  const lines = `${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}`.split('\n')
+  const lines = `${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`
@@ -116,14 +116,20 @@ export const judge = (source, count = 200, seed = 1) => {
     const compilerLine = lines.length
 
     lines.push(`$Ra${globals.length > 0 ? `(${env})` : ''}${apply}`)
-    regions.push({ truthStart, truthEnd, compilerLine, referenceLine: lines.length })
+    const referenceLine = lines.length
+
+    if (extra !== undefined) {
+      lines.push(`$Xa${globals.length > 0 ? `(${env})` : ''}${apply}`)
+    }
+
+    regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length })
     samples.push(types)
     lines.push('}')
   }
 
   const errors = errorsOf(lines.join('\n')).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
-  const result = { total: count, truth: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
+  const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
 
   regions.forEach((region, index) => {
     const truth = !hit(region.truthStart, region.truthEnd)
@@ -131,6 +137,13 @@ export const judge = (source, count = 200, seed = 1) => {
     const referenceAccepts = !hit(region.referenceLine, region.referenceLine)
 
     result.truth += truth ? 1 : 0
+
+    if (extra !== undefined) {
+      const extraAccepts = !hit(region.extraLine, region.extraLine)
+
+      result.extraUnsound += extraAccepts && !truth ? 1 : 0
+      result.extraIncomplete += !extraAccepts && truth ? 1 : 0
+    }
     result.compilerUnsound += compilerAccepts && !truth ? 1 : 0
     result.compilerIncomplete += !compilerAccepts && truth ? 1 : 0
     result.referenceUnsound += referenceAccepts && !truth ? 1 : 0
@@ -145,8 +158,8 @@ export const judge = (source, count = 200, seed = 1) => {
 }
 
 if (process.argv[1].endsWith('judge.mjs')) {
-  const [, , source, count = '200', seed = '1'] = process.argv
-  const result = judge(source, Number(count), Number(seed))
+  const [, , source, count = '200', seed = '1', extra] = process.argv
+  const result = judge(source, Number(count), Number(seed), extra)
 
   if (result.unsupported === true) {
     console.log('вне фрагмента эталона')
