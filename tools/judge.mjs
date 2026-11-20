@@ -1,0 +1,166 @@
+// Судья: какой из двух выводов (компилятор / эталон) принимает ровно те входы, что допускает сама программа.
+// Для случайных значений параметров и глобалов проверяются: сама программа с типизированными значениями (истина), вызов сигнатуры компилятора и вызов сигнатуры эталона.
+// node tools/dev.mjs compile 'const a = 1' (сборка); node tools/judge.mjs 'программа' [число выборок] [seed]
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import { errorsOf } from './tsc.mjs'
+import { headerOf } from './canon.mjs'
+
+const out = join(tmpdir(), 'holyscript-build')
+const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
+const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
+
+export const callableArities = (body) => {
+  const arities = new Map()
+
+  for (const match of body.matchAll(/\b([a-z])\(/g)) {
+    let depth = 1
+    let commas = 0
+    let empty = true
+    let index = match.index + match[0].length
+
+    for (; depth > 0 && index < body.length; index++) {
+      const char = body[index]
+
+      if (char === '(') {
+        depth++
+      } else if (char === ')') {
+        depth--
+      } else if (char === ',' && depth === 1) {
+        commas++
+      } else if (char !== ' ' && depth >= 1) {
+        empty = false
+      }
+    }
+
+    const arity = empty ? 0 : commas + 1
+
+    arities.set(match[1], Math.max(arities.get(match[1]) ?? 0, arity))
+  }
+
+  return arities
+}
+
+// программа вида `const a = (b) => (c, d) => {\n тело \n}`
+export const parseProgram = (source) => {
+  const match = /^const a = ((?:\([^)]*\) => )+)\{([\s\S]*)\}\s*$/.exec(source.trim())
+
+  if (match === null) {
+    throw new Error('неподдерживаемая форма программы')
+  }
+
+  const levels = Array.from(match[1].matchAll(/\(([^)]*)\)/g)).map((m) => m[1].split(',').map((s) => s.trim()).filter((s) => s !== ''))
+  const body = match[2]
+  const params = levels.flat()
+  const names = Array.from(new Set(Array.from(body.matchAll(/\b[a-z]\b/g)).map((m) => m[0])))
+
+  return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities: callableArities(body) }
+}
+
+const asDeclaration = (header, rename) => header
+  .replace('export const $a = ', 'declare const $a: ')
+  .replace(/ => \{\s*$/, ' => void')
+  .replace(/\$A\b/g, `$${rename}A`)
+  .replace(/\$a\b/g, `$${rename}a`)
+
+export const judge = (source, count = 200, seed = 1) => {
+  const { levels, body, params, globals, arities } = parseProgram(source)
+  let raw
+  const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
+  const reference = referenceSignature(raw)
+
+  if (reference === undefined) {
+    return { unsupported: true }
+  }
+
+  let state = seed >>> 0
+  const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+  const pick = (items) => items[Math.floor(random() * items.length)]
+  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown']
+  const resultTypes = ['unknown', 'number', 'string', 'unknown']
+
+  const typeOf = (name) => {
+    const arity = arities.get(name)
+
+    if (arity === undefined) {
+      return pick(['number', 'string', '((p0: number) => unknown)', 'Function'])
+    }
+
+    const parameters = Array.from({ length: arity }, (_, i) => `p${i}: ${pick(paramTypes)}`)
+
+    return `((${parameters.join(', ')}) => ${pick(resultTypes)})`
+  }
+
+  const lines = `${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}`.split('\n')
+  const regions = []
+  const samples = []
+  const env = `{ ${globals.join(', ')} }`
+  const apply = levels.map((level) => `(${level.map((name) => `v_${name}`).join(', ')})`).join('')
+
+  for (let n = 0; n < count; n++) {
+    const types = new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
+
+    lines.push('{')
+    lines.push(...globals.map((name) => `const ${name} = null as unknown as ${types.get(name)}`))
+    lines.push(...params.map((name) => `const v_${name} = null as unknown as ${types.get(name)}`))
+
+    const truthStart = lines.length + 1
+
+    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...body.split('\n'), '}')
+
+    const truthEnd = lines.length
+
+    lines.push(`$Ca(${env})${apply}`)
+
+    const compilerLine = lines.length
+
+    lines.push(`$Ra(${env})${apply}`)
+    regions.push({ truthStart, truthEnd, compilerLine, referenceLine: lines.length })
+    samples.push(types)
+    lines.push('}')
+  }
+
+  const errors = errorsOf(lines.join('\n')).map((error) => Number(error.split(':', 1)[0]))
+  const hit = (from, to) => errors.some((line) => line >= from && line <= to)
+  const result = { total: count, truth: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
+
+  regions.forEach((region, index) => {
+    const truth = !hit(region.truthStart, region.truthEnd)
+    const compilerAccepts = !hit(region.compilerLine, region.compilerLine)
+    const referenceAccepts = !hit(region.referenceLine, region.referenceLine)
+
+    result.truth += truth ? 1 : 0
+    result.compilerUnsound += compilerAccepts && !truth ? 1 : 0
+    result.compilerIncomplete += !compilerAccepts && truth ? 1 : 0
+    result.referenceUnsound += referenceAccepts && !truth ? 1 : 0
+    result.referenceIncomplete += !referenceAccepts && truth ? 1 : 0
+
+    if (truth !== compilerAccepts || truth !== referenceAccepts) {
+      result.examples.push({ truth, compilerAccepts, referenceAccepts, types: Object.fromEntries(samples[index]) })
+    }
+  })
+
+  return result
+}
+
+if (process.argv[1].endsWith('judge.mjs')) {
+  const [, , source, count = '200', seed = '1'] = process.argv
+  const result = judge(source, Number(count), Number(seed))
+
+  if (result.unsupported === true) {
+    console.log('вне фрагмента эталона')
+  } else {
+    const { examples, ...counts } = result
+
+    console.log(counts)
+
+    for (const example of examples.slice(0, 5)) {
+      console.log(J(example))
+    }
+  }
+}
+
+function J(value) {
+  return JSON.stringify(value)
+}

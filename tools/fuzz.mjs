@@ -7,7 +7,7 @@ import { headerOf, sameHeader } from './canon.mjs'
 import { errorsOf } from './tsc.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '1000', seedArg = '1'] = process.argv
+const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
@@ -147,8 +147,23 @@ for (let index = 0; index < Number(countArg); index++) {
   }
 }
 
+const withJudge = process.argv.includes('--judge')
+const { judge } = withJudge ? await import('./judge.mjs') : {}
+
 for (const [code, result] of seen) {
-  console.log(`--- расхождение\n${code}\n[компилятор]\n${result.compiled}\n[эталон]\n${result.reference}\n`)
+  let verdict = ''
+
+  if (withJudge) {
+    try {
+      const { examples, ...counts } = judge(code, 400, 5)
+
+      verdict = `[судья] ${counts.unsupported === true ? 'вне фрагмента' : `истина ${counts.truth}/${counts.total}; компилятор: ложных принятий ${counts.compilerUnsound}, ложных отказов ${counts.compilerIncomplete}; эталон: ${counts.referenceUnsound}/${counts.referenceIncomplete}`}\n`
+    } catch (error) {
+      verdict = `[судья] ошибка ${String(error.message).slice(0, 80)}\n`
+    }
+  }
+
+  console.log(`--- расхождение\n${code}\n[компилятор]\n${result.compiled}\n[эталон]\n${result.reference}\n${verdict}`)
 }
 
 for (const [code, detail] of invalidSeen) {
