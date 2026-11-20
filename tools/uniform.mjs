@@ -7,8 +7,27 @@ import { pathToFileURL } from 'node:url'
 import { canonicals, splitComma } from './canon.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '300', seedArg = '1'] = process.argv
-const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
+const useReference = process.argv.includes('--reference')
+const [, , countArg = '300', seedArg = '1'] = process.argv.filter((arg) => arg !== '--reference')
+const { compileSourceCode: compileOriginal } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
+const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
+
+// с `--reference` сравниваются сигнатуры эталона (вне его фрагмента программа пропускается)
+const compileSourceCode = (code, options) => {
+  if (!useReference) {
+    return compileOriginal(code, options)
+  }
+
+  let raw
+  const compiled = compileOriginal(code, { ...options, onRawGraph: (graph) => { raw = graph } })
+  const reference = raw === undefined ? undefined : referenceSignature(raw)
+
+  if (reference === undefined) {
+    throw new Error('вне фрагмента')
+  }
+
+  return reference
+}
 
 let state = Number(seedArg) >>> 0
 const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
