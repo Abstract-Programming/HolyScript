@@ -431,19 +431,21 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
       parts.push(`((${slotsText}) => ${result})`)
 
-      // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции
-      shape.slots.forEach((slot) => {
+      // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
+      // перегрузка, где это место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные), остальные места как в основной
+      shape.slots.forEach((slot, k) => {
         const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && !candidate.shape && candidate.source !== source && modeOf(candidate, slot) === 'plain' && (shapesOf.get(candidate.source)?.length ?? 0) > 0)
 
         shaped.forEach((candidate) => {
-          const candidateShapes = shapesOf.get(candidate.source) as Array<Shape>
+          for (const candidateShape of shapesOf.get(candidate.source) as Array<Shape>) {
+            fresh++
 
-          if (shape.slots.length !== 1 || candidateShapes.length !== 1 || candidateShapes[0].slots.length !== 1) {
-            inFragment = false
+            const id = fresh
+            const instance = `((${candidateShape.slots.map((_, j) => `p${j}: ${label(`f:${id}:${j}`)}`).join(', ')}) => ${label(`f:${id}:r`)})`
+            const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? instance : slotText(other)}`).join(', ')
+
+            parts.push(`((${slotsOf}) => ${result})`)
           }
-
-          fresh++
-          parts.push(`((p0: ((p0: ${label(`f:${fresh}a`)}) => ${label(`f:${fresh}b`)})) => ${result})`)
         })
       })
     }

@@ -1,7 +1,10 @@
 // Канонический вид заголовка: с точностью до порядка перегрузок и имён переменных
 
 /** Порядок перегрузок не учитывается: сравнение с точностью до их перестановки и переименования переменных */
-export const permutations = (items) => items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
+// для длинных пересечений полный перебор порядков взрывается: порядок задаётся ключом без имён переменных (при равных ключах — как есть)
+const erased = (text) => text.replace(/\$\d+/g, '$')
+
+export const permutations = (items) => items.length > 4 ? [items.toSorted((x, y) => erased(x) < erased(y) ? -1 : erased(x) > erased(y) ? 1 : 0)] : items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
 
 const renameOnce = (text) => {
   const names = new Map()

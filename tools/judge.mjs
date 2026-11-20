@@ -111,11 +111,11 @@ export const judge = (source, count = 200, seed = 1) => {
 
     const truthEnd = lines.length
 
-    lines.push(`$Ca(${env})${apply}`)
+    lines.push(`$Ca${globals.length > 0 ? `(${env})` : ''}${apply}`)
 
     const compilerLine = lines.length
 
-    lines.push(`$Ra(${env})${apply}`)
+    lines.push(`$Ra${globals.length > 0 ? `(${env})` : ''}${apply}`)
     regions.push({ truthStart, truthEnd, compilerLine, referenceLine: lines.length })
     samples.push(types)
     lines.push('}')
