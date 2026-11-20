@@ -72,8 +72,8 @@ const emitPassenger = (state: EmitState, known: ReadonlyMap<number, KnownType>):
 }
 
 /** Для стрелки, чьё тело — другая стрелка, читайте только params: result вложенной стрелки эмитит её собственный корень. */
-export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds, known: ReadonlyMap<number, KnownType> = new Map(), joins: ReadonlyMap<number, ReadonlySet<number>> = new Map()): EmittedSignature => {
-  const state: EmitState = { bounds, generics: new Map(), joins, owners, root, shapes }
+export const emitRoot = (root: Root, owners: Map<number, Root>, bounds: ReadonlyMap<number, ReadonlyArray<Atom>>, shapes: ShapeBounds, known: ReadonlyMap<number, KnownType> = new Map(), joins: ReadonlyMap<number, ReadonlySet<number>> = new Map(), roots: ReadonlyArray<Root> = []): EmittedSignature => {
+  const state: EmitState = { bounds, generics: new Map(), joins, owners, root, roots, shapes }
 
   if (root.passenger) {
     return { generics: [], type: emitPassenger(state, known) }

@@ -136,9 +136,7 @@ export const computeOwners = (roots: ReadonlyArray<Root>): Map<number, Root> => 
   const hasPositive = new Set<number>()
 
   for (const root of activeRoots(roots)) {
-    if (root.depth > 0) {
-      collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
-    }
+    collectPositiveVars(root.typeGroup, root.polarity, flowsOut)
 
     walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
       for (const id of group.variables) {

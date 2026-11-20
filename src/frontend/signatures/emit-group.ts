@@ -20,6 +20,8 @@ export type EmitState = {
   joins: ReadonlyMap<number, ReadonlySet<number>>
   owners: Map<number, Root>
   root: Root
+  /** все корни программы: полученное снаружи включает входы вложенных стрелок */
+  roots: ReadonlyArray<Root>
   shapes: ShapeBounds
 }
 
@@ -29,18 +31,21 @@ type ParamChoice = { group: TypeGroup, self: boolean, vars?: ReadonlySet<number>
 // SECTION Library
 
 /**
- * Переменные, которые корень получает снаружи (негативные вхождения его собственной сигнатуры): у них есть свой источник, не связанный с потоком слота.
+ * Переменные, которые корень получает снаружи (негативные вхождения его сигнатуры и сигнатур вложенных стрелок): у них есть свой источник, не связанный с потоком слота.
+ * Вложенная стрелка — часть сигнатуры внешней независимо от того, лежит ли она в `typeGroup` корня (каррированная функция) или в своём корне (окружение).
  */
-const collectReceivedVars = (root: Root): ReadonlySet<number> => {
+const collectReceivedVars = (root: Root, roots: ReadonlyArray<Root>): ReadonlySet<number> => {
   const received = new Set<number>()
 
-  walkTypeGroup(root.typeGroup, root.polarity, (group, polarity) => {
-    if (!isPositivePolarity(polarity)) {
-      for (const id of group.variables) {
-        received.add(id)
+  for (const other of roots.filter((candidate) => candidate === root || candidate.depth > root.depth)) {
+    walkTypeGroup(other.typeGroup, other.polarity, (group, polarity) => {
+      if (!isPositivePolarity(polarity)) {
+        for (const id of group.variables) {
+          received.add(id)
+        }
       }
-    }
-  })
+    })
+  }
 
   return received
 }
@@ -59,7 +64,7 @@ const ownShape = (state: EmitState, func: FunctionPart): FunctionPart => {
       return true
     }
 
-    const received = receivedByOwner.get(owner) ?? collectReceivedVars(owner)
+    const received = receivedByOwner.get(owner) ?? collectReceivedVars(owner, state.roots)
 
     receivedByOwner.set(owner, received)
 
@@ -147,7 +152,7 @@ const emitVar = (state: EmitState, id: number, polarity: Polarity = negativePola
 
   if (state.shapes.inlined.has(id) && idBounds.length === 0) {
     // слот, объявленный этим корнем, стоит в его собственной сигнатуре: форма подставляется в тип провайдера
-    const received = state.owners.get(id) === state.root ? collectReceivedVars(state.root) : new Set<number>()
+    const received = state.owners.get(id) === state.root ? collectReceivedVars(state.root, state.roots) : new Set<number>()
 
     return resolvedIntersection(shapeBounds.map((shape) => emitGroup(state, received.size > 0 ? feedOnlyShape(shape, received) : shape, negativePolarity, true)))
   }

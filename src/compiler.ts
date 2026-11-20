@@ -326,7 +326,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     dump(dumpBoundsSection(bounds))
 
-    const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes, new Map(), joins)]))
+    const emittedActive = new Map(emittedRoots.filter((root) => !root.passenger).map((root) => [root, emitRoot(root, owners, bounds, shapes, new Map(), joins, emittedRoots)]))
     // Тип входа по id его переменной. Глобал окружения — тот же параметр, только неявной внешней стрелки (глубина 0).
     // Убранная упрощением переменная входа в границе let — это именно его тип.
     const inputs = new Map<Type, { type: ResolvedType, var: TypeVar }>()
@@ -365,7 +365,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     }
 
     const knownTypes = new Map<number, KnownType>(Array.from(inputs.values(), ({ type, var: typeVar }) => [typeVar.id, { depth: typeVar.depth, type }]))
-    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes, joins)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
+    const merged = mergeTwins(emittedRoots.map((root) => emittedActive.get(root) ?? emitRoot(root, owners, bounds, shapes, knownTypes, joins, emittedRoots)), emittedRoots.map((root) => root.depth), emittedRoots.map((root) => root.passenger))
     const signatures = new Map(emittedRoots.flatMap((root, i): Array<[Type, EmittedSignature]> => {
       const signature = merged[i] as EmittedSignature
 
