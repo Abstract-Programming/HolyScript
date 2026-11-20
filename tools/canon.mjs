@@ -1,7 +1,7 @@
 // Канонический вид заголовка: с точностью до порядка перегрузок и имён переменных
 
 /** Порядок перегрузок не учитывается: сравнение с точностью до их перестановки и переименования переменных */
-const permutations = (items) => items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
+export const permutations = (items) => items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
 
 const renameOnce = (text) => {
   const names = new Map()
@@ -28,7 +28,7 @@ const rename = (text) => {
   return current
 }
 
-const canonicals = (header) => {
+export const canonicals = (header) => {
   const lines = header.split('\n').map((line) => line.replace(/<(\$\d+(, )?)+>/g, ''))
 
   const variants = lines.map((line) => {
@@ -76,7 +76,7 @@ const permuteConst = (line) => {
   return variants
 }
 
-const splitComma = (text) => {
+export const splitComma = (text) => {
   const parts = []
   let depth = 0
   let start = 0
@@ -92,7 +92,7 @@ const splitComma = (text) => {
   return parts
 }
 
-const splitTop = (text) => {
+export const splitTop = (text) => {
   const parts = []
   let depth = 0
   let start = 0
