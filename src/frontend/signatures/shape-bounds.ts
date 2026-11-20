@@ -82,11 +82,14 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
   const tryBound = (id: number, key: object, shape: TypeGroup, own: boolean, decouple: boolean) => {
     const used = collectVars(shape, new Set())
 
-    if ((own && used.size > 0) || used.has(id)) {
+    // экземпляр формы для требования копирует структуру со свежими листьями, поэтому ссылка формы на собственный слот (`g(b(g)); g(b)`) ему не мешает
+    const demand = decouple && O.isSome(shape.function)
+
+    if ((own && used.size > 0) || (used.has(id) && !demand)) {
       return
     }
 
-    if (decouple && O.isSome(shape.function)) {
+    if (demand && O.isSome(shape.function)) {
       if (!demanded.has(id)) {
         demanded.set(id, instantiate(id, shape.function))
       }
