@@ -80,6 +80,19 @@ const inputsOf = (code) => {
 
 const view = (code, names) => names.map((name) => `  ${name}: ${inputsOf(code).get(name) ?? 'unknown'}`).join('\n')
 
+// режим одной программы: node tools/uniform.mjs --one 'g,h' 'const a = (b) => { ... }'
+if (process.argv[2] === '--one') {
+  const globals = process.argv[3].split(',')
+  const code = process.argv[4]
+  const lifted = code.replace(/^const a = /, `const a = (${globals.join(', ')}) => `)
+  const first = compileSourceCode(code, { debug: false })
+  const second = compileSourceCode(lifted, { debug: false })
+  const names = [...globals, ...Array.from(code.matchAll(/\((\w+(?:, \w+)*)\) =>/g)).flatMap((m) => m[1].split(', '))]
+
+  console.log(`--- глобалы\n${view(first, names)}\n--- параметры внешней стрелки\n${view(second, names)}`)
+  process.exit(0)
+}
+
 const counts = { same: 0, diff: 0, skip: 0 }
 const shown = new Set()
 

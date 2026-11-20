@@ -112,15 +112,21 @@ export const splitUnions = (roots: ReadonlyArray<Root>): UnionSplit => {
     const mates = new Set<number>()
     let found = false
 
-    walkTypeGroup(owner.typeGroup, owner.polarity, (group, polarity) => {
-      if (!isPositivePolarity(polarity) && group.variables.has(id)) {
-        found = true
+    // собственная сигнатура — только параметры: результат-стрелка каррированной функции — вложенная стрелка, у неё свой корень (иначе глобал и параметр глубины 0 различались бы)
+    const ownFunction = owner.typeGroup.function
+    const ownParams = O.isSome(ownFunction) ? ownFunction.params : []
 
-        for (const mate of group.variables) {
-          mates.add(mate)
+    for (const param of ownParams) {
+      walkTypeGroup(param, flipPolarity(owner.polarity), (group, polarity) => {
+        if (!isPositivePolarity(polarity) && group.variables.has(id)) {
+          found = true
+
+          for (const mate of group.variables) {
+            mates.add(mate)
+          }
         }
-      }
-    })
+      })
+    }
 
     return found ? mates : O.none
   }
