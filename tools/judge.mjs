@@ -149,8 +149,10 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     result.referenceUnsound += referenceAccepts && !truth ? 1 : 0
     result.referenceIncomplete += !referenceAccepts && truth ? 1 : 0
 
-    if (truth !== compilerAccepts || truth !== referenceAccepts) {
-      result.examples.push({ truth, compilerAccepts, referenceAccepts, types: Object.fromEntries(samples[index]) })
+    const extraAccepts = extra === undefined ? truth : !hit(region.extraLine, region.extraLine)
+
+    if (truth !== compilerAccepts || truth !== referenceAccepts || truth !== extraAccepts) {
+      result.examples.push({ truth, compilerAccepts, referenceAccepts, extraAccepts, types: Object.fromEntries(samples[index]) })
     }
   })
 
@@ -168,7 +170,7 @@ if (process.argv[1].endsWith('judge.mjs')) {
 
     console.log(counts)
 
-    for (const example of examples.slice(0, 5)) {
+    for (const example of examples.filter((e) => e.extraAccepts === false).slice(0, 4)) {
       console.log(J(example))
     }
   }
