@@ -346,15 +346,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const bounds = new Map<string, Array<number>>()
-  // источник вывода, текущий в места одного и того же значения (разные перегрузки), несёт одну переменную на все эти места
+  // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
   const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
 
   for (const value of everyone) {
-    const byOwner = new Map<Source, Array<number>>()
+    const inferred = value.dests.filter((slot) => modeOf(value, slot) === 'infer')
 
-    value.dests.filter((slot) => modeOf(value, slot) === 'infer').forEach((slot) => byOwner.set((owner.get(slot) as Shape).source, [...(byOwner.get((owner.get(slot) as Shape).source) ?? []), slot]))
-    byOwner.forEach((slots) => slots.slice(1).forEach((slot) => labelParent.set(labelRoot(slot), labelRoot(slots[0]))))
+    inferred.slice(1).forEach((slot) => labelParent.set(labelRoot(slot), labelRoot(inferred[0])))
   }
 
   const slotLabel = (slot: number) => `s:${labelRoot(slot)}`
