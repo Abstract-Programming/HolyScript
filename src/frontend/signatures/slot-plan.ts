@@ -1,5 +1,4 @@
 import * as MA from '@awerlogus/data-types/lib/map-array.js'
-import type { SlotRelays } from './split-relays.ts'
 
 // MODULE Slot plan
 
@@ -13,7 +12,6 @@ import type { SlotRelays } from './split-relays.ts'
  * - `link`: чистая связка источника с параметрами приёмников, она и есть слот;
  * - `cover`: слот-покрытие позиции union'а, `members` — переменные, которые он покрывает (splitUnions);
  * - `absorbing`: слот, в который поглощены `members` (introduceSlots);
- * - `relay`: реле слота функции-значения — по переменной на параметр и результат (splitRelays);
  * - `absorbed`: переменная поглощена слотом `into` (computeAbsorption), роль добавляется после поглощения.
  */
 export type SlotRole =
@@ -23,7 +21,6 @@ export type SlotRole =
   | { kind: 'link' }
   | { kind: 'cover', members: ReadonlyArray<number> }
   | { kind: 'absorbing', members: ReadonlyArray<number> }
-  | { kind: 'relay', slot: number }
   | { kind: 'absorbed', into: number }
 
 export type SlotPlan = ReadonlyMap<number, ReadonlyArray<SlotRole>>
@@ -34,13 +31,12 @@ type PlanInput = {
   extended: ReadonlyMap<number, ReadonlyArray<number>>
   slotLinks: ReadonlySet<number>
   covers: ReadonlyMap<number, ReadonlyArray<number>>
-  relays: ReadonlyMap<number, SlotRelays>
 }
 
 // SECTION Library
 
 /** Единое описание решений, которые принимали отдельные проходы: пока только отчёт, собранный из их результатов. */
-export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, covers, relays }: PlanInput): SlotPlan => {
+export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, covers }: PlanInput): SlotPlan => {
   const plan = new Map<number, Array<SlotRole>>()
 
   for (const [id, copies] of resultSplit) {
@@ -61,12 +57,6 @@ export const buildSlotPlan = ({ resultSplit, paramSplit, extended, slotLinks, co
 
   for (const [id, members] of covers) {
     MA.add(plan, id, { kind: 'cover', members })
-  }
-
-  for (const [slot, { params, result }] of relays) {
-    for (const id of [...params, result]) {
-      MA.add(plan, id, { kind: 'relay', slot })
-    }
   }
 
   return plan
@@ -101,7 +91,6 @@ export const describeRole = (role: SlotRole): string => {
     case 'link': return 'link'
     case 'cover': return `cover of ${role.members.map((id) => `$${id}`).join(' ⊔ ')}`
     case 'absorbing': return `absorbs ${role.members.map((id) => `$${id}`).join(', ')}`
-    case 'relay': return `relay of slot $${role.slot}`
     case 'absorbed': return `absorbed into $${role.into}`
   }
 }

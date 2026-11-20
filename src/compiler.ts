@@ -23,7 +23,6 @@ import { splitResults } from './frontend/signatures/split-results.ts'
 import { splitParams } from './frontend/signatures/split-params.ts'
 import { splitCallbacks } from './frontend/signatures/split-callbacks.ts'
 import { buildSlotPlan, hasRole, withAbsorption } from './frontend/signatures/slot-plan.ts'
-import { splitRelays } from './frontend/signatures/split-relays.ts'
 import { splitUnions } from './frontend/signatures/split-unions.ts'
 import { getArrowsTotalities } from './frontend/arrows-totality.ts'
 import { buildTermsTypes } from './frontend/signatures/traverse.ts'
@@ -292,11 +291,10 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
     dump(dumpUnionSplitSection(usage, collapsed, collapseRounds))
 
     const { roots: slottedRoots, slots } = introduceSlots(analyze(simplifiedRoots), computeOwners(simplifiedRoots), simplifiedRoots)
-    // реле слотов создаются после всех упрощений: во внешнем корне они видны только через границы-формы, и упрощение приняло бы их за лишние
-    const { roots: finalRoots, slots: slotRelays } = splitRelays(slottedRoots)
-    const plan = buildSlotPlan({ resultSplit, paramSplit, extended, slotLinks, covers: collapsed, relays: slotRelays })
-    // независимые от поглощения переменные — копии для приёмников и реле; связки поглощению не мешают
-    const independent = new Set(Array.from(plan.keys()).filter((id) => hasRole(plan, id, 'receiver', 'relay')))
+    const finalRoots = slottedRoots
+    const plan = buildSlotPlan({ resultSplit, paramSplit, extended, slotLinks, covers: collapsed })
+    // независимые от поглощения переменные — копии для приёмников; связки поглощению не мешают
+    const independent = new Set(Array.from(plan.keys()).filter((id) => hasRole(plan, id, 'receiver')))
     const finalCooccurrences = analyze(finalRoots)
     // после выкидывания из union'а переменная может оказаться объявленной глубже слота (инстанцируется позже): тогда поглощение теряет общность
 
@@ -323,7 +321,7 @@ export const compileSourceCode = (sourceCode: string, compilerOptions?: Compiler
 
     const joins = new Map(emittedRoots.flatMap((root): Array<[number, ReadonlySet<number>]> => root.passenger && isPositivePolarity(root.polarity) && isTypeVar(root.type) && collectVars(root.typeGroup).size > 0 ? [[root.type.id, collectVars(root.typeGroup)]] : []))
 
-    const shapes = computeShapeBounds(emittedRoots, owners, slotRelays, plan)
+    const shapes = computeShapeBounds(emittedRoots, owners, plan)
     const bounds = computeBounds(finalCooccurrences, owners, absorbedPlan, shapes.inlined, joins)
 
     dump(dumpBoundsSection(bounds))

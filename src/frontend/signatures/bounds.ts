@@ -43,7 +43,7 @@ export const computeBounds = (cooccurrences: Cooccurrences, owners: Map<number, 
       // extends возможен только на generic, объявленный строго выше; generic'и одного ранга (в том числе одного корня)
       // выводятся одновременно и независимы, их пересечение остаётся пересечением
       // заменённый формой generic объявить нельзя, он остаётся границей даже у слота
-      return (!hasRole(plan, id, 'receiver', 'link', 'relay') || inlined.has(w)) && rank(w) < rank(id)
+      return (!hasRole(plan, id, 'receiver', 'link') || inlined.has(w)) && rank(w) < rank(id)
     })
 
     const slots = [...rolesOf(plan, id, 'absorbed').map(({ into }) => into), ...rolesOf(plan, id, 'source').flatMap(({ receivers }) => receivers).map((receiver) => rolesOf(plan, receiver, 'absorbed')[0]?.into ?? coverOf.get(receiver) ?? receiver)].map(variableAtom).filter((atom, i, all) => !atoms.includes(atom) && all.indexOf(atom) === i)

@@ -5,7 +5,6 @@ import * as MA from '@awerlogus/data-types/lib/map-array.js'
 import * as O from '@awerlogus/data-types/lib/option.js'
 import * as S from '@awerlogus/data-types/lib/set.js'
 import { hasRole, rolesOf, type SlotPlan } from './slot-plan.ts'
-import type { SlotRelays } from './split-relays.ts'
 
 // MODULE Shape bounds
 
@@ -34,13 +33,11 @@ export type ShapeBounds = {
    * а экземпляр формы — отдельное требование к приёмнику (перегрузка «параметр — функция такой структуры»); на источник экземпляр не копируется.
    */
   demanded: ReadonlyMap<number, TypeGroup>
-  /** собственные реле слотов-форм, переданных в параметры разных функций */
-  slotRelays: ReadonlyMap<number, SlotRelays>
 }
 
 // SECTION Library
 
-export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<number, Root>, slotRelays: ReadonlyMap<number, SlotRelays> = new Map(), plan: SlotPlan = new Map()): ShapeBounds => {
+export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<number, Root>, plan: SlotPlan = new Map()): ShapeBounds => {
   const rank = rankOf(owners)
   const bounds = new Map<number, Array<TypeGroup>>()
   const implied = new Set<object>()
@@ -186,5 +183,5 @@ export const computeShapeBounds = (roots: ReadonlyArray<Root>, owners: Map<numbe
     }
   }
 
-  return { bounds, implied, inlined, decoupled, demanded, freshOwners, slotRelays }
+  return { bounds, implied, inlined, decoupled, demanded, freshOwners }
 }
