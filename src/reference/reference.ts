@@ -357,12 +357,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const slotLabel = (slot: number) => `s:${labelRoot(slot)}`
-  const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${slot}`
+  // метка источника вывода — по классу его слотов: источник несёт одну переменную во все места, даже если в месте несколько источников
+  const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${labelRoot(slot)}`
 
   const slotText = (slot: number): string => {
     const infer = inferSources(slot)
 
-    return infer.length >= 2 ? infer.map((value) => label(ownLabel(value, slot))).join(' | ') : label(slotLabel(slot))
+    return infer.length >= 1 ? infer.map((value) => label(ownLabel(value, slot))).join(' | ') : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -377,7 +378,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       const mode = modeOf(value, slot)
 
       if (mode === 'infer') {
-        carried.push(inferSources(slot).length >= 2 ? ownLabel(value, slot) : slotLabel(slot))
+        carried.push(ownLabel(value, slot))
       } else if (mode === 'check') {
         checks.push(slot)
       } else {
