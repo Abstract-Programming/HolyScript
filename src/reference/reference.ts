@@ -378,6 +378,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   let fresh = 0
 
   /** Часть типа значения: куда оно течёт (без формы) */
+  // в слот текут только значения, обязанные быть примитивом
+  const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
+  const demandKey = (value: Value, slot: number) => `${ownLabel(value, slot)}:p`
+
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
@@ -400,17 +404,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     // примитив-место: если все значения, текущие в слот, обязаны быть примитивом, это граница переменной слота (`$1 extends boolean`);
-    // иначе граница сузила бы остальных — тогда пересечение у самого значения (`... & boolean`)
-    const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
-    const bounded = value.primitive && value.dests.length > 0 && value.dests.every(sharesSlot)
-    const suffix = value.primitive && value.dests.length > 0 && !bounded ? ' & boolean' : ''
-
-    if (bounded) {
+    // иначе граница сузила бы остальных — значение получает собственную перегрузку-требование владельца слота со свежей переменной `$n extends boolean`
+    if (value.primitive && value.dests.length > 0) {
       if (carried.length > 0) {
-        carried.forEach((key) => primitiveBounded.add(key))
+        if (value.dests.every(sharesSlot)) {
+          carried.forEach((key) => primitiveBounded.add(key))
+        } else {
+          inFragment = false
+        }
       } else {
         for (const slot of [...plain, ...checks]) {
-          if (inferSources(slot).length > 0) {
+          if (!sharesSlot(slot)) {
+            primitiveBounded.add(demandKey(value, slot))
+          } else if (inferSources(slot).length > 0) {
             inFragment = false
           } else {
             primitiveBounded.add(slotLabel(slot))
@@ -419,17 +425,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       }
     }
 
+    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(value, slot)) : slotText(slot)
+
     if (plain.length > 0) {
-      return `${plain.map(slotText).join(' & ')}${suffix}`
+      return plain.map(textFor).join(' & ')
     }
 
     if (carried.length > 0) {
       Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
 
-      return `${Array.from(new Set(carried)).map(label).join(' & ')}${suffix}`
+      return Array.from(new Set(carried)).map(label).join(' & ')
     }
 
-    return checks.length > 0 ? `NoInfer<${checks.map(slotText).join(' & ')}>${suffix}` : value.primitive ? 'boolean' : undefined
+    return checks.length > 0 ? `NoInfer<${checks.map(textFor).join(' & ')}>` : value.primitive ? 'boolean' : undefined
   }
 
   const resultText = (shape: Shape): string => {
@@ -491,6 +499,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
             parts.push(`((${slotsOf}) => ${result})`)
           }
+        })
+
+        // значение с примитивом в общем слоте: перегрузка, где слот заменён его переменной с границей-примитивом
+        everyone.filter((candidate) => candidate.primitive && candidate.dests.includes(slot) && !sharesSlot(slot) && modeOf(candidate, slot) !== 'infer').forEach((candidate) => {
+          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(candidate, slot)) : slotText(other)}`).join(', ')
+
+          parts.push(`((${slotsOf}) => ${result})`)
         })
       })
     }
