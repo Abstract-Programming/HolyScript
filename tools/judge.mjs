@@ -85,8 +85,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   let state = seed >>> 0
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
-  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown']
-  const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown']
+  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)']
+  const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
 
   const typeOf = (name) => {
     const chain = arities.get(name)

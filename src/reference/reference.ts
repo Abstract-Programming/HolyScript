@@ -394,12 +394,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const everyone = [...values, ...results]
 
-  // результат-функция, текущая ещё и в место вызова позже его вывода, требует перегрузки-формы: вне фрагмента
-  results.forEach((value) => {
-    if (value.shape !== undefined && derivedOf.has(value.shape) && value.dests.some((slot) => modeOf(value, slot) === 'plain')) {
-      inFragment = false
-    }
-  })
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
@@ -501,6 +495,22 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return checks.length > 0 ? `NoInfer<${checks.map(textFor).join(' & ')}>` : value.primitive ? 'boolean' : undefined
   }
 
+  // значение-функция: параметр или результат-функция (источник его вызовов)
+  const functionOf = (value: Value): Source | undefined => {
+    const fn = value.shape === undefined ? value.source : derivedOf.get(value.shape)
+
+    return fn !== undefined && (shapesOf.get(fn)?.length ?? 0) > 0 ? fn : undefined
+  }
+
+  // экземпляр формы: структура по арностям, на листьях свежие переменные
+  const instanceOf = (shape: Shape, id: number, path: string): string => {
+    const params = shape.slots.map((_, j) => `p${j}: ${label(`f:${id}:${path}:${j}`)}`).join(', ')
+    const inner = derivedOf.get(shape)
+    const innerShape = inner === undefined ? undefined : shapesOf.get(inner)?.[0]
+
+    return `((${params}) => ${innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`)})`
+  }
+
   const resultText = (shape: Shape): string => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
     const derived = derivedOf.get(shape)
@@ -559,14 +569,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
       // перегрузка, где это место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные), остальные места как в основной
       shape.slots.forEach((slot, k) => {
-        const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && !candidate.shape && candidate.source !== source && modeOf(candidate, slot) === 'plain' && (shapesOf.get(candidate.source)?.length ?? 0) > 0)
+        const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && modeOf(candidate, slot) === 'plain')
 
         shaped.forEach((candidate) => {
-          for (const candidateShape of shapesOf.get(candidate.source) as Array<Shape>) {
+          for (const candidateShape of shapesOf.get(functionOf(candidate) as Source) as Array<Shape>) {
             fresh++
 
             const id = fresh
-            const instance = `((${candidateShape.slots.map((_, j) => `p${j}: ${label(`f:${id}:${j}`)}`).join(', ')}) => ${label(`f:${id}:r`)})`
+            const instance = instanceOf(candidateShape, id, '')
             const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? instance : slotText(other)}`).join(', ')
 
             parts.push(`((${slotsOf}) => ${result})`)
