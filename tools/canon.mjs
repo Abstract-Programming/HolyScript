@@ -44,7 +44,10 @@ export const canonicals = (header) => {
     return match && match[2].includes(') & ((p0') ? permutations(splitTop(match[2])).map((parts) => match[1] + parts.join(' & ')) : [line]
   })
 
-  return variants.reduce((all, options) => all.flatMap((prefix) => options.map((option) => [...prefix, option])), [[]]).map((chosen) => rename(chosen.join('\n')))
+  // слишком много сочетаний порядков: берём один порядок на строку (сравнение приблизительное)
+  const capped = variants.reduce((total, options) => total * options.length, 1) > 2000 ? variants.map((options) => [options[0]]) : variants
+
+  return capped.reduce((all, options) => all.flatMap((prefix) => options.map((option) => [...prefix, option])), [[]]).map((chosen) => rename(chosen.join('\n')))
 }
 
 

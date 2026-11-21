@@ -37,7 +37,10 @@ const generate = () => {
     const callee = pick(names)
     const args = Array.from({ length: arity.get(callee) }, () => depth < 1 && chance(0.25) ? call(depth + 1) : pick(names))
 
-    return args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
+    const plain = args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
+
+    // результат-функция: `d(b)(c)`
+    return chance(0.2) ? `${plain}(${pick(names)})` : plain
   }
 
   // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
@@ -59,6 +62,7 @@ const render = ({ levelParams, statements }) => `const a = ${levelParams.map((na
 
 const check = (program) => {
   const code = render(program)
+
   let reference
 
   try {

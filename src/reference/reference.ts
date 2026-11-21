@@ -117,20 +117,22 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // источники
-  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, scope: number, variable: TypeVar }
+  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, parent?: Shape, scope: number, variable: TypeVar }
 
   const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
 
-  const sources: Array<Source> = [
+  const baseSources: Array<Source> = [
     ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, name, scope: 0, variable })),
     ...chain.flatMap((arrow, depth) => arrow.params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: depth + 1, variable: paramVarsOf[depth][i] }))),
   ]
 
-  sources.forEach((source, index) => {
+  const validCalls = (calls: ReadonlyArray<Extract<Type, { kind: 'arrow' }>>) => calls.every((call) => call.params.every((param) => param.kind === 'var') && call.result.kind === 'var' && call.params.length === calls[0].params.length)
+
+  baseSources.forEach((source, index) => {
     source.index = index
     source.calls = source.variable.upperBounds.filter((bound): bound is Extract<Type, { kind: 'arrow' }> => bound.kind === 'arrow')
 
-    if (source.variable.lowerBounds.length > 0 || source.calls.some((call) => call.params.some((param) => param.kind !== 'var') || call.result.kind !== 'var' || call.params.length !== source.calls[0].params.length)) {
+    if (source.variable.lowerBounds.length > 0 || !validCalls(source.calls)) {
       inFragment = false
     }
   })
@@ -147,20 +149,51 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const find = (id: number): number => parent.get(id) === undefined || parent.get(id) === id ? id : (parent.set(id, find(parent.get(id) as number)), parent.get(id) as number)
   const union = (a: number, b: number) => void parent.set(find(a), find(b))
 
-  let groups = new Map<Call, number>(sources.flatMap((source) => source.calls.map((call): [Call, number] => [call, 0])))
+  let sources = baseSources
+  let groups = new Map<Call, number>()
+  const derivedOf = new Map<Shape, Source>()
   let shapesOf = new Map<Source, Array<Shape>>()
   let owner = new Map<number, Shape>()
   let slotClasses = new Set<number>()
+  let sourceScopeOf = new Map<number, number>()
+
+  // переменные-параметры всех вызовов: поток в них заканчивается местом
+  const paramIds = new Set<number>()
+
+  known.forEach((variable) => variable.upperBounds.forEach((bound) => bound.kind === 'arrow' && bound.params.forEach((param) => param.kind === 'var' && paramIds.add(param.id))))
+
+  // вызовы результата: вызовы переменных, куда результат течёт до мест параметров (`d(b)(c)`, `const d = b(c); d(f)`)
+  const callsOfResults = (calls: ReadonlyArray<Call>): Array<Call> => {
+    const seen = new Set<number>()
+    const found: Array<Call> = []
+
+    const visit = (variable: TypeVar) => {
+      if (seen.has(variable.id)) {
+        return
+      }
+
+      seen.add(variable.id)
+      variable.upperBounds.forEach((bound) => bound.kind === 'arrow' && found.push(bound))
+      upperVars.get(variable.id)?.forEach((nextId) => !paramIds.has(nextId) && visit(known.get(nextId) as TypeVar))
+    }
+
+    calls.forEach((call) => visit(call.result as TypeVar))
+
+    return found
+  }
 
   const build = () => {
     parent.clear()
     shapesOf = new Map()
     owner = new Map()
+    sources = [...baseSources]
+    derivedOf.clear()
 
-    for (const source of sources) {
+    for (let at = 0; at < sources.length && sources.length < 100; at++) {
+      const source = sources[at]
       const byGroup = new Map<number, Array<Call>>()
 
-      source.calls.forEach((call) => byGroup.set(groups.get(call) as number, [...(byGroup.get(groups.get(call) as number) ?? []), call]))
+      source.calls.forEach((call) => byGroup.set(groups.get(call) ?? 0, [...(byGroup.get(groups.get(call) ?? 0) ?? []), call]))
 
       const shapes = Array.from(byGroup.values()).map((calls, index): Shape => {
         const arity = calls[0].params.length
@@ -175,6 +208,21 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       })
 
       shapesOf.set(source, shapes)
+
+      for (const shape of shapes) {
+        const calls = callsOfResults(shape.calls)
+
+        if (calls.length > 0) {
+          const derived: Source = { calls, index: sources.length, key: `d:${source.key}:${shape.index}`, name: '', parent: shape, scope: source.scope, variable: shape.calls[0].result as TypeVar }
+
+          if (!validCalls(calls)) {
+            inFragment = false
+          }
+
+          sources.push(derived)
+          derivedOf.set(shape, derived)
+        }
+      }
     }
 
     for (const shapes of shapesOf.values()) {
@@ -186,6 +234,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     slotClasses = new Set(owner.keys())
+
+    sourceScopeOf = new Map<number, number>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source.scope]))
+    sources.forEach((source) => source.calls.forEach((call) => sourceScopeOf.set((call.result as TypeVar).id, source.scope)))
   }
 
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
@@ -201,8 +252,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
       for (const bound of variable.upperBounds) {
         if (bound.kind === 'arrow') {
-          // собственные вызовы значения — его форма; вызов промежуточной переменной вне фрагмента; вызов результата — результат-функция
-          inFragment &&= top && !resultStarts
+          // вызовы значения и его результатов — формы; прочие вызовы (промежуточных переменных вне цепочки результата) вне фрагмента
+          inFragment &&= sources.some((source) => source.calls.includes(bound))
         }
       }
 
@@ -228,10 +279,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // откуда течёт значение в место вызова: области источников (через цепочки переменных)
-  const sourceScopeOf = new Map<number, number>(sources.map((source) => [source.variable.id, source.scope]))
-
-  sources.forEach((source) => source.calls.forEach((call) => sourceScopeOf.set((call.result as TypeVar).id, source.scope)))
-
   const originScopes = (id: number, seen = new Set<number>()): Array<number> => Array.from(lowerVars.get(id) ?? []).flatMap((below) => {
     if (seen.has(below)) {
       return []
@@ -258,7 +305,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
       // места назначения результатов перегрузки не разделяют: для значений без параметрического полиморфизма (rank-1) допустимые входы те же, а форма минимальна;
       // результат объединённой перегрузки — пересечение требований всех мест
-      const keys = source.calls.map((call) => `${groups.get(call)}|${modesOf(call, source)}`)
+      const keys = source.calls.map((call) => `${groups.get(call) ?? 0}|${modesOf(call, source)}`)
 
       source.calls.forEach((call, index) => {
         if (!keyed.has(keys[index])) {
@@ -268,7 +315,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
         next.set(call, keyed.get(keys[index]) as number)
       })
 
-      if (new Set(source.calls.map((call) => groups.get(call))).size !== keyed.size) {
+      if (new Set(source.calls.map((call) => groups.get(call) ?? 0)).size !== keyed.size) {
         changed = true
       }
     }
@@ -309,13 +356,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: shape.source.scope, shape, source: shape.source }
   }
 
-  const values = sources.map(valueOf)
+  const values = baseSources.map(valueOf)
   const results = sources.flatMap((source) => (shapesOf.get(source) ?? []).map(resultValue))
-
-  // результат вызова течёт в место того же значения (`b(b(c))`): самоприменение вне фрагмента
-  if (results.some((value) => value.dests.some((slot) => (owner.get(slot) as Shape).source === value.source))) {
-    inFragment = false
-  }
 
   if (!inFragment) {
     return out('destinations')
@@ -351,6 +393,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const everyone = [...values, ...results]
+
+  // результат-функция, текущая ещё и в место вызова позже его вывода, требует перегрузки-формы: вне фрагмента
+  results.forEach((value) => {
+    if (value.shape !== undefined && derivedOf.has(value.shape) && value.dests.some((slot) => modeOf(value, slot) === 'plain')) {
+      inFragment = false
+    }
+  })
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
@@ -454,6 +503,17 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const resultText = (shape: Shape): string => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
+    const derived = derivedOf.get(shape)
+
+    // результат-функция: поток результата и его собственные формы
+    if (derived !== undefined) {
+      if (shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))) {
+        inFragment = false
+      }
+
+      return textOf(derived)
+    }
+
     const text = flowText(value)
     const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
 
@@ -469,12 +529,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const textOf = (source: Source): string => {
-    const value = values[source.index]
+    const value = source.parent === undefined ? values[source.index] : results.find((candidate) => candidate.shape === source.parent) as Value
     const parts: Array<string> = []
     const flow = flowText(value)
 
     // глобал, который ещё и возвращается: течёт дальше как собственная переменная, ограниченная местами (правило 4)
-    if (source.scope === 0 && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+    if (source.parent === undefined && source.scope === 0 && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
       const key = `gret:${source.name}`
 
       if (flow === 'boolean') {
@@ -531,7 +591,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const paramTextsOf = chain.map((arrow, depth) => arrow.params.map((param, index) => {
     const source = sources.find((candidate) => candidate.key === `p:${param.name}`) as Source
 
-    if (reachesResult.has(paramVarsOf[depth][index].id)) {
+    // источник вывода, текущий ещё и в результат, уже сам несёт переменную мест (его тип и есть она): собственная переменная не нужна
+    const carries = values[source.index].dests.some((slot) => modeOf(values[source.index], slot) === 'infer')
+
+    if (reachesResult.has(paramVarsOf[depth][index].id) && !carries) {
       if ((shapesOf.get(source)?.length ?? 0) > 0) {
         inFragment = false
 

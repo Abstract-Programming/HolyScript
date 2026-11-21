@@ -11,32 +11,40 @@ const out = join(tmpdir(), 'holyscript-build')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
+// для каждого имени — арности вызовов по звеньям цепочки (`d(b)(c)` → [1, 1])
 export const callableArities = (body) => {
   const arities = new Map()
 
   for (const match of body.matchAll(/\b([a-z])\(/g)) {
-    let depth = 1
-    let commas = 0
-    let empty = true
-    let index = match.index + match[0].length
+    const chain = []
+    let index = match.index + match[0].length - 1
 
-    for (; depth > 0 && index < body.length; index++) {
-      const char = body[index]
+    while (body[index] === '(') {
+      let depth = 1
+      let commas = 0
+      let empty = true
 
-      if (char === '(') {
-        depth++
-      } else if (char === ')') {
-        depth--
-      } else if (char === ',' && depth === 1) {
-        commas++
-      } else if (char !== ' ' && depth >= 1) {
-        empty = false
+      for (index++; depth > 0 && index < body.length; index++) {
+        const char = body[index]
+
+        if (char === '(') {
+          depth++
+        } else if (char === ')') {
+          depth--
+        } else if (char === ',' && depth === 1) {
+          commas++
+        } else if (char !== ' ' && depth >= 1) {
+          empty = false
+        }
       }
+
+      chain.push(empty ? 0 : commas + 1)
     }
 
-    const arity = empty ? 0 : commas + 1
+    const known = arities.get(match[1]) ?? []
 
-    arities.set(match[1], Math.max(arities.get(match[1]) ?? 0, arity))
+    chain.forEach((arity, level) => { known[level] = Math.max(known[level] ?? 0, arity) })
+    arities.set(match[1], known)
   }
 
   return arities
@@ -81,15 +89,23 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown']
 
   const typeOf = (name) => {
-    const arity = arities.get(name)
+    const chain = arities.get(name)
 
-    if (arity === undefined) {
+    if (chain === undefined) {
       return pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function'])
     }
 
-    const parameters = Array.from({ length: arity }, (_, i) => `p${i}: ${pick(paramTypes)}`)
+    const build = (level) => {
+      if (level === chain.length) {
+        return pick(resultTypes)
+      }
 
-    return `((${parameters.join(', ')}) => ${pick(resultTypes)})`
+      const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${pick(paramTypes)}`)
+
+      return `((${parameters.join(', ')}) => ${build(level + 1)})`
+    }
+
+    return build(0)
   }
 
   const lines = `declare const cond: (x: boolean) => boolean\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
