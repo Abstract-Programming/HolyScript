@@ -41,6 +41,10 @@ for (let match; (match = re.exec(testSource));) {
     same++
   } else if (sameHeader(current, reference)) {
     reordered++
+
+    if (flag === "-r") {
+      console.log(`${match[1]}: порядок\n--- текущий\n${current}\n--- эталон\n${reference}\n`)
+    }
   } else {
     different++
     console.log(`${match[1]}: РАСХОДИТСЯ`)
