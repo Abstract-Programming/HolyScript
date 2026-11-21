@@ -4,16 +4,19 @@ import type { Type, TypeVar } from '../types.ts'
 // MODULE Reference signatures
 
 /**
- * Эталонная реализация теории сигнатур для одной стрелки без `let`: значения — параметры стрелки и функции окружения, у каждого могут быть вызовы (форма), потоки идут в места вызовов.
+ * Эталонная реализация теории сигнатур для цепочки каррированных стрелок без `let`: значения — параметры стрелок и функции окружения, у каждого могут быть вызовы (форма), потоки идут в места вызовов.
  * Вычисляет сигнатуру прямо из графа ограничений после обхода, без упрощений и проходов конвейера. Правила (см. docs/signature-theory.md):
- *   1. Место — одна переменная: вызовы одного значения сливаются в одну форму (общие места параметров и результата).
+ *   1. Место — одна переменная: вызовы одного значения с одинаковым профилем позиций, получающих источник вывода, сливаются в одну форму (общие места параметров и результата);
+ *      места назначения результата перегрузки не разделяют (rank-1). Разные профили — отдельные перегрузки.
  *   2. Поток значения `u` в место `Y` вызова значения `o`. Область вывода — вызов: окружение (глобалы) или стрелка (параметры).
  *      Если `u` и `o` из одной области, `u` место только проверяет: `NoInfer<Y>`. Иначе `u` — место вывода для `Y`:
  *      единственный источник вывода несёт `Y` сам, несколько — каждый свою переменную, а `Y` — их объединение.
- *      Остальные места, в которые течёт источник вывода, становятся `extends` его переменной.
+ *      Источник вывода несёт одну переменную во все места, куда течёт. Остальные места, в которые он течёт, становятся `extends` его переменной.
  *   3. Форма значения — `(p0: места…) => результат`; результат — такой же источник. Источник-функция, текущий в место вызова, добавляет получателю перегрузку-требование формы.
  *   4. Источник, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами.
- * Всё вне фрагмента (`let`, вложенные стрелки, `await`, примитивы, результат-функция) возвращает `undefined`.
+ *   5. Примитив `boolean` (условие) — место с фиксированным текстом: если в слот текут только значения-примитивы, это граница слота (`extends boolean`),
+ *      иначе значения с примитивом получают общую перегрузку-требование владельца слота со свежей переменной `$n extends boolean`.
+ * Всё вне фрагмента (`let`, вложенные стрелки, `await`, результат-функция, самоприменение, смесь режимов в одном значении) возвращает `undefined`.
  */
 export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }): string | undefined => {
   const out = (why: string): undefined => {
@@ -242,6 +245,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // вызовы с разным набором мест, получающих источник вывода (из более ранней области), — разные перегрузки
   const modesOf = (call: Call, source: Source) => call.params.map((param) => originScopes((param as TypeVar).id).some((scope) => scope < source.scope) ? 'i' : '-').join('')
 
+  let converged = false
+
   for (let round = 0; round < 12; round++) {
     build()
 
@@ -272,8 +277,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     if (!changed) {
       build()
+      converged = true
+
       break
     }
+  }
+
+  if (!converged) {
+    return out('groups')
   }
 
   type Value = { dests: Array<number>, primitive: boolean, scope: number, shape?: Shape, source: Source }
@@ -381,7 +392,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // в слот текут только значения, обязанные быть примитивом
   const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
   // одна переменная-требование на слот: значения с примитивом в одном слоте делят перегрузку
-  const demandKey = (_value: Value, slot: number) => `${slotLabel(slot)}:p`
+  const demandKey = (slot: number) => `${slotLabel(slot)}:p`
 
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
@@ -416,7 +427,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       } else {
         for (const slot of [...plain, ...checks]) {
           if (!sharesSlot(slot)) {
-            primitiveBounded.add(demandKey(value, slot))
+            primitiveBounded.add(demandKey(slot))
           } else if (inferSources(slot).length > 0) {
             inFragment = false
           } else {
@@ -426,7 +437,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       }
     }
 
-    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(value, slot)) : slotText(slot)
+    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(slot)) : slotText(slot)
 
     if (plain.length > 0) {
       return plain.map(textFor).join(' & ')
@@ -504,7 +515,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
         // значение с примитивом в общем слоте: перегрузка, где слот заменён его переменной с границей-примитивом
         if (everyone.some((candidate) => candidate.primitive && candidate.dests.includes(slot) && !sharesSlot(slot) && modeOf(candidate, slot) !== 'infer')) {
-          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(everyone[0], slot)) : slotText(other)}`).join(', ')
+          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(slot)) : slotText(other)}`).join(', ')
 
           parts.push(`((${slotsOf}) => ${result})`)
         }
