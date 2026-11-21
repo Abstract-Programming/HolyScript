@@ -189,7 +189,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     sources = [...baseSources]
     derivedOf.clear()
 
-    for (let at = 0; at < sources.length && sources.length < 100; at++) {
+    for (let at = 0; at < sources.length; at++) {
+      if (sources.length >= 100) {
+        // защита от разрастания цепочки результатов: молча обрезать нельзя
+        inFragment = false
+
+        break
+      }
+
       const source = sources[at]
       const byGroup = new Map<number, Array<Call>>()
 
