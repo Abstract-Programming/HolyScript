@@ -245,25 +245,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     for (const source of sources) {
       const keyed = new Map<string, number>()
 
-      // вызовы с одинаковыми аргументами — один вызов: их результаты текут в объединение мест
-      const argumentsOf = (call: Call) => call.params.map((param) => Array.from(lowerVars.get((param as TypeVar).id) ?? []).toSorted((x, y) => x - y).join('+')).join(';')
-      const destsOf = (call: Call) => destinations([call.result as TypeVar], true)
-
-      const keys = source.calls.map((call) => {
-        const same = source.calls.filter((other) => argumentsOf(other) === argumentsOf(call))
-
-        return `${groups.get(call)}|${modesOf(call, source)}|${Array.from(new Set(same.flatMap(destsOf))).toSorted((x, y) => x - y).join(',')}`
-      })
-
-      // вызов с неиспользуемым результатом не добавляет ограничений и присоединяется к любой группе с теми же аргументами
-      const resolved = keys.map((key) => key.endsWith('|') ? keys.find((other) => other.startsWith(key) && other !== key) ?? key : key)
+      // места назначения результатов перегрузки не разделяют: для значений без параметрического полиморфизма (rank-1) допустимые входы те же, а форма минимальна;
+      // результат объединённой перегрузки — пересечение требований всех мест
+      const keys = source.calls.map((call) => `${groups.get(call)}|${modesOf(call, source)}`)
 
       source.calls.forEach((call, index) => {
-        if (!keyed.has(resolved[index])) {
-          keyed.set(resolved[index], keyed.size)
+        if (!keyed.has(keys[index])) {
+          keyed.set(keys[index], keyed.size)
         }
 
-        next.set(call, keyed.get(resolved[index]) as number)
+        next.set(call, keyed.get(keys[index]) as number)
       })
 
       if (new Set(source.calls.map((call) => groups.get(call))).size !== keyed.size) {
