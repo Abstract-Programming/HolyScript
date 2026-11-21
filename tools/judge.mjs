@@ -78,13 +78,13 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
   const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown']
-  const resultTypes = ['unknown', 'number', 'string', 'unknown']
+  const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown']
 
   const typeOf = (name) => {
     const arity = arities.get(name)
 
     if (arity === undefined) {
-      return pick(['number', 'string', '((p0: number) => unknown)', 'Function'])
+      return pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function'])
     }
 
     const parameters = Array.from({ length: arity }, (_, i) => `p${i}: ${pick(paramTypes)}`)
@@ -92,7 +92,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     return `((${parameters.join(', ')}) => ${pick(resultTypes)})`
   }
 
-  const lines = `${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`
@@ -107,7 +107,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...body.split('\n'), '}')
+    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...body.split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 
@@ -170,7 +170,7 @@ if (process.argv[1].endsWith('judge.mjs')) {
 
     console.log(counts)
 
-    for (const example of examples.filter((e) => e.extraAccepts === false).slice(0, 4)) {
+    for (const example of examples.filter((e) => extra === undefined ? e.truth && !e.referenceAccepts : e.extraAccepts === false).slice(0, 3)) {
       console.log(J(example))
     }
   }

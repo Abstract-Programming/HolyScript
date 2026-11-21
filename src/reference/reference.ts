@@ -65,7 +65,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
         scan(bound)
       } else if (bound.kind === 'arrow') {
         [...bound.params, bound.result].forEach((part) => part.kind === 'var' ? scan(part) : (inFragment = false))
-      } else if (bound.kind !== 'void') {
+      } else if (bound.kind !== 'void' && bound.kind !== 'boolean') {
         inFragment = false
       }
     }
@@ -186,11 +186,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
+  const primitiveFlow = new Map<ReadonlyArray<TypeVar>, boolean>()
+
   const destinations = (starts: ReadonlyArray<TypeVar>, resultStarts = false): Array<number> => {
     const seen = new Set<number>()
     const found = new Set<number>()
+    let primitive = false
 
     const visit = (variable: TypeVar, top: boolean) => {
+      primitive ||= variable.upperBounds.some((bound) => bound.kind === 'boolean')
+
       for (const bound of variable.upperBounds) {
         if (bound.kind === 'arrow') {
           // собственные вызовы значения — его форма; вызов промежуточной переменной вне фрагмента; вызов результата — результат-функция
@@ -214,6 +219,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     starts.forEach((start) => visit(start, true))
+    primitiveFlow.set(starts, primitive)
 
     return Array.from(found)
   }
@@ -270,7 +276,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
   }
 
-  type Value = { dests: Array<number>, scope: number, shape?: Shape, source: Source }
+  type Value = { dests: Array<number>, primitive: boolean, scope: number, shape?: Shape, source: Source }
 
   const order = new Map<number, number>()
 
@@ -278,9 +284,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const sorted = (classes: ReadonlyArray<number>) => classes.toSorted((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))
 
-  const valueOf = (source: Source): Value => ({ dests: sorted(destinations([source.variable])), scope: source.scope, source })
+  const valueOf = (source: Source): Value => {
+    const starts = [source.variable]
+    const dests = sorted(destinations(starts))
 
-  const resultValue = (shape: Shape): Value => ({ dests: sorted(destinations(shape.calls.map((call) => call.result as TypeVar), true)), scope: shape.source.scope, shape, source: shape.source })
+    return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: source.scope, source }
+  }
+
+  const resultValue = (shape: Shape): Value => {
+    const starts = shape.calls.map((call) => call.result as TypeVar)
+    const dests = sorted(destinations(starts, true))
+
+    return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: shape.source.scope, shape, source: shape.source }
+  }
 
   const values = sources.map(valueOf)
   const results = sources.flatMap((source) => (shapesOf.get(source) ?? []).map(resultValue))
@@ -337,6 +353,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   const bounds = new Map<string, Array<number>>()
+  // переменные с границей-примитивом: `boolean` — место с фиксированным текстом; источник, текущий ещё и в слоты, ограничивает переменные слотов (или свою несомую переменную)
+  const primitiveBounded = new Set<string>()
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
   const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
@@ -381,28 +399,51 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       inFragment = false
     }
 
+    // примитив-место: если все значения, текущие в слот, обязаны быть примитивом, это граница переменной слота (`$1 extends boolean`);
+    // иначе граница сузила бы остальных — тогда пересечение у самого значения (`... & boolean`)
+    const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
+    const bounded = value.primitive && value.dests.length > 0 && value.dests.every(sharesSlot)
+    const suffix = value.primitive && value.dests.length > 0 && !bounded ? ' & boolean' : ''
+
+    if (bounded) {
+      if (carried.length > 0) {
+        carried.forEach((key) => primitiveBounded.add(key))
+      } else {
+        for (const slot of [...plain, ...checks]) {
+          if (inferSources(slot).length > 0) {
+            inFragment = false
+          } else {
+            primitiveBounded.add(slotLabel(slot))
+          }
+        }
+      }
+    }
+
     if (plain.length > 0) {
-      return plain.map(slotText).join(' & ')
+      return `${plain.map(slotText).join(' & ')}${suffix}`
     }
 
     if (carried.length > 0) {
       Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
 
-      return Array.from(new Set(carried)).map(label).join(' & ')
+      return `${Array.from(new Set(carried)).map(label).join(' & ')}${suffix}`
     }
 
-    return checks.length > 0 ? `NoInfer<${checks.map(slotText).join(' & ')}>` : undefined
+    return checks.length > 0 ? `NoInfer<${checks.map(slotText).join(' & ')}>${suffix}` : value.primitive ? 'boolean' : undefined
   }
 
   const resultText = (shape: Shape): string => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
     const text = flowText(value)
+    const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
 
-    if (text !== undefined) {
+    if (text !== undefined && !(returned && value.dests.length === 0)) {
       return text
     }
 
-    const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
+    if (returned && value.primitive) {
+      primitiveBounded.add(`ret:${shape.source.key}:${shape.index}`)
+    }
 
     return returned ? label(`ret:${shape.source.key}:${shape.index}`) : 'unknown'
   }
@@ -411,6 +452,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const value = values[source.index]
     const parts: Array<string> = []
     const flow = flowText(value)
+
+    // глобал, который ещё и возвращается: течёт дальше как собственная переменная, ограниченная местами (правило 4)
+    if (source.scope === 0 && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+      const key = `gret:${source.name}`
+
+      if (flow === 'boolean') {
+        primitiveBounded.add(key)
+      } else if (flow !== undefined) {
+        inFragment = false
+      }
+
+      return label(key)
+    }
 
     if (flow !== undefined) {
       parts.push(flow)
@@ -477,9 +531,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const printed = (key: string) => {
     const base = label(key)
-    const limit = bounds.get(key)
+    const limit = [...(bounds.get(key) ?? []).map(slotText), ...(primitiveBounded.has(key) ? ['boolean'] : [])]
 
-    return limit && limit.length > 0 ? `${base} extends ${limit.map(slotText).join(' & ')}` : base
+    return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
   }
 
   const allKeys = Array.from(names.keys()).filter((key) => !key.startsWith('own:'))

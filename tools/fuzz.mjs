@@ -40,7 +40,17 @@ const generate = () => {
     return args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
   }
 
-  const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => call(0))
+  // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
+  const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
+  const notCalled = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
+
+  if (notCalled.length > 0 && chance(0.25)) {
+    statements.push(`if (${pick(notCalled)}) { }`)
+  }
+
+  if (chance(0.15)) {
+    statements.push(`return ${pick(names)}`)
+  }
 
   return { levelParams, statements }
 }
