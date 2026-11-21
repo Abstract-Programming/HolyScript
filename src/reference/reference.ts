@@ -380,7 +380,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   /** Часть типа значения: куда оно течёт (без формы) */
   // в слот текут только значения, обязанные быть примитивом
   const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
-  const demandKey = (value: Value, slot: number) => `${ownLabel(value, slot)}:p`
+  // одна переменная-требование на слот: значения с примитивом в одном слоте делят перегрузку
+  const demandKey = (_value: Value, slot: number) => `${slotLabel(slot)}:p`
 
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
@@ -502,11 +503,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
         })
 
         // значение с примитивом в общем слоте: перегрузка, где слот заменён его переменной с границей-примитивом
-        everyone.filter((candidate) => candidate.primitive && candidate.dests.includes(slot) && !sharesSlot(slot) && modeOf(candidate, slot) !== 'infer').forEach((candidate) => {
-          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(candidate, slot)) : slotText(other)}`).join(', ')
+        if (everyone.some((candidate) => candidate.primitive && candidate.dests.includes(slot) && !sharesSlot(slot) && modeOf(candidate, slot) !== 'infer')) {
+          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(everyone[0], slot)) : slotText(other)}`).join(', ')
 
           parts.push(`((${slotsOf}) => ${result})`)
-        })
+        }
       })
     }
 
