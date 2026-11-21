@@ -509,6 +509,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return fn !== undefined && (shapesOf.get(fn)?.length ?? 0) > 0 ? fn : undefined
   }
 
+  const arityChain = (shape: Shape): string => {
+    const inner = derivedOf.get(shape)
+    const innerShape = inner === undefined ? undefined : shapesOf.get(inner)?.[0]
+
+    return `${shape.slots.length}${innerShape === undefined ? '' : `>${arityChain(innerShape)}`}`
+  }
+
   // экземпляр формы: структура по арностям, на листьях свежие переменные
   const instanceOf = (shape: Shape, id: number, path: string): string => {
     const params = shape.slots.map((_, j) => `p${j}: ${label(`f:${id}:${path}:${j}`)}`).join(', ')
@@ -578,8 +585,18 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       shape.slots.forEach((slot, k) => {
         const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && modeOf(candidate, slot) === 'plain')
 
+        // экземпляры с одной цепочкой арностей неразличимы: требуется выполнимость формы, а не число источников
+        const seenForms = new Set<string>()
+
         shaped.forEach((candidate) => {
           for (const candidateShape of shapesOf.get(functionOf(candidate) as Source) as Array<Shape>) {
+            const form = arityChain(candidateShape)
+
+            if (seenForms.has(form)) {
+              continue
+            }
+
+            seenForms.add(form)
             fresh++
 
             const id = fresh
