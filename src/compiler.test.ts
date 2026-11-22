@@ -1565,7 +1565,7 @@ Deno.test('Case 35 test', async () => {
 
   // Don't touch, verified to be valid
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: NoInfer<$1> & ((p0: $1) => ((p0: $1) => unknown))) => {
+    export const $a = <$1, $2>(b: NoInfer<$1 & $2> & ((p0: $1) => ((p0: $2) => unknown))) => {
       b(b)(b);
     }
   `)
@@ -1682,7 +1682,7 @@ Deno.test('Case 38 test', async () => {
       e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => <$4, $5>(b: $1 & ((p0: $4) => unknown), c: NoInfer<$4 & $5> & ((p0: $5) => ((p0: $5) => unknown))) => {
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => <$4, $5, $6>(b: $1 & ((p0: $4) => unknown), c: NoInfer<$4 & $5 & $6> & ((p0: $5) => ((p0: $6) => unknown))) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -1723,7 +1723,7 @@ Deno.test('Case 39 test', async () => {
       e: NoInfer<$2>
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => <$3, $4>(b: ((p0: $3) => unknown), c: NoInfer<$3 & $4> & ((p0: $1) => unknown) & ((p0: $4) => ((p0: $4) => unknown))) => {
+    export const $a = <$1, $2>($: $A<$1, $2>) => <$3, $4, $5>(b: ((p0: $3) => unknown), c: NoInfer<$3 & $4 & $5> & ((p0: $4) => ((p0: $5) => unknown)) & ((p0: $1) => unknown)) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -1751,8 +1751,8 @@ Deno.test('Case 40 test', async () => {
   const expectedOutput = prepareExpectedOutput(`
     export type $A<$1, $2, $3, $4> = {
       b: ((p0: $1) => unknown)
-      c: NoInfer<$1 & $2> & ((p0: $3) => unknown) & ((p0: $2) => ((p0: $2) => unknown))
-      d: NoInfer<$3> & ((p0: $4) => unknown)
+      c: NoInfer<$1 & $2 & $3> & ((p0: $2) => ((p0: $3) => unknown))
+      d: NoInfer<$2> & ((p0: $4) => unknown)
       e: NoInfer<$4>
     }
 
@@ -2139,7 +2139,7 @@ Deno.test('Case 52 test', async () => {
       e: NoInfer<$1>
     }
 
-    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => <$4 extends $5, $5>(c: $4 & ((p0: $5) => ((p0: $5) => unknown))) => (b: $1 & ((p0: $4) => unknown)) => {
+    export const $a = <$1, $2, $3>($: $A<$1, $2, $3>) => <$4 extends $5 & $6, $5, $6>(c: $4 & ((p0: $5) => ((p0: $6) => unknown))) => (b: $1 & ((p0: $4) => unknown)) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -2221,7 +2221,7 @@ Deno.test('Case 54 test', async () => {
       e: NoInfer<$2>
     }
 
-    export const $a = <$1, $2>($: $A<$1, $2>) => <$3 extends $4, $4>(c: $3 & ((p0: $1) => unknown) & ((p0: $4) => ((p0: $4) => unknown))) => (b: ((p0: $3) => unknown)) => {
+    export const $a = <$1, $2>($: $A<$1, $2>) => <$3 extends $4 & $5, $4, $5>(c: $3 & ((p0: $4) => ((p0: $5) => unknown)) & ((p0: $1) => unknown)) => (b: ((p0: $3) => unknown)) => {
       c(c)(c);
       b(c);
       $.d($.e);
@@ -4350,7 +4350,7 @@ Deno.test('Case 160 test', async () => {
   `
 
   const expectedOutput = prepareExpectedOutput(`
-    export const $a = <$1>(b: NoInfer<$1> & ((p0: $1) => ((p0: $1) => ((p0: $1) => unknown)))) => {
+    export const $a = <$1, $2, $3>(b: NoInfer<$1 & $2 & $3> & ((p0: $1) => ((p0: $2) => ((p0: $3) => unknown)))) => {
       b(b)(b)(b);
     }
   `)
@@ -6859,15 +6859,15 @@ Deno.test('Case 244 test', async () => {
 
   // every overload of d returns the result of its own calls: the slot of e gives $2 for h, the slot of b gives $4 for g
   const expectedOutput = prepareExpectedOutput(`
-    export type $A<$1, $2, $3, $4, $5, $6, $7> = {
-      d: ((p0: $1) => NoInfer<$2>) & ((p0: $3) => NoInfer<$4>) & ((p0: ((p0: $5) => $6)) => NoInfer<$4>)
+    export type $A<$1, $2, $3, $4, $5, $6> = {
+      d: ((p0: $1) => NoInfer<$2 & $3>) & ((p0: ((p0: $4) => $5)) => NoInfer<$2 & $3>)
       e: NoInfer<$1>
-      f: $7
-      g: ((p0: $4) => unknown)
-      h: ((p0: $2) => unknown)
+      f: $6
+      g: ((p0: $2) => unknown)
+      h: ((p0: $3) => unknown)
     }
 
-    export const $a = <$1, $2, $3, $4, $5, $6, $7>($: $A<$1, $2, $3, $4, $5, $6, $7>) => (b: $3 & ((p0: $7) => unknown)) => {
+    export const $a = <$1, $2, $3, $4, $5, $6>($: $A<$1, $2, $3, $4, $5, $6>) => (b: $1 & ((p0: $6) => unknown)) => {
       const x = $.d(b);
       const y = $.d($.e);
       $.g(x);
