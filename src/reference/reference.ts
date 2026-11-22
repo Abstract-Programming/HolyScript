@@ -308,6 +308,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     slotClasses = new Set(owner.keys())
 
+    // параметры колбэка лежат строго после получателя и до следующего уровня стрелок (тип лямбды определяется получателем, а не глубиной тела); вложенные лямбды — позже внешних
+    const minRaw = Math.min(...callbacks.flatMap((callback) => callback.params.map(({ variable }) => variable.scope)))
+
+    callbacks.forEach((callback) => {
+      const receivers = destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [(owner.get(slot) as Shape).source.scope] : [])
+
+      callback.params.forEach(({ variable }) => {
+        const source = baseSources.find((candidate) => candidate.key === `c:${variable.id}`) as Source
+
+        source.scope = receivers.length === 0 ? variable.scope - rootArrow.scope : Math.min(...receivers) + 1 - 1 / (2 + variable.scope - minRaw)
+      })
+    })
+
     sourceScopeOf = new Map<number, number>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source.scope]))
     sources.forEach((source) => source.calls.forEach((call) => sourceScopeOf.set((call.result as TypeVar).id, source.scope)))
   }
@@ -458,6 +471,27 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     reach(rootShape.result)
   }
 
+  const ownOf = chain.map((): Array<string> => [])
+
+  // значения, текущие в результат каждого колбэка: как возвращаемые, получают собственную переменную
+  const callbackReach = callbacks.map((callback) => {
+    const found = new Set<number>()
+
+    const walk = (variable: TypeVar) => {
+      for (const belowId of lowerVars.get(variable.id) ?? []) {
+        if (!found.has(belowId)) {
+          found.add(belowId)
+          walk(known.get(belowId) as TypeVar)
+        }
+      }
+    }
+
+    walk(callback.result)
+    found.forEach((id) => reachesResult.add(id))
+
+    return found
+  })
+
   // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const ownerScope = (owner.get(slot) as Shape).source.scope
@@ -502,27 +536,64 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
 
-  const callbackText = (callback: Callback): string => {
-    const params = callback.params.map(({ variable }, i) => `p${i}: ${textOf(baseSources.find((source) => source.key === `c:${variable.id}`) as Source) || 'unknown'}`)
-    const result = callback.result.lowerBounds.every((bound) => bound.kind === 'void') ? 'void' : undefined
+  // собственный тип источника, как он печатается в сигнатуре
+  const sourceTypeText = (source: Source): string => {
+    const depth = source.key.startsWith('p:') ? chain.findIndex((arrow) => arrow.params.some((param) => `p:${param.name}` === source.key)) : -1
 
-    if (result === undefined) {
+    if (depth >= 0) {
+      return chainParamText(depth, chain[depth].params.findIndex((param) => `p:${param.name}` === source.key)).replace(/^[^:]*: /, '')
+    }
+
+    return textOf(source) || 'unknown'
+  }
+
+  // результат колбэка — положительная позиция: union собственных типов значений, текущих в него
+  const sinkParts = (callback: Callback): Array<string> => {
+    const reached = callbackReach[callbacks.indexOf(callback)]
+
+    const parts = [
+      ...baseSources.filter((source) => reached.has(source.variable.id)).map(sourceTypeText),
+      ...results.filter((value) => value.shape !== undefined && value.shape.calls.some((call) => reached.has((call.result as TypeVar).id))).map((value) => resultText(value.shape as Shape)),
+    ]
+
+    if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
+      parts.push('void')
+    }
+
+    if (callback.result.lowerBounds.some((bound) => bound.kind !== 'void' && bound.kind !== 'var')) {
       inFragment = false
     }
 
-    return `((${params.join(', ')}) => ${result ?? 'unknown'})`
+    return parts
+  }
+
+  // место с колбэками: параметры (отрицательная позиция) — пересечение, результат (положительная) — union
+  const callbacksText = (here: ReadonlyArray<Callback>): string => {
+    if (here.some((callback) => callback.params.length !== here[0].params.length)) {
+      inFragment = false
+    }
+
+    const params = here[0].params.map((_, j) => {
+      const texts = Array.from(new Set(here.map((callback) => textOf(baseSources.find((source) => source.key === `c:${callback.params[j].variable.id}`) as Source)).filter((text) => text !== '')))
+
+      return `p${j}: ${texts.length === 0 ? 'unknown' : texts.map((text) => texts.length > 1 && text.includes(' | ') ? `(${text})` : text).join(' & ')}`
+    })
+
+    const results = Array.from(new Set(here.flatMap(sinkParts)))
+
+    return `((${params.join(', ')}) => ${results.length === 0 ? 'unknown' : results.join(' | ')})`
   }
 
   const slotText = (slot: number): string => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
     if (callbacksHere.length > 0) {
-      // колбэк с другими источниками или несколько колбэков в одном месте — пока вне фрагмента
-      if (callbacksHere.length > 1 || everyone.some((value) => value.dests.includes(slot))) {
+      // колбэк вместе с другими источниками в одном месте — пока вне фрагмента
+      if (everyone.some((value) => value.dests.includes(slot))) {
         inFragment = false
       }
 
-      return callbackText(callbacksHere[0])
+      return callbacksText(callbacksHere)
     }
 
     const infer = inferSources(slot)
@@ -672,7 +743,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // источник вывода, текущий ещё и в результат, сам несёт переменную мест: собственная не нужна
     const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
 
-    if (source.parent === undefined && source.scope === 0 && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+    if (source.parent === undefined && (source.scope === 0 || source.key.startsWith('c:')) && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
       const key = `gret:${source.name}`
 
       if (flow === 'boolean') {
@@ -728,7 +799,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
-    if (source.parent === undefined && source.scope === 0 && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
+    if (source.parent === undefined && (source.scope === 0 || source.key.startsWith('c:')) && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
       const key = `gret:${source.name}`
       const closed = parts.filter((part) => !/\$\d/.test(part))
 
@@ -753,10 +824,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return out('arrows')
   }
 
-  const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
-  const ownOf = chain.map((): Array<string> => [])
-
-  const paramTextsOf = chain.map((arrow, depth) => arrow.params.map((param, index) => {
+  const computeParamText = (depth: number, index: number): string => {
+    const param = chain[depth].params[index]
     const source = sources.find((candidate) => candidate.key === `p:${param.name}`) as Source
 
     // источник вывода, текущий ещё и в результат, уже сам несёт переменную мест (его тип и есть она): собственная переменная не нужна
@@ -783,7 +852,33 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     return `${param.name}: ${textOf(source) || 'unknown'}`
-  }))
+  }
+
+  const paramMemo = new Map<string, string>()
+  const paramBusy = new Set<string>()
+
+  const chainParamText = (depth: number, index: number): string => {
+    const key = `${depth}:${index}`
+
+    if (paramBusy.has(key)) {
+      // тип параметра зависит от самого себя через колбэк: вне фрагмента
+      inFragment = false
+
+      return 'unknown'
+    }
+
+    if (!paramMemo.has(key)) {
+      paramBusy.add(key)
+      paramMemo.set(key, computeParamText(depth, index))
+      paramBusy.delete(key)
+    }
+
+    return paramMemo.get(key) as string
+  }
+
+  const paramTextsOf = chain.map((arrow, depth) => arrow.params.map((_, index) => chainParamText(depth, index)))
+
+  const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
 
   if (!inFragment) {
     return out('emit')
@@ -816,8 +911,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   scanLabels(aliasText)
   levelTexts.forEach(scanLabels)
 
-  const envGenerics = envKeys.map(printed)
-  const levelGenerics = chain.map((_, depth) => [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth]])
+  // собственная переменная параметра, упомянутая в типе окружения (результат колбэка), объявляется там же
+  const ownMentioned = (text: string) => mentioned.has((text.match(/\$\d+/) as RegExpMatchArray)[0])
+  const envGenerics = [...envKeys.map(printed), ...ownOf.flatMap((own) => own.filter(ownMentioned))]
+  const levelGenerics = chain.map((_, depth) => [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth].filter((text) => !ownMentioned(text))])
 
   envGenerics.forEach(scanLabels)
   levelGenerics.forEach((generics) => generics.forEach(scanLabels))
