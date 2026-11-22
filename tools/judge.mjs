@@ -61,7 +61,7 @@ export const parseProgram = (source) => {
   const levels = Array.from(match[1].matchAll(/\(([^)]*)\)/g)).map((m) => m[1].split(',').map((s) => s.trim()).filter((s) => s !== ''))
   const body = match[2]
   const params = levels.flat()
-  const locals = Array.from(body.matchAll(/\b(?:let|const) ([a-z])\b/g)).map((m) => m[1])
+  const locals = [...Array.from(body.matchAll(/\b(?:let|const) ([a-z])\b/g)).map((m) => m[1]), ...Array.from(body.matchAll(/\(((?:[a-z], )*[a-z])\) =>/g)).flatMap((m) => m[1].split(', '))]
   const names = Array.from(new Set(Array.from(body.matchAll(/\b[a-z]\b/g)).map((m) => m[0]))).filter((name) => !locals.includes(name))
 
   const arities = callableArities(body)
@@ -143,7 +143,9 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   let state = seed >>> 0
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
-  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)']
+  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)']
+  // функция, принимающая колбэк, обязана описывать его тип (иначе параметры колбэка не выводятся)
+  const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', '((p0: ((p0: unknown) => unknown)) => void)']
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
 
   const typeOf = (name) => {
@@ -158,7 +160,9 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
         return pick(resultTypes)
       }
 
-      const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${pick(paramTypes)}`)
+      const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)
+      const pool = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
+      const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${pick(pool)}`)
 
       return `((${parameters.join(', ')}) => ${build(level + 1)})`
     }
@@ -201,7 +205,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     lines.push('}')
   }
 
-  const errors = errorsOf(lines.join('\n')).map((error) => Number(error.split(':', 1)[0]))
+  const errors = errorsOf(lines.join('\n')).filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
   const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
 
@@ -244,7 +248,7 @@ if (process.argv[1].endsWith('judge.mjs')) {
 
     console.log(counts)
 
-    for (const example of examples.filter((e) => extra === undefined ? e.truth && !e.referenceAccepts : e.extraAccepts === false).slice(0, 3)) {
+    for (const example of examples.filter((e) => extra === undefined ? (e.truth && !e.referenceAccepts) || (!e.truth && e.referenceAccepts) : e.extraAccepts === false).slice(0, 3)) {
       console.log(J(example))
     }
   }

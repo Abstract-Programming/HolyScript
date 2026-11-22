@@ -7,7 +7,7 @@ import { headerOf, sameHeader } from './canon.mjs'
 import { errorsOf } from './tsc.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let')
+const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let' && arg !== '--cb')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
@@ -47,6 +47,21 @@ const generate = () => {
 
   // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
   const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
+  // колбэк: `d((e) => { b(e) })`, параметр колбэка доступен внутри
+  if (process.argv.includes('--cb') && chance(0.7)) {
+    const receivers = names.filter((name) => arity.get(name) === 1 && !statements.some((statement) => statement.includes(`${name}(`) || statement.includes(`(${name}`)))
+
+    if (receivers.length > 0) {
+      names.push('e')
+      arity.set('e', chance(0.2) ? 2 : 1)
+
+      const inner = call(0)
+
+      names.pop()
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((e) => { ${inner} })`)
+    }
+  }
+
   const notCalled = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
 
   if (notCalled.length > 0 && chance(0.25)) {

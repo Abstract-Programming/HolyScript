@@ -38,12 +38,29 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     chain.push(arrow)
   }
 
-  if (arrows.length === 0 || chain.length !== arrows.length) {
+  if (arrows.length === 0 || chain.length === 0) {
     return out('arrows')
   }
 
   const chainVars = chain.map((arrow) => raw.termsTypes.get(arrow) as TypeVar)
   const rootArrow = chainVars[0]
+
+  // колбэки: стрелки вне цепочки; параметры — источники на своих уровнях, а сама стрелка — значение, текущее в место вызова
+  type Callback = { params: Array<{ name: string, variable: TypeVar }>, result: TypeVar, variable: TypeVar }
+
+  const callbacks: Array<Callback> = []
+
+  for (const term of arrows.filter((arrow) => !chain.includes(arrow))) {
+    const variable = raw.termsTypes.get(term) as TypeVar
+    const shape = variable.lowerBounds.length === 1 ? variable.lowerBounds[0] : undefined
+
+    if (shape === undefined || shape.kind !== 'arrow' || shape.result.kind !== 'var' || shape.params.some((param) => param.kind !== 'var') || variable.deeperInputs.length > 0) {
+      return out('arrows')
+    }
+
+    callbacks.push({ params: (term as Extract<Term, { type: 'arrow-expression' }>).params.map((param) => ({ name: param.name, variable: raw.termsTypes.get(param as unknown as Term) as TypeVar })), result: shape.result, variable })
+  }
+
   const paramVarsOf = chain.map((arrow) => arrow.params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar))
 
   // граф: только переменные и стрелки вызова; примитивы и промисы вне фрагмента
@@ -129,6 +146,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const baseSources: Array<Source> = [
     ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, name, scope: 0, variable })),
     ...chain.flatMap((arrow, depth) => arrow.params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: depth + 1, variable: paramVarsOf[depth][i] }))),
+    ...callbacks.flatMap((callback) => callback.params.map(({ name, variable }): Source => ({ calls: [], index: 0, key: `c:${variable.id}`, name, scope: variable.scope - rootArrow.scope, variable }))),
   ]
 
   type Call = Extract<Type, { kind: 'arrow' }>
@@ -479,7 +497,34 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // метка источника вывода — по классу его слотов: источник несёт одну переменную во все места, даже если в месте несколько источников
   const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${labelRoot(slot)}`
 
+  // колбэки, текущие в места
+  const callbacksIn = new Map<number, Array<Callback>>()
+
+  callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
+
+  const callbackText = (callback: Callback): string => {
+    const params = callback.params.map(({ variable }, i) => `p${i}: ${textOf(baseSources.find((source) => source.key === `c:${variable.id}`) as Source) || 'unknown'}`)
+    const result = callback.result.lowerBounds.every((bound) => bound.kind === 'void') ? 'void' : undefined
+
+    if (result === undefined) {
+      inFragment = false
+    }
+
+    return `((${params.join(', ')}) => ${result ?? 'unknown'})`
+  }
+
   const slotText = (slot: number): string => {
+    const callbacksHere = callbacksIn.get(slot) ?? []
+
+    if (callbacksHere.length > 0) {
+      // колбэк с другими источниками или несколько колбэков в одном месте — пока вне фрагмента
+      if (callbacksHere.length > 1 || everyone.some((value) => value.dests.includes(slot))) {
+        inFragment = false
+      }
+
+      return callbackText(callbacksHere[0])
+    }
+
     const infer = inferSources(slot)
 
     return infer.length >= 1 ? infer.map((value) => label(ownLabel(value, slot))).join(' | ') : label(slotLabel(slot))
@@ -701,6 +746,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     return { flow, forms: parts }
+  }
+
+  // колбэк обязан течь в место вызова и не возвращаться
+  if (callbacks.some((callback) => reachesResult.has(callback.variable.id) || !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))) {
+    return out('arrows')
   }
 
   const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
