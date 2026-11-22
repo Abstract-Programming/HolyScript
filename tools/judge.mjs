@@ -61,9 +61,26 @@ export const parseProgram = (source) => {
   const levels = Array.from(match[1].matchAll(/\(([^)]*)\)/g)).map((m) => m[1].split(',').map((s) => s.trim()).filter((s) => s !== ''))
   const body = match[2]
   const params = levels.flat()
-  const names = Array.from(new Set(Array.from(body.matchAll(/\b[a-z]\b/g)).map((m) => m[0])))
+  const locals = Array.from(body.matchAll(/\b(?:let|const) ([a-z])\b/g)).map((m) => m[1])
+  const names = Array.from(new Set(Array.from(body.matchAll(/\b[a-z]\b/g)).map((m) => m[0]))).filter((name) => !locals.includes(name))
 
-  return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities: callableArities(body) }
+  const arities = callableArities(body)
+
+  // вызываемый `let` вызывает каждый присвоенный ему источник
+  for (const local of locals) {
+    const chain = arities.get(local)
+
+    if (chain !== undefined) {
+      for (const assigned of body.matchAll(new RegExp(`\\b${local} = ([a-z])\\s*$`, 'gm'))) {
+        const known = arities.get(assigned[1]) ?? []
+
+        chain.forEach((arity, level) => { known[level] = Math.max(known[level] ?? 0, arity) })
+        arities.set(assigned[1], known)
+      }
+    }
+  }
+
+  return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities }
 }
 
 const asDeclaration = (header, rename) => header
@@ -71,6 +88,47 @@ const asDeclaration = (header, rename) => header
   .replace(/ => \{\s*$/, ' => void')
   .replace(/\$A\b/g, `$${rename}A`)
   .replace(/\$a\b/g, `$${rename}a`)
+
+// `let x = A; x = B` в истине: тип `let` — объединение типов всех присвоенных значений
+const typeOfExpression = (expression) => {
+  const call = /^([a-z])\(.*\)$/.exec(expression.trim())
+
+  if (/^[a-z]$/.test(expression.trim())) {
+    return `typeof ${expression.trim()}`
+  }
+
+  if (call !== null) {
+    return `(typeof ${call[1]} extends (...a: any[]) => infer R ? R : never)`
+  }
+
+  throw new Error(`неподдерживаемое выражение let: ${expression}`)
+}
+
+// чтения `let` идут через функцию: TS сужает тип `let` по присваиваниям, а теория считает его объединением всех источников независимо от порядка
+const annotateLets = (body) => {
+  const lines = body.split('\n')
+  const names = lines.map((line) => /^\s*let ([a-z]) = /.exec(line)).filter((m) => m !== null).map((m) => m[1])
+  const use = (text) => names.reduce((result, name) => result.replace(new RegExp(`\\b${name}\\b`, 'g'), `get_${name}()`), text)
+
+  return lines.map((line) => {
+    const declaration = /^(\s*)let ([a-z]) = (.*)$/.exec(line)
+    const assignment = /^(\s*)([a-z]) = (.*)$/.exec(line)
+
+    if (declaration !== null) {
+      const name = declaration[2]
+      const assigned = lines.map((other) => new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
+      const union = [declaration[3], ...assigned].map(typeOfExpression).join(' | ')
+
+      return `${declaration[1]}let box_${name}: ${union} = ${use(declaration[3])}; const get_${name} = (): ${union} => box_${name}; const set_${name} = (value: ${union}) => { box_${name} = value }`
+    }
+
+    if (assignment !== null && names.includes(assignment[2])) {
+      return `${assignment[1]}set_${assignment[2]}(${use(assignment[3])})`
+    }
+
+    return use(line)
+  }).join('\n')
+}
 
 export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const { levels, body, params, globals, arities } = parseProgram(source)
@@ -123,7 +181,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...body.split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
+    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 

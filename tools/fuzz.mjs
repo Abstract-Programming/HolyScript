@@ -7,7 +7,7 @@ import { headerOf, sameHeader } from './canon.mjs'
 import { errorsOf } from './tsc.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge')
+const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
@@ -30,7 +30,9 @@ const generate = () => {
 
   const params = levelParams.flat()
   const globals = ['g', 'h', 'i', 'j'].slice(0, pick([1, 2, 3, 4]))
-  const names = [...params, ...globals]
+  const plainNames = [...params, ...globals]
+  const withLet = process.argv.includes('--let') && chance(0.6)
+  const names = withLet ? [...plainNames, 'x'] : plainNames
   const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
 
   const call = (depth) => {
@@ -53,6 +55,15 @@ const generate = () => {
 
   if (chance(0.15)) {
     statements.push(`return ${pick(names)}`)
+  }
+
+  // локальный `let`: объявление и присваивания других значений
+  if (withLet) {
+    statements.unshift(`let x = ${pick(plainNames)}`)
+
+    for (let n = Math.floor(random() * 3); n > 0; n--) {
+      statements.splice(1 + Math.floor(random() * statements.length), 0, `x = ${pick(plainNames)}`)
+    }
   }
 
   return { levelParams, statements }
