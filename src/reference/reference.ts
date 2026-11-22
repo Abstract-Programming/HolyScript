@@ -297,12 +297,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
   const primitiveFlow = new Map<ReadonlyArray<TypeVar>, boolean>()
 
-  const destinations = (starts: ReadonlyArray<TypeVar>, resultStarts = false): Array<number> => {
+  const destinations = (starts: ReadonlyArray<TypeVar>): Array<number> => {
     const seen = new Set<number>()
     const found = new Set<number>()
     let primitive = false
 
-    const visit = (variable: TypeVar, top: boolean) => {
+    const visit = (variable: TypeVar) => {
       primitive ||= variable.upperBounds.some((bound) => bound.kind === 'boolean')
 
       for (const bound of variable.upperBounds) {
@@ -321,13 +321,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
           if (slotClasses.has(find(next.id))) {
             found.add(find(next.id))
           } else {
-            visit(next, false)
+            visit(next)
           }
         }
       }
     }
 
-    starts.forEach((start) => visit(start, true))
+    starts.forEach((start) => visit(start))
     primitiveFlow.set(starts, primitive)
 
     return Array.from(found)
@@ -406,7 +406,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const resultValue = (shape: Shape): Value => {
     const starts = shape.calls.map((call) => call.result as TypeVar)
-    const dests = sorted(destinations(starts, true))
+    const dests = sorted(destinations(starts))
 
     return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: shape.source.scope, shape, source: shape.source }
   }
@@ -624,13 +624,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const flow = flowText(value)
 
     // глобал, который ещё и возвращается: течёт дальше как собственная переменная, ограниченная местами (правило 4)
-    if (source.parent === undefined && source.scope === 0 && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+    // источник вывода, текущий ещё и в результат, сам несёт переменную мест: собственная не нужна
+    const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
+
+    if (source.parent === undefined && source.scope === 0 && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
       const key = `gret:${source.name}`
 
       if (flow === 'boolean') {
         primitiveBounded.add(key)
       } else if (flow !== undefined) {
-        inFragment = false
+        bounds.set(key, value.dests)
       }
 
       return { flow: label(key), forms: [] }
@@ -680,12 +683,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
-    if (source.parent === undefined && source.scope === 0 && reachesResult.has(source.variable.id) && parts.length > 0) {
+    if (source.parent === undefined && source.scope === 0 && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
       const key = `gret:${source.name}`
       const closed = parts.filter((part) => !/\$\d/.test(part))
 
-      if (flow !== undefined) {
-        inFragment = false
+      if (flow === 'boolean') {
+        primitiveBounded.add(key)
+      } else if (flow !== undefined) {
+        bounds.set(key, value.dests)
       }
 
       if (closed.length > 0) {
@@ -752,18 +757,34 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const levelOf = (key: string) => Math.max(0, levelTexts.findIndex((text) => text.includes(`${label(key)}`) && new RegExp(`\\${label(key)}(?!\\d)`).test(text)))
   const arrowKeys = allKeys.filter((key) => !mentioned.has(label(key)))
 
+  // нумерация переменных — по порядку первого появления в теле (псевдоним, затем параметры стрелок); только в границах — после, в порядке появления
+  const numbering = new Map<string, number>()
+  const scanLabels = (text: string) => (text.match(/\$\d+/g) ?? []).forEach((token) => void (numbering.has(token) || numbering.set(token, numbering.size + 1)))
+  const rank = (text: string) => numbering.get((text.match(/\$\d+/) as RegExpMatchArray)[0]) as number
+  const renumber = (text: string) => text.replace(/\$\d+/g, (token) => `$${numbering.get(token)}`)
+
+  scanLabels(aliasText)
+  levelTexts.forEach(scanLabels)
+
+  const envGenerics = envKeys.map(printed)
+  const levelGenerics = chain.map((_, depth) => [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth]])
+
+  envGenerics.forEach(scanLabels)
+  levelGenerics.forEach((generics) => generics.forEach(scanLabels))
+
   const levels = chain.map((_, depth) => {
-    const generics = [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth]]
+    const generics = levelGenerics[depth].toSorted((x, y) => rank(x) - rank(y))
 
     return `${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${levelTexts[depth]}) => `
   }).join('')
 
   if (globals.length === 0) {
-    return `export const $a = ${levels}{`
+    return renumber(`export const $a = ${levels}{`)
   }
 
-  const header = envKeys.length > 0 ? `<${envKeys.map(printed).join(', ')}>` : ''
-  const envArgs = envKeys.length > 0 ? `<${envKeys.map(label).join(', ')}>` : ''
+  const sortedEnv = envGenerics.toSorted((x, y) => rank(x) - rank(y))
+  const header = sortedEnv.length > 0 ? `<${sortedEnv.join(', ')}>` : ''
+  const envArgs = sortedEnv.length > 0 ? `<${sortedEnv.map((text) => (text.match(/\$\d+/) as RegExpMatchArray)[0]).join(', ')}>` : ''
 
-  return `export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`
+  return renumber(`export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`)
 }
