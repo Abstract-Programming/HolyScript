@@ -499,7 +499,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const ownerScope = (owner.get(slot) as Shape).source.scope
 
-    return value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
+    const mode = value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
+
+    // результат вызова в месте, куда течёт и параметр колбэка (тип которого задан окружением), проверять не на чем: он — сама переменная места
+    if (mode === 'check' && value.shape !== undefined && values.some((other) => other.source.key.startsWith('c:') && other.dests.includes(slot))) {
+      return 'plain'
+    }
+
+    return mode
   }
 
   const everyone = [...values, ...results]
