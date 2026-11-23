@@ -538,7 +538,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const ownOf = chain.map((): Array<string> => [])
 
-  // значения, текущие в результат каждого колбэка: как возвращаемые, получают собственную переменную
+  // значения, текущие в результат каждого колбэка: слот результата — переменная, выводимая из объявления получателя; значение проверяется на ней (в `void` принимается любое)
+  const sinkReach = new Map<number, number>()
   const callbackReach = callbacks.map((callback) => {
     const found = new Set<number>()
 
@@ -552,7 +553,15 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     walk(callback.result)
-    found.forEach((id) => reachesResult.add(id))
+
+    // параметр колбэка, текущий в результат, ведёт себя как возвращаемый; остальные значения — проверки на переменной результата колбэка (sinkReach)
+    found.forEach((id) => {
+      if (baseSources.some((source) => source.key.startsWith('c:') && source.variable.id === id)) {
+        reachesResult.add(id)
+      } else if (!sinkReach.has(id)) {
+        sinkReach.set(id, callbacks.indexOf(callback))
+      }
+    })
 
     return found
   })
@@ -618,9 +627,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const sinkParts = (callback: Callback): Array<string> => {
     const reached = callbackReach[callbacks.indexOf(callback)]
 
+    const index = callbacks.indexOf(callback)
+    const reachedSources = baseSources.filter((source) => reached.has(source.variable.id))
+    const reachedResults = results.filter((value) => value.shape !== undefined && value.shape.calls.some((call) => reached.has((call.result as TypeVar).id)))
+
     const parts = [
-      ...baseSources.filter((source) => reached.has(source.variable.id)).map(sourceTypeText),
-      ...results.filter((value) => value.shape !== undefined && value.shape.calls.some((call) => reached.has((call.result as TypeVar).id))).map((value) => resultText(value.shape as Shape)),
+      ...reachedSources.filter((source) => source.key.startsWith('c:')).map(sourceTypeText),
+      ...(reachedSources.some((source) => !source.key.startsWith('c:')) || reachedResults.length > 0 ? [label(`snk:${index}`)] : []),
     ]
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
@@ -757,7 +770,25 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return `((${params}) => ${innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`)})`
   }
 
+  // значение, текущее в результат колбэка, проверяется на переменной результата; `void` принимает любое значение, поэтому переменная не вносит ограничения
+  const sinkCheck = (index: number) => `(${label(`snk:${index}`)} extends void ? unknown : ${label(`snk:${index}`)})`
+
   const resultText = (shape: Shape): string => {
+    const base = resultTextBase(shape)
+    const index = shape.calls.map((call) => sinkReach.get((call.result as TypeVar).id)).find((found) => found !== undefined)
+
+    if (index === undefined) {
+      return base
+    }
+
+    if (derivedOf.has(shape)) {
+      inFragment = false
+    }
+
+    return base === 'unknown' ? sinkCheck(index) : `${base} & ${sinkCheck(index)}`
+  }
+
+  const resultTextBase = (shape: Shape): string => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
     const derived = derivedOf.get(shape)
 
@@ -802,6 +833,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   // поток значения (места) и его формы раздельно
   const textPartsOf = (source: Source): { flow: string | undefined, forms: Array<string> } => {
+    const base = ownPartsOf(source)
+    const index = source.parent === undefined ? sinkReach.get(source.variable.id) : undefined
+
+    return index === undefined ? base : { flow: [...(base.flow === undefined ? [] : [base.flow]), sinkCheck(index)].join(' & '), forms: base.forms }
+  }
+
+  const ownPartsOf = (source: Source): { flow: string | undefined, forms: Array<string> } => {
     const value = source.parent === undefined ? values[source.index] : results.find((candidate) => candidate.shape === source.parent) as Value
     const parts: Array<string> = []
     const flow = flowText(value)

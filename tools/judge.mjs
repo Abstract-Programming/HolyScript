@@ -145,9 +145,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const pick = (items) => items[Math.floor(random() * items.length)]
   const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)']
   // функция, принимающая колбэк, обязана описывать его тип (иначе параметры колбэка не выводятся)
-  // колбэк, возвращающий значение, в `void`-позицию принимается TS, но переменная результата выводится как `void` и отвергает значение: известная дыра (void)
-  const valueCallbacks = /\((?:[a-z], )*[a-z]\) => [^{\s]/.test(body)
-  const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(valueCallbacks ? [] : ['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
+  const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
 
   const typeOf = (name) => {
