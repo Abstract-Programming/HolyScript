@@ -568,7 +568,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     reach(rootShape.result)
   }
 
-  const ownOf = chain.map((): Array<string> => [])
 
   // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, (owner.get(slot) as Shape).source)
@@ -815,6 +814,24 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return returned ? label(`ret:${shape.source.key}:${shape.index}`) : 'unknown'
   }
 
+  // значение, которому нужно имя (возвращается): собственная переменная, ограниченная местами и замкнутой формой;
+  // открытая форма остаётся пересечением — TS выводит её переменные из самого значения, но не из границы `extends`
+  const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
+    const closed = forms.filter((form) => !/\$\d/.test(form))
+
+    if (flow === 'boolean') {
+      primitiveBounded.add(key)
+    } else if (flow !== undefined) {
+      bounds.set(key, value.dests)
+    }
+
+    if (closed.length > 0) {
+      extendsText.set(key, closed.join(' & '))
+    }
+
+    return { flow: label(key), forms: forms.filter((form) => /\$\d/.test(form)) }
+  }
+
   const textOf = (source: Source): string => {
     const { flow, forms } = textPartsOf(source)
 
@@ -832,15 +849,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
 
     if (source.parent === undefined && source.home === 'type' && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
-      const key = `gret:${source.name}`
-
-      if (flow === 'boolean') {
-        primitiveBounded.add(key)
-      } else if (flow !== undefined) {
-        bounds.set(key, value.dests)
-      }
-
-      return { flow: label(key), forms: [] }
+      return named(`gret:${source.name}`, value, flow, [])
     }
 
     for (const shape of shapesOf.get(source) ?? []) {
@@ -888,20 +897,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
     if (source.parent === undefined && source.home === 'type' && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
-      const key = `gret:${source.name}`
-      const closed = parts.filter((part) => !/\$\d/.test(part))
-
-      if (flow === 'boolean') {
-        primitiveBounded.add(key)
-      } else if (flow !== undefined) {
-        bounds.set(key, value.dests)
-      }
-
-      if (closed.length > 0) {
-        extendsText.set(key, closed.join(' & '))
-      }
-
-      return { flow: label(key), forms: parts.filter((part) => /\$\d/.test(part)) }
+      return named(`gret:${source.name}`, value, flow, parts)
     }
 
     return { flow, forms: parts }
@@ -920,23 +916,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const carries = values[source.index].dests.some((slot) => modeOf(values[source.index], slot) === 'infer')
 
     if (reachesResult.has(paramVarsOf[depth][index].id) && !carries) {
-      const generic = label(`own:${param.name}`)
+      const value = values[source.index]
+      const parts = (shapesOf.get(source)?.length ?? 0) > 0 ? textPartsOf(source) : { flow: flowText(value), forms: [] }
+      const { flow, forms } = named(`own:${param.name}`, value, parts.flow, parts.forms)
 
-      // возвращаемый источник с формой: собственная переменная ограничена местами и замкнутой формой, открытая форма остаётся пересечением
-      if ((shapesOf.get(source)?.length ?? 0) > 0) {
-        const { flow, forms } = textPartsOf(source)
-        const bound = [...forms.filter((form) => !/\$\d/.test(form)), ...(flow === undefined ? [] : [flow])]
-
-        ownOf[depth].push(bound.length > 0 ? `${generic} extends ${bound.join(' & ')}` : generic)
-
-        return `${param.name}: ${[...forms.filter((form) => /\$\d/.test(form)), generic].join(' & ')}`
-      }
-
-      const flow = flowText(values[source.index])
-
-      ownOf[depth].push(flow === undefined ? generic : `${generic} extends ${flow}`)
-
-      return `${param.name}: ${generic}`
+      return `${param.name}: ${[...forms, flow].join(' & ')}`
     }
 
     return `${param.name}: ${textOf(source) || 'unknown'}`
@@ -977,12 +961,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const printed = (key: string) => {
     const base = label(key)
-    const limit = [...(bounds.get(key) ?? []).map(requirement), ...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : [])]
+    const limit = [...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : []), ...(bounds.get(key) ?? []).map(requirement)]
 
     return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
   }
 
-  const allKeys = Array.from(names.keys()).filter((key) => !key.startsWith('own:'))
+  const allKeys = Array.from(names.keys())
   const envKeys = allKeys.filter((key) => mentioned.has(label(key)))
 
   // generic значения объявляется на стрелке, в параметрах которой он упомянут первым
@@ -999,10 +983,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   scanLabels(aliasText)
   levelTexts.forEach(scanLabels)
 
-  // собственная переменная параметра, упомянутая в типе окружения (результат колбэка), объявляется там же
-  const ownMentioned = (text: string) => mentioned.has((text.match(/\$\d+/) as RegExpMatchArray)[0])
-  const envGenerics = [...envKeys.map(printed), ...ownOf.flatMap((own) => own.filter(ownMentioned))]
-  const levelGenerics = chain.map((_, depth) => [...arrowKeys.filter((key) => levelOf(key) === depth).map(printed), ...ownOf[depth].filter((text) => !ownMentioned(text))])
+  const envGenerics = envKeys.map(printed)
+  const levelGenerics = chain.map((_, depth) => arrowKeys.filter((key) => levelOf(key) === depth).map(printed))
 
   envGenerics.forEach(scanLabels)
   levelGenerics.forEach((generics) => generics.forEach(scanLabels))
