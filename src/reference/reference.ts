@@ -139,7 +139,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // источники
-  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, parent?: Shape, scope: number, variable: TypeVar }
+  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, epoch?: number, parent?: Shape, scope: number, variable: TypeVar }
 
   const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
 
@@ -311,8 +311,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     slotClasses = new Set(owner.keys())
 
-    // параметры колбэка лежат строго после получателя и до следующего уровня стрелок (тип лямбды определяется получателем, а не глубиной тела); вложенные лямбды — позже внешних
-    const minRaw = Math.min(...callbacks.flatMap((callback) => callback.params.map(({ variable }) => variable.scope)))
+    // область = (уровень получателя, эпоха): тип параметра колбэка определяется получателем, то есть после его объявления, но до объявлений следующего уровня;
+    // эпоха — вложенность лямбды (внутренняя существует только в теле внешней, поэтому позже); порядок лексикографический, числом: уровень + эпоха/(число эпох + 1)
+    const rawScopes = Array.from(new Set(callbacks.flatMap((callback) => callback.params.map(({ variable }) => variable.scope)))).toSorted((x, y) => x - y)
 
     callbacks.forEach((callback) => {
       const receivers = destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [(owner.get(slot) as Shape).source.scope] : [])
@@ -320,7 +321,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       callback.params.forEach(({ variable }) => {
         const source = baseSources.find((candidate) => candidate.key === `c:${variable.id}`) as Source
 
-        source.scope = receivers.length === 0 ? variable.scope - rootArrow.scope : Math.min(...receivers) + 1 - 1 / (2 + variable.scope - minRaw)
+        if (receivers.length === 0) {
+          source.scope = variable.scope - rootArrow.scope
+        } else {
+          source.epoch = rawScopes.indexOf(variable.scope) + 1
+          source.scope = Math.floor(Math.min(...receivers)) + source.epoch / (rawScopes.length + 1)
+        }
       })
     })
 
@@ -505,7 +511,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const everyone = [...values, ...results]
 
   // значение, тип которого печатается в алиасе окружения без `NoInfer` (источник вывода, параметр колбэка окружения), вносит кандидата в переменную места
-  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && (modeOf(value, slot) === 'infer' || value.source.key.startsWith('c:'))
+  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && (modeOf(value, slot) === 'infer' || (value.source.epoch ?? 0) > 0)
 
   // у места несколько объявляющих позиций: переменная — соединение их типов, а не тип входа владельца; результат тогда только ограничен ею сверху
   const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => declaredInAlias(other, slot)))
