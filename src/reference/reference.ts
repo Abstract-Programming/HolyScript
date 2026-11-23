@@ -505,13 +505,24 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const ownerScope = (owner.get(slot) as Shape).source.scope
 
-    return value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
+    const level = Math.floor(value.scope)
+    const ownerLevel = Math.floor(ownerScope)
+
+    if (level !== ownerLevel) {
+      return level < ownerLevel ? 'infer' : 'plain'
+    }
+
+    // один уровень: эпоха разделяет только выведенные внутри колбэков типы; значение, определённое позже объявления владельца-глобала, проверяется на нём
+    const epoch = value.scope - level
+    const ownerEpoch = ownerScope - ownerLevel
+
+    return epoch < ownerEpoch ? 'infer' : epoch > ownerEpoch && ownerEpoch > 0 ? 'plain' : 'check'
   }
 
   const everyone = [...values, ...results]
 
   // значение, тип которого печатается в алиасе окружения без `NoInfer` (источник вывода, параметр колбэка окружения), вносит кандидата в переменную места
-  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && (modeOf(value, slot) === 'infer' || (value.source.epoch ?? 0) > 0)
+  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && modeOf(value, slot) === 'infer'
 
   // у места несколько объявляющих позиций: переменная — соединение их типов, а не тип входа владельца; результат тогда только ограничен ею сверху
   const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => declaredInAlias(other, slot)))
