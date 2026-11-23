@@ -46,7 +46,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const rootArrow = chainVars[0]
 
   // колбэки: стрелки вне цепочки; параметры — источники на своих уровнях, а сама стрелка — значение, текущее в место вызова
-  type Callback = { params: Array<{ name: string, variable: TypeVar }>, result: TypeVar, variable: TypeVar }
+  type Callback = { params: Array<{ name: string, variable: TypeVar }>, result: TypeVar, term: Term, variable: TypeVar }
 
   const callbacks: Array<Callback> = []
 
@@ -58,7 +58,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       return out('arrows')
     }
 
-    callbacks.push({ params: (term as Extract<Term, { type: 'arrow-expression' }>).params.map((param) => ({ name: param.name, variable: raw.termsTypes.get(param as unknown as Term) as TypeVar })), result: shape.result, variable })
+    callbacks.push({ term, params: (term as Extract<Term, { type: 'arrow-expression' }>).params.map((param) => ({ name: param.name, variable: raw.termsTypes.get(param as unknown as Term) as TypeVar })), result: shape.result, variable })
   }
 
   const paramVarsOf = chain.map((arrow) => arrow.params.map((param) => raw.termsTypes.get(param as unknown as Term) as TypeVar))
@@ -139,7 +139,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // источники
-  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, epoch?: number, parent?: Shape, scope: number, variable: TypeVar }
+  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, above?: Set<string>, parent?: Shape, scope: number, variable: TypeVar }
 
   const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
 
@@ -241,13 +241,44 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const find = (id: number): number => parent.get(id) === undefined || parent.get(id) === id ? id : (parent.set(id, find(parent.get(id) as number)), parent.get(id) as number)
   const union = (a: number, b: number) => void parent.set(find(a), find(b))
 
+  const contains = (root: unknown, target: unknown, seen = new Set<unknown>()): boolean => {
+    if (root === target) {
+      return true
+    }
+
+    if (typeof root !== 'object' || root === null || seen.has(root)) {
+      return false
+    }
+
+    seen.add(root)
+
+    return Object.values(root).some((child) => contains(child, target, seen))
+  }
+
+  // порядок источников относителен: уровень (глубина стрелки, где печатается тип) и вложенность объявлений на одном уровне;
+  // источник раньше другого, если тот лежит внутри его объявления (тип получателя, тело лямбды); несвязанные на одном уровне проверяют друг друга
+  const relation = (value: Source, place: Source): 'check' | 'infer' | 'plain' => {
+    const valueRoot = value.parent === undefined ? value : (function up(source: Source): Source { return source.parent === undefined ? source : up(source.parent.source) })(value)
+    const placeRoot = place.parent === undefined ? place : (function up(source: Source): Source { return source.parent === undefined ? source : up(source.parent.source) })(place)
+
+    if (value.scope !== place.scope) {
+      return value.scope < place.scope ? 'infer' : 'plain'
+    }
+
+    if (placeRoot.above?.has(valueRoot.key)) {
+      return 'infer'
+    }
+
+    return valueRoot.above?.has(placeRoot.key) ? 'plain' : 'check'
+  }
+
   let sources = baseSources
   let groups = new Map<Call, number>()
   const derivedOf = new Map<Shape, Source>()
   let shapesOf = new Map<Source, Array<Shape>>()
   let owner = new Map<number, Shape>()
   let slotClasses = new Set<number>()
-  let sourceScopeOf = new Map<number, number>()
+  let sourceOfVar = new Map<number, Source>()
 
   const callsOfResults = (calls: ReadonlyArray<Call>): Array<Call> => callsReaching(calls.map((call) => call.result as TypeVar))
 
@@ -311,27 +342,51 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     slotClasses = new Set(owner.keys())
 
-    // область = (уровень получателя, эпоха): тип параметра колбэка определяется получателем, то есть после его объявления, но до объявлений следующего уровня;
-    // эпоха — вложенность лямбды (внутренняя существует только в теле внешней, поэтому позже); порядок лексикографический, числом: уровень + эпоха/(число эпох + 1)
-    const rawScopes = Array.from(new Set(callbacks.flatMap((callback) => callback.params.map(({ variable }) => variable.scope)))).toSorted((x, y) => x - y)
+    // уровень параметра колбэка — уровень получателя; «раньше» — по вложенности объявлений (см. relation), а не по числу
+    const rootOf = (source: Source): Source => source.parent === undefined ? source : rootOf(source.parent.source)
+    const byKey = new Map(baseSources.map((source) => [source.key, source]))
+    const callbackOf = (source: Source) => callbacks.find((callback) => callback.params.some(({ variable }) => `c:${variable.id}` === source.key))
+    const aboveOf = (source: Source, busy = new Set<string>()): Set<string> => {
+      if (source.above !== undefined) {
+        return source.above
+      }
 
-    callbacks.forEach((callback) => {
+      const found = new Set<string>()
+      const callback = callbackOf(source)
+
+      if (callback !== undefined && !busy.has(source.key)) {
+        busy.add(source.key)
+
+        // получатель: объявление, внутри которого лежит тип параметра; и лямбды, в теле которых лежит эта лямбда
+        const holders = [
+          ...destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [rootOf((owner.get(slot) as Shape).source)] : []),
+          ...callbacks.filter((other) => other !== callback && contains(other.term, callback.term)).flatMap((other) => other.params.map(({ variable }) => byKey.get(`c:${variable.id}`) as Source))
+        ]
+
+        holders.forEach((holder) => {
+          found.add(holder.key)
+          aboveOf(holder, busy).forEach((key) => found.add(key))
+        })
+      }
+
+      return found
+    }
+
+    for (const source of baseSources) {
+      const callback = callbackOf(source)
+
+      if (callback === undefined) {
+        continue
+      }
+
       const receivers = destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [(owner.get(slot) as Shape).source.scope] : [])
 
-      callback.params.forEach(({ variable }) => {
-        const source = baseSources.find((candidate) => candidate.key === `c:${variable.id}`) as Source
+      source.scope = receivers.length === 0 ? source.variable.scope - rootArrow.scope : Math.min(...receivers)
+      source.above = aboveOf(source)
+    }
 
-        if (receivers.length === 0) {
-          source.scope = variable.scope - rootArrow.scope
-        } else {
-          source.epoch = rawScopes.indexOf(variable.scope) + 1
-          source.scope = Math.floor(Math.min(...receivers)) + source.epoch / (rawScopes.length + 1)
-        }
-      })
-    })
-
-    sourceScopeOf = new Map<number, number>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source.scope]))
-    sources.forEach((source) => source.calls.forEach((call) => sourceScopeOf.set((call.result as TypeVar).id, source.scope)))
+    sourceOfVar = new Map<number, Source>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source]))
+    sources.forEach((source) => source.calls.forEach((call) => sourceOfVar.set((call.result as TypeVar).id, source)))
   }
 
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
@@ -374,18 +429,18 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // откуда течёт значение в место вызова: области источников (через цепочки переменных)
-  const originScopes = (id: number, seen = new Set<number>()): Array<number> => Array.from(lowerVars.get(id) ?? []).flatMap((below) => {
+  const originSources = (id: number, seen = new Set<number>()): Array<Source> => Array.from(lowerVars.get(id) ?? []).flatMap((below) => {
     if (seen.has(below)) {
       return []
     }
 
     seen.add(below)
 
-    return sourceScopeOf.has(below) ? [sourceScopeOf.get(below) as number] : originScopes(below, seen)
+    return sourceOfVar.has(below) ? [sourceOfVar.get(below) as Source] : originSources(below, seen)
   })
 
-  // вызовы с разным набором мест, получающих источник вывода (из более ранней области), — разные перегрузки
-  const modesOf = (call: Call, source: Source) => call.params.map((param) => originScopes((param as TypeVar).id).some((scope) => scope < source.scope) ? 'i' : '-').join('')
+  // вызовы с разным набором мест, получающих источник вывода (из более раннего источника), — разные перегрузки
+  const modesOf = (call: Call, source: Source) => call.params.map((param) => originSources((param as TypeVar).id).some((origin) => relation(origin, source) === 'infer') ? 'i' : '-').join('')
 
   let converged = false
 
@@ -502,22 +557,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   })
 
   // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
-  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
-    const ownerScope = (owner.get(slot) as Shape).source.scope
-
-    const level = Math.floor(value.scope)
-    const ownerLevel = Math.floor(ownerScope)
-
-    if (level !== ownerLevel) {
-      return level < ownerLevel ? 'infer' : 'plain'
-    }
-
-    // один уровень: эпоха разделяет только выведенные внутри колбэков типы; значение, определённое позже объявления владельца-глобала, проверяется на нём
-    const epoch = value.scope - level
-    const ownerEpoch = ownerScope - ownerLevel
-
-    return epoch < ownerEpoch ? 'infer' : epoch > ownerEpoch && ownerEpoch > 0 ? 'plain' : 'check'
-  }
+  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, (owner.get(slot) as Shape).source)
 
   const everyone = [...values, ...results]
 
