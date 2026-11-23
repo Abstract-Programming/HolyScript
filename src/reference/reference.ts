@@ -139,14 +139,15 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // источники
-  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, above?: Set<string>, parent?: Shape, scope: number, variable: TypeVar }
+  // home: где печатается тип источника — в параметрах стрелки или внутри объявленного типа (глобал, параметр колбэка)
+  type Source = { calls: Array<Extract<Type, { kind: 'arrow' }>>, index: number, key: string, name: string, above?: Set<string>, home: 'arrow' | 'type', parent?: Shape, scope: number, variable: TypeVar }
 
   const globals = Array.from(raw.globalsTypes).toSorted(([x], [y]) => x.localeCompare(y))
 
   const baseSources: Array<Source> = [
-    ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, name, scope: 0, variable })),
-    ...chain.flatMap((arrow, depth) => arrow.params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, name: param.name, scope: depth + 1, variable: paramVarsOf[depth][i] }))),
-    ...callbacks.flatMap((callback) => callback.params.map(({ name, variable }): Source => ({ calls: [], index: 0, key: `c:${variable.id}`, name, scope: variable.scope - rootArrow.scope, variable }))),
+    ...globals.map(([name, variable]): Source => ({ calls: [], index: 0, key: `g:${name}`, home: 'type', name, scope: 0, variable })),
+    ...chain.flatMap((arrow, depth) => arrow.params.map((param, i): Source => ({ calls: [], index: 0, key: `p:${param.name}`, home: 'arrow', name: param.name, scope: depth + 1, variable: paramVarsOf[depth][i] }))),
+    ...callbacks.flatMap((callback) => callback.params.map(({ name, variable }): Source => ({ calls: [], index: 0, key: `c:${variable.id}`, home: 'type', name, scope: variable.scope - rootArrow.scope, variable }))),
   ]
 
   type Call = Extract<Type, { kind: 'arrow' }>
@@ -320,7 +321,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
         const calls = callsOfResults(shape.calls)
 
         if (calls.length > 0) {
-          const derived: Source = { calls, index: sources.length, key: `d:${source.key}:${shape.index}`, name: '', parent: shape, scope: source.scope, variable: shape.calls[0].result as TypeVar }
+          const derived: Source = { calls, index: sources.length, key: `d:${source.key}:${shape.index}`, home: source.home, name: '', parent: shape, scope: source.scope, variable: shape.calls[0].result as TypeVar }
 
           if (!validCalls(calls)) {
             inFragment = false
@@ -809,7 +810,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // источник вывода, текущий ещё и в результат, сам несёт переменную мест: собственная не нужна
     const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
 
-    if (source.parent === undefined && (source.scope === 0 || source.key.startsWith('c:')) && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+    if (source.parent === undefined && source.home === 'type' && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
       const key = `gret:${source.name}`
 
       if (flow === 'boolean') {
@@ -865,7 +866,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
-    if (source.parent === undefined && (source.scope === 0 || source.key.startsWith('c:')) && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
+    if (source.parent === undefined && source.home === 'type' && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
       const key = `gret:${source.name}`
       const closed = parts.filter((part) => !/\$\d/.test(part))
 
