@@ -511,6 +511,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const everyone = [...values, ...results]
 
+  // место, куда течёт и параметр колбэка: тип места задан окружением
+  const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => other.source.key.startsWith('c:') && other.dests.includes(slot)))
+
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
@@ -719,7 +722,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     if (text !== undefined && !(returned && value.dests.length === 0)) {
       // результат, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами (правило 4);
       // источник вывода уже несёт переменную мест
-      if (returned && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
+      if ((returned || sharesCallbackSlot(value)) && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
         const key = `ret:${shape.source.key}:${shape.index}`
 
         bounds.set(key, value.dests)
