@@ -680,8 +680,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   /** Часть типа значения: куда оно течёт (без формы) */
   // в слот текут только значения, обязанные быть примитивом
   const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
-  // одна переменная-требование на слот: значения с примитивом в одном слоте делят перегрузку
-  const demandKey = (slot: number) => `${slotLabel(slot)}:p`
 
   // требование места: переменная слота; для результата колбэка `void` принимает любое значение, поэтому требование не вносит кандидата
   const requirement = (slot: number): string => {
@@ -726,7 +724,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       } else {
         for (const slot of [...plain, ...checks]) {
           if (!sharesSlot(slot)) {
-            primitiveBounded.add(demandKey(slot))
+            // в слот текут и другие значения: граница сузила бы их, примитив — замкнутая форма значения (`boolean & $1`)
           } else if (inferSources(slot).length > 0) {
             inFragment = false
           } else {
@@ -736,10 +734,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       }
     }
 
-    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(slot)) : sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
+    const mixed = value.primitive && [...plain, ...checks].some((slot) => !sharesSlot(slot))
+    const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
+    const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
 
     if (plain.length > 0) {
-      return plain.map(textFor).join(' & ')
+      return withForm(plain.map(textFor).join(' & '))
     }
 
     if (carried.length > 0) {
@@ -751,7 +751,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
     const checkParts = [...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []), ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement)]
 
-    return checkParts.length > 0 ? checkParts.join(' & ') : value.primitive ? 'boolean' : undefined
+    return checkParts.length > 0 ? withForm(checkParts.join(' & ')) : value.primitive ? 'boolean' : undefined
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
@@ -884,13 +884,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
             parts.push(`((${slotsOf}) => ${result})`)
           }
         })
-
-        // значение с примитивом в общем слоте: перегрузка, где слот заменён его переменной с границей-примитивом
-        if (everyone.some((candidate) => candidate.primitive && candidate.dests.includes(slot) && !sharesSlot(slot) && modeOf(candidate, slot) !== 'infer')) {
-          const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? label(demandKey(slot)) : slotText(other)}`).join(', ')
-
-          parts.push(`((${slotsOf}) => ${result})`)
-        }
       })
     }
 
