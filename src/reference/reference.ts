@@ -499,20 +499,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const ownerScope = (owner.get(slot) as Shape).source.scope
 
-    const mode = value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
-
-    // результат вызова в месте, куда течёт и параметр колбэка (тип которого задан окружением), проверять не на чем: он — сама переменная места
-    if (mode === 'check' && value.shape !== undefined && values.some((other) => other.source.key.startsWith('c:') && other.dests.includes(slot))) {
-      return 'plain'
-    }
-
-    return mode
+    return value.scope < ownerScope ? 'infer' : value.scope > ownerScope ? 'plain' : 'check'
   }
 
   const everyone = [...values, ...results]
 
-  // место, куда течёт и параметр колбэка: тип места задан окружением
-  const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => other.source.key.startsWith('c:') && other.dests.includes(slot)))
+  // значение, тип которого печатается в алиасе окружения без `NoInfer` (источник вывода, параметр колбэка окружения), вносит кандидата в переменную места
+  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && (modeOf(value, slot) === 'infer' || value.source.key.startsWith('c:'))
+
+  // у места несколько объявляющих позиций: переменная — соединение их типов, а не тип входа владельца; результат тогда только ограничен ею сверху
+  const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => declaredInAlias(other, slot)))
 
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
