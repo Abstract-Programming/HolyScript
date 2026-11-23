@@ -708,10 +708,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       }
     }
 
-    if ((carried.length > 0 ? 1 : 0) + (checks.length > 0 && carried.length === 0 ? 1 : 0) + (plain.length > 0 ? 1 : 0) > 1) {
-      inFragment = false
-    }
-
     // примитив-место: если все значения, текущие в слот, обязаны быть примитивом, это граница переменной слота (`$1 extends boolean`);
     // иначе граница сузила бы остальных — значение получает собственную перегрузку-требование владельца слота со свежей переменной `$n extends boolean`
     if (value.primitive && value.dests.length > 0) {
@@ -738,20 +734,23 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
     const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
 
-    if (plain.length > 0) {
-      return withForm(plain.map(textFor).join(' & '))
-    }
-
+    // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
-      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks]))
+      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks, ...plain]))
 
       return Array.from(new Set(carried)).map(label).join(' & ')
     }
 
+    // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
-    const checkParts = [...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []), ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement)]
 
-    return checkParts.length > 0 ? withForm(checkParts.join(' & ')) : value.primitive ? 'boolean' : undefined
+    const parts = [
+      ...plain.map(textFor),
+      ...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement),
+    ]
+
+    return parts.length > 0 ? withForm(parts.join(' & ')) : value.primitive ? 'boolean' : undefined
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
