@@ -258,9 +258,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   // порядок источников относителен: уровень (глубина стрелки, где печатается тип) и вложенность объявлений на одном уровне;
   // источник раньше другого, если тот лежит внутри его объявления (тип получателя, тело лямбды); несвязанные на одном уровне проверяют друг друга
+  const rootSource = (source: Source): Source => source.parent === undefined ? source : rootSource(source.parent.source)
+
   const relation = (value: Source, place: Source): 'check' | 'infer' | 'plain' => {
-    const valueRoot = value.parent === undefined ? value : (function up(source: Source): Source { return source.parent === undefined ? source : up(source.parent.source) })(value)
-    const placeRoot = place.parent === undefined ? place : (function up(source: Source): Source { return source.parent === undefined ? source : up(source.parent.source) })(place)
+    const valueRoot = rootSource(value)
+    const placeRoot = rootSource(place)
 
     if (value.scope !== place.scope) {
       return value.scope < place.scope ? 'infer' : 'plain'
@@ -280,6 +282,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   let owner = new Map<number, Shape>()
   let slotClasses = new Set<number>()
   let sourceOfVar = new Map<number, Source>()
+  // результаты колбэков — места (слоты) с владельцем-получателем; значение в них — обычный поток, а `void` принимает любое значение
+  const sinkSlots = new Map<number, number>()
 
   const callsOfResults = (calls: ReadonlyArray<Call>): Array<Call> => callsReaching(calls.map((call) => call.result as TypeVar))
 
@@ -388,6 +392,32 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     sourceOfVar = new Map<number, Source>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source]))
     sources.forEach((source) => source.calls.forEach((call) => sourceOfVar.set((call.result as TypeVar).id, source)))
+
+    sinkSlots.clear()
+
+    callbacks.forEach((callback, index) => {
+      const receivers = destinations([callback.variable]).filter((slot) => owner.has(slot)).toSorted((x, y) => (owner.get(x) as Shape).source.scope - (owner.get(y) as Shape).source.scope)
+      const sink = find(callback.result.id)
+
+      if (receivers.length === 0) {
+        return
+      }
+
+      if (owner.has(sink)) {
+        inFragment = false
+
+        return
+      }
+
+      owner.set(sink, owner.get(receivers[0]) as Shape)
+      slotClasses.add(sink)
+      sinkSlots.set(sink, index)
+    })
+
+    // лямбда, текущая в результат другой лямбды, — вне фрагмента
+    if (callbacks.some((callback) => destinations([callback.variable]).some((slot) => sinkSlots.has(slot)))) {
+      inFragment = false
+    }
   }
 
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
@@ -491,6 +521,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   sources.forEach((source) => (shapesOf.get(source) ?? []).forEach((shape) => shape.slots.forEach((slot) => order.set(slot, order.size))))
 
+  sinkSlots.forEach((_, sink) => order.set(sink, order.size))
+
   const sorted = (classes: ReadonlyArray<number>) => classes.toSorted((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))
 
   const valueOf = (source: Source): Value => {
@@ -538,44 +570,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const ownOf = chain.map((): Array<string> => [])
 
-  // значения, текущие в результат каждого колбэка: слот результата — переменная, выводимая из объявления получателя; значение проверяется на ней (в `void` принимается любое)
-  const sinkReach = new Map<number, number>()
-  const callbackReach = callbacks.map((callback) => {
-    const found = new Set<number>()
-
-    const walk = (variable: TypeVar) => {
-      for (const belowId of lowerVars.get(variable.id) ?? []) {
-        if (!found.has(belowId)) {
-          found.add(belowId)
-          walk(known.get(belowId) as TypeVar)
-        }
-      }
-    }
-
-    walk(callback.result)
-
-    // параметр колбэка, текущий в результат, ведёт себя как возвращаемый; остальные значения — проверки на переменной результата колбэка (sinkReach)
-    found.forEach((id) => {
-      if (baseSources.some((source) => source.key.startsWith('c:') && source.variable.id === id)) {
-        reachesResult.add(id)
-      } else if (!sinkReach.has(id)) {
-        sinkReach.set(id, callbacks.indexOf(callback))
-      }
-    })
-
-    return found
-  })
-
   // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, (owner.get(slot) as Shape).source)
 
   const everyone = [...values, ...results]
-
-  // значение, тип которого печатается в алиасе окружения без `NoInfer` (источник вывода, параметр колбэка окружения), вносит кандидата в переменную места
-  const declaredInAlias = (value: Value, slot: number) => value.dests.includes(slot) && modeOf(value, slot) === 'infer'
-
-  // у места несколько объявляющих позиций: переменная — соединение их типов, а не тип входа владельца; результат тогда только ограничен ею сверху
-  const sharesCallbackSlot = (value: Value) => value.shape !== undefined && value.dests.some((slot) => values.some((other) => declaredInAlias(other, slot)))
 
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
@@ -623,18 +621,15 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return textOf(source) || 'unknown'
   }
 
-  // результат колбэка — положительная позиция: union собственных типов значений, текущих в него
+  // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
   const sinkParts = (callback: Callback): Array<string> => {
-    const reached = callbackReach[callbacks.indexOf(callback)]
-
     const index = callbacks.indexOf(callback)
-    const reachedSources = baseSources.filter((source) => reached.has(source.variable.id))
-    const reachedResults = results.filter((value) => value.shape !== undefined && value.shape.calls.some((call) => reached.has((call.result as TypeVar).id)))
+    const sink = Array.from(sinkSlots).find(([, found]) => found === index)?.[0]
+    const parts: Array<string> = []
 
-    const parts = [
-      ...reachedSources.filter((source) => source.key.startsWith('c:')).map(sourceTypeText),
-      ...(reachedSources.some((source) => !source.key.startsWith('c:')) || reachedResults.length > 0 ? [label(`snk:${index}`)] : []),
-    ]
+    if (sink !== undefined && everyone.some((value) => value.dests.includes(sink))) {
+      parts.push(slotText(sink))
+    }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
       parts.push('void')
@@ -689,6 +684,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // одна переменная-требование на слот: значения с примитивом в одном слоте делят перегрузку
   const demandKey = (slot: number) => `${slotLabel(slot)}:p`
 
+  // требование места: переменная слота; для результата колбэка `void` принимает любое значение, поэтому требование не вносит кандидата
+  const requirement = (slot: number): string => {
+    const text = slotText(slot)
+
+    return sinkSlots.has(slot) ? `(${text} extends void ? unknown : ${text})` : text
+  }
+
+  // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
+  const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(rootSource((owner.get(slot) as Shape).source).key) ?? false
+
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
@@ -732,7 +737,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       }
     }
 
-    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(slot)) : slotText(slot)
+    const textFor = (slot: number) => value.primitive && !sharesSlot(slot) ? label(demandKey(slot)) : sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
 
     if (plain.length > 0) {
       return plain.map(textFor).join(' & ')
@@ -744,7 +749,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       return Array.from(new Set(carried)).map(label).join(' & ')
     }
 
-    return checks.length > 0 ? `NoInfer<${checks.map(textFor).join(' & ')}>` : value.primitive ? 'boolean' : undefined
+    const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
+    const checkParts = [...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []), ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement)]
+
+    return checkParts.length > 0 ? checkParts.join(' & ') : value.primitive ? 'boolean' : undefined
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
@@ -770,25 +778,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return `((${params}) => ${innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`)})`
   }
 
-  // значение, текущее в результат колбэка, проверяется на переменной результата; `void` принимает любое значение, поэтому переменная не вносит ограничения
-  const sinkCheck = (index: number) => `(${label(`snk:${index}`)} extends void ? unknown : ${label(`snk:${index}`)})`
-
   const resultText = (shape: Shape): string => {
-    const base = resultTextBase(shape)
-    const index = shape.calls.map((call) => sinkReach.get((call.result as TypeVar).id)).find((found) => found !== undefined)
-
-    if (index === undefined) {
-      return base
-    }
-
-    if (derivedOf.has(shape)) {
-      inFragment = false
-    }
-
-    return base === 'unknown' ? sinkCheck(index) : `${base} & ${sinkCheck(index)}`
-  }
-
-  const resultTextBase = (shape: Shape): string => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
     const derived = derivedOf.get(shape)
 
@@ -807,7 +797,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     if (text !== undefined && !(returned && value.dests.length === 0)) {
       // результат, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами (правило 4);
       // источник вывода уже несёт переменную мест
-      if ((returned || sharesCallbackSlot(value)) && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
+      if (returned && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
         const key = `ret:${shape.source.key}:${shape.index}`
 
         bounds.set(key, value.dests)
@@ -833,13 +823,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   // поток значения (места) и его формы раздельно
   const textPartsOf = (source: Source): { flow: string | undefined, forms: Array<string> } => {
-    const base = ownPartsOf(source)
-    const index = source.parent === undefined ? sinkReach.get(source.variable.id) : undefined
-
-    return index === undefined ? base : { flow: [...(base.flow === undefined ? [] : [base.flow]), sinkCheck(index)].join(' & '), forms: base.forms }
-  }
-
-  const ownPartsOf = (source: Source): { flow: string | undefined, forms: Array<string> } => {
     const value = source.parent === undefined ? values[source.index] : results.find((candidate) => candidate.shape === source.parent) as Value
     const parts: Array<string> = []
     const flow = flowText(value)
@@ -994,7 +977,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const printed = (key: string) => {
     const base = label(key)
-    const limit = [...(bounds.get(key) ?? []).map(slotText), ...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : [])]
+    const limit = [...(bounds.get(key) ?? []).map(requirement), ...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : [])]
 
     return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
   }
