@@ -162,7 +162,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
       const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)
       const pool = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
-      const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${pick(pool)}`)
+      // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
+      const lambda = receiver && chain[level] === 1 ? body.match(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>`)) : null
+      const lambdaNames = lambda === null ? undefined : lambda[1].split(',').map((part) => part.trim()).filter((part) => part !== '')
+      const callbackOf = () => `((${lambdaNames.map((lambdaName, i) => `p${i}: ${typeOf(lambdaName).replace(/^Function$/, 'number')}`).join(', ')}) => ${pick(['unknown', 'number', 'void', 'string'])})`
+      const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${lambdaNames === undefined || lambdaNames.length === 0 ? pick(pool) : callbackOf()}`)
 
       return `((${parameters.join(', ')}) => ${build(level + 1)})`
     }
