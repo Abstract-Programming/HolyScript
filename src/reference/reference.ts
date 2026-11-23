@@ -211,6 +211,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const result = freshVar(call.result as TypeVar)
 
+    // примитивные границы результата (условие) принадлежат каждой копии
+    result.upperBounds.push(...(call.result as TypeVar).upperBounds.filter((bound) => bound.kind === 'boolean'))
+
     upperVars.get((call.result as TypeVar).id)?.forEach((above) => link(result.id, above))
 
     return { ...call, params, result }
@@ -730,7 +733,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const textOf = (source: Source): string => {
     const { flow, forms } = textPartsOf(source)
 
-    return [...(flow === undefined ? [] : [flow]), ...forms].join(' & ')
+    return [...forms, ...(flow === undefined ? [] : [flow])].join(' & ')
   }
 
   // поток значения (места) и его формы раздельно
@@ -837,11 +840,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       // возвращаемый источник с формой: собственная переменная ограничена местами и замкнутой формой, открытая форма остаётся пересечением
       if ((shapesOf.get(source)?.length ?? 0) > 0) {
         const { flow, forms } = textPartsOf(source)
-        const bound = [...(flow === undefined ? [] : [flow]), ...forms.filter((form) => !/\$\d/.test(form))]
+        const bound = [...forms.filter((form) => !/\$\d/.test(form)), ...(flow === undefined ? [] : [flow])]
 
         ownOf[depth].push(bound.length > 0 ? `${generic} extends ${bound.join(' & ')}` : generic)
 
-        return `${param.name}: ${[generic, ...forms.filter((form) => /\$\d/.test(form))].join(' & ')}`
+        return `${param.name}: ${[...forms.filter((form) => /\$\d/.test(form)), generic].join(' & ')}`
       }
 
       const flow = flowText(values[source.index])
