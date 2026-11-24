@@ -568,6 +568,12 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const everyone = [...values, ...results]
 
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
+  // значение течёт в слот собственного вызова, где другое значение выводит переменную (`let x = c; c(x); x = b`): оно член слота под собственным именем
+  // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
+  const selfMember = (value: Value, slot: number) => value.shape === undefined && modeOf(value, slot) === 'check' && rootSource((owner.get(slot) as Shape).source) === rootSource(value.source) && inferSources(slot).length > 0
+
+  const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
+  const selfNamed = new Set(everyone.flatMap((value) => value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
   const names = new Map<string, string>()
@@ -665,7 +671,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const infer = inferSources(slot)
 
-    return infer.length >= 1 ? infer.map((value) => label(ownLabel(value, slot))).join(' | ') : label(slotLabel(slot))
+    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(`named:${value.source.key}`))].join(' | ') : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -706,7 +712,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // значение более глубокой стрелки в `let` тоже именуется: его граница не должна сужать переменную общего места
-  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key) || letsOf.has(source.variable.id))
+  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key) || selfNamed.has(source.key) || letsOf.has(source.variable.id))
 
   // тип `let` для границы — union настоящих типов его источников (их собственные переменные)
   const letType = (letVar: TypeVar): string | undefined => {
@@ -750,9 +756,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       if (mode === 'infer') {
         carried.push(ownLabel(value, slot))
       } else if (mode === 'check') {
-        // значение течёт в слот собственного вызова (`let x = c; c(x); x = b`), где другое значение выводит переменную: граница `c ≤ слот` слишком сильна — вне фрагмента
-        if (rootSource((owner.get(slot) as Shape).source) === rootSource(value.source) && inferSources(slot).length > 0) {
-          inFragment = false
+        // член слота собственного вызова (см. `selfMember`): граница на слот не нужна
+        if (selfMember(value, slot)) {
+          continue
         }
 
         checks.push(slot)
