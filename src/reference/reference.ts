@@ -704,7 +704,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     letSources(letVar).forEach((source) => bounding.add(source.key))
   }
 
-  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key))
+  // значение более глубокой стрелки в `let` тоже именуется: его граница не должна сужать переменную общего места
+  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key) || letsOf.has(source.variable.id))
 
   // тип `let` для границы — union настоящих типов его источников (их собственные переменные)
   const letType = (letVar: TypeVar): string | undefined => {
@@ -721,10 +722,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return members.length === 0 ? undefined : members.map((source) => label(`named:${source.key}`)).join(' | ')
   }
 
-  // границы значения: переменной (если у значения есть своя — `extends`) или пересечением (значение без переменной — граница сама часть его типа)
-  const letBounds = (value: Value, keys: Array<string>): Array<string> => {
+  // граница значения — `extends` настоящим типом `let`; вывода из значения быть не должно, поэтому граница на переменной, а не пересечение
+  const letBounds = (value: Value, keys: Array<string>) => {
     if (value.shape !== undefined || value.source.parent !== undefined) {
-      return []
+      return
     }
 
     // граница не может ссылаться на источник позже места значения (его переменной там ещё нет): вне фрагмента
@@ -734,14 +735,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const texts = (letsOf.get(value.source.variable.id) ?? []).flatMap((letVar) => letType(letVar) ?? [])
 
-    if (keys.length > 0) {
-      texts.forEach((text) => keys.forEach((key) => extraBounds.set(key, (extraBounds.get(key) ?? new Set()).add(text))))
-
-      return []
-    }
-
-    // значение только проверяется на типе `let`: вывода из него быть не должно
-    return texts.map((text) => `NoInfer<${text}>`)
+    texts.forEach((text) => keys.forEach((key) => extraBounds.set(key, (extraBounds.get(key) ?? new Set()).add(text))))
   }
 
   const flowText = (value: Value): string | undefined => {
@@ -790,14 +784,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // значение без места, которое только возвращается, несёт собственную именованную переменную
     const ownNames = carried.length === 0 && needsName(value.source) ? [`named:${value.source.key}`] : []
 
-    // plain-место: граница переменной места; она сузила бы и других, текущих в то же место
-    const plainKeys = checks.length === 0 && plain.every((slot) => everyone.filter((other) => other.dests.includes(slot)).length === 1) ? plain.map(slotLabel) : []
-
-    if (checks.length === 0 && plainKeys.length === 0 && plain.length > 0 && (letsOf.get(value.source.variable.id) ?? []).length > 0) {
-      inFragment = false
-    }
-
-    const letParts = letBounds(value, carried.length > 0 ? Array.from(new Set(carried)) : ownNames.length > 0 ? ownNames : plainKeys)
+    letBounds(value, carried.length > 0 ? Array.from(new Set(carried)) : ownNames)
 
     // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
@@ -813,7 +800,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       ...plain.map(textFor),
       ...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement),
-      ...letParts,
     ]
 
     return parts.length > 0 ? withForm(parts.join(' & ')) : value.primitive ? 'boolean' : undefined
