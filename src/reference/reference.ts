@@ -689,7 +689,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   for (const [term, variable] of raw.termsTypes) {
     if ((term.type as string) === 'let-declarator') {
-      variable.deeperInputs.forEach((input) => letsOf.set(input.id, [...(letsOf.get(input.id) ?? []), variable]))
+      // порядок относителен: вход, чья переменная видна в месте `let` (уровень не больше уровня `let`; параметр колбэка — уровень получателя), — член union, а не более глубокий
+      variable.deeperInputs.filter((input) => (sourceOfVar.get(input.id)?.scope ?? Infinity) > variable.scope - rootArrow.scope).forEach((input) => letsOf.set(input.id, [...(letsOf.get(input.id) ?? []), variable]))
     }
   }
 
@@ -749,6 +750,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       if (mode === 'infer') {
         carried.push(ownLabel(value, slot))
       } else if (mode === 'check') {
+        // значение течёт в слот собственного вызова (`let x = c; c(x); x = b`), где другое значение выводит переменную: граница `c ≤ слот` слишком сильна — вне фрагмента
+        if (rootSource((owner.get(slot) as Shape).source) === rootSource(value.source) && inferSources(slot).length > 0) {
+          inFragment = false
+        }
+
         checks.push(slot)
       } else {
         plain.push(slot)

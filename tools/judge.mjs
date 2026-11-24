@@ -105,26 +105,59 @@ const typeOfExpression = (expression) => {
 }
 
 // чтения `let` идут через функцию: TS сужает тип `let` по присваиваниям, а теория считает его объединением всех источников независимо от порядка
-const annotateLets = (body) => {
+const annotateLets = (body, types = new Map()) => {
   const lines = body.split('\n')
   const names = lines.map((line) => /^\s*let ([a-z]) = /.exec(line)).filter((m) => m !== null).map((m) => m[1])
   const use = (text) => names.reduce((result, name) => result.replace(new RegExp(`\\b${name}\\b`, 'g'), `get_${name}()`), text)
+  // параметры лямбд-колбэков: их тип в месте `let` берётся из выборки (сами они там не видны); лямбды одного получателя получают типы первой по позиции
+  const lambdaParams = new Set()
+  const firstOf = new Map()
 
-  // глубина вложенности лямбд в начале строки: значение более глубокой стрелки не слагаемое union `let`, а проверяется на нём
+  for (const match of body.matchAll(/\b([a-z])\(\(([^)]*)\) =>/g)) {
+    const names = match[2].split(',').map((part) => part.trim()).filter((part) => part !== '')
+
+    if (!firstOf.has(match[1])) {
+      firstOf.set(match[1], names)
+    }
+
+    names.forEach((name, i) => {
+      lambdaParams.add(name)
+
+      if (!types.has(name) && types.has(firstOf.get(match[1])[i])) {
+        types.set(name, types.get(firstOf.get(match[1])[i]))
+      }
+    })
+  }
+
+  // вложенность лямбд в начале строки и то, что все открытые лямбды — колбэки (вызов с лямбдой-аргументом):
+  // присваивание из колбэка получателя не глубже `let` — слагаемое union (порядок относителен); из локальной лямбды — только проверяется
   const stack = []
-  const lambdaDepths = lines.map((line) => {
-    const depth = stack.filter(Boolean).length
+  const nesting = lines.map((line) => {
+    const open = stack.filter((entry) => entry !== null)
+    const info = { depth: open.length, callbacks: open.every(Boolean) }
 
     for (const _ of line.matchAll(/\}/g)) {
       stack.pop()
     }
 
     for (const _ of line.matchAll(/\{/g)) {
-      stack.push(/=>\s*\{\s*$/.test(line))
+      stack.push(/=>\s*\{\s*$/.test(line) ? /\b[a-z]\(\(.*=>\s*\{\s*$/.test(line) : null)
     }
 
-    return depth
+    return info
   })
+
+  const member = (index, at) => nesting[index].depth === nesting[at].depth || (nesting[index].depth > nesting[at].depth && nesting[index].callbacks)
+  const expressionType = (expression) => {
+    const name = expression.trim()
+    const call = /^([a-z])\(.*\)$/.exec(name)
+
+    if (lambdaParams.has(name)) {
+      return types.get(name)
+    }
+
+    return call !== null && lambdaParams.has(call[1]) ? `(${types.get(call[1])} extends (...a: any[]) => infer R ? R : never)` : typeOfExpression(expression)
+  }
 
   return lines.map((line, at) => {
     const declaration = /^(\s*)let ([a-z]) = (.*)$/.exec(line)
@@ -132,8 +165,8 @@ const annotateLets = (body) => {
 
     if (declaration !== null) {
       const name = declaration[2]
-      const assigned = lines.map((other, index) => lambdaDepths[index] > lambdaDepths[at] ? null : new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
-      const union = [declaration[3], ...assigned].map(typeOfExpression).join(' | ')
+      const assigned = lines.map((other, index) => !member(index, at) ? null : new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
+      const union = [declaration[3], ...assigned].map(expressionType).join(' | ')
 
       return `${declaration[1]}let box_${name}: ${union} = ${use(declaration[3])}; const get_${name} = (): ${union} => box_${name}; const set_${name} = (value: ${union}) => { box_${name} = value }`
     }
@@ -164,6 +197,9 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
 
+  // типы параметров лямбд-колбэков в текущей выборке
+  let lambdaTypes = new Map()
+
   const typeOf = (name) => {
     const chain = arities.get(name)
 
@@ -181,7 +217,13 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
       const lambda = receiver && chain[level] === 1 ? body.match(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>`)) : null
       const lambdaNames = lambda === null ? undefined : lambda[1].split(',').map((part) => part.trim()).filter((part) => part !== '')
-      const callbackOf = () => `((${lambdaNames.map((lambdaName, i) => `p${i}: ${typeOf(lambdaName).replace(/^Function$/, 'number')}`).join(', ')}) => ${pick(['unknown', 'number', 'void', 'string'])})`
+      const callbackOf = () => `((${lambdaNames.map((lambdaName, i) => {
+        const type = typeOf(lambdaName).replace(/^Function$/, 'number')
+
+        lambdaTypes.set(lambdaName, type)
+
+        return `p${i}: ${type}`
+      }).join(', ')}) => ${pick(['unknown', 'number', 'void', 'string'])})`
       const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${lambdaNames === undefined || lambdaNames.length === 0 ? pick(pool) : callbackOf()}`)
 
       return `((${parameters.join(', ')}) => ${build(level + 1)})`
@@ -197,6 +239,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const apply = levels.map((level) => `(${level.map((name) => `v_${name}`).join(', ')})`).join('')
 
   for (let n = 0; n < count; n++) {
+    lambdaTypes = new Map()
+
     const types = new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
 
     lines.push('{')
@@ -205,7 +249,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
+    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body, lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 
