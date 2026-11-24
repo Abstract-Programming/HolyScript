@@ -18,7 +18,8 @@ import type { Type, TypeVar } from '../types.ts'
  *      иначе значения с примитивом получают общую перегрузку-требование владельца слота со свежей переменной `$n extends boolean`.
  *   6. `let` — соединение: его чтения и вызовы относятся к каждому присвоенному значению (у каждого источника свои места вызова), порядок строк не важен.
  *   7. Возвращаемый источник с формой — собственная переменная, ограниченная и местами, и формой (`$2 extends (() => unknown)`).
- * Всё вне фрагмента (присваивание в `let` из более глубокой стрелки, вложенные стрелки, `await`, результат-функция, самоприменение, смесь режимов в одном значении) возвращает `undefined`.
+ * Присваивание в `let` из колбэка (более глубокой стрелки): источник `let` несёт переменную, значение — границу `extends` или `NoInfer`-пересечение.
+ * Всё вне фрагмента (вложенные стрелки в теле, `await`, результат-функция, самоприменение, смесь режимов в одном значении) возвращает `undefined`.
  */
 export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }): string | undefined => {
   const out = (why: string): undefined => {
@@ -126,13 +127,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     variable.upperBounds.forEach((bound) => bound.kind === 'var' && link(variable.id, bound.id))
     variable.lowerBounds.forEach((bound) => bound.kind === 'var' && link(bound.id, variable.id))
   })
-
-  // присваивание в `let` из более глубокой стрелки — граница, а не слагаемое (ещё не реализовано)
-  const letVars = Array.from(raw.termsTypes).filter(([term]) => (term.type as string) === 'let-declarator').map(([, variable]) => variable)
-
-  if (letVars.some((variable) => variable.deeperInputs.length > 0)) {
-    return out('let')
-  }
 
   if (!inFragment) {
     return out('graph')
@@ -690,6 +684,66 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
   const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(rootSource((owner.get(slot) as Shape).source).key) ?? false
 
+  // значение более глубокой стрелки, присвоенное в `let`: не слагаемое union, а его верхняя граница (`extends` напечатанным типом источников `let`)
+  const letsOf = new Map<number, Array<TypeVar>>()
+
+  for (const [term, variable] of raw.termsTypes) {
+    if ((term.type as string) === 'let-declarator') {
+      variable.deeperInputs.forEach((input) => letsOf.set(input.id, [...(letsOf.get(input.id) ?? []), variable]))
+    }
+  }
+
+  const extraBounds = new Map<string, Set<string>>()
+
+  // источник `let` с более глубокими входами ограничивает их своим настоящим типом, а не требованием мест: ему нужна собственная переменная (как возвращаемому)
+  const letSources = (letVar: TypeVar): Array<Source> => Array.from(new Set(originSources(letVar.id).filter((source) => !letVar.deeperInputs.some((input) => sourceOfVar.get(input.id) === source))))
+
+  const bounding = new Set<string>()
+
+  for (const letVar of new Set(Array.from(letsOf.values()).flat())) {
+    letSources(letVar).forEach((source) => bounding.add(source.key))
+  }
+
+  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key))
+
+  // тип `let` для границы — union настоящих типов его источников (их собственные переменные)
+  const letType = (letVar: TypeVar): string | undefined => {
+    const members = letSources(letVar)
+
+    if (members.some((source) => source.parent !== undefined || !needsName(source))) {
+      inFragment = false
+
+      return undefined
+    }
+
+    members.forEach(textOf)
+
+    return members.length === 0 ? undefined : members.map((source) => label(`named:${source.key}`)).join(' | ')
+  }
+
+  // границы значения: переменной (если у значения есть своя — `extends`) или пересечением (значение без переменной — граница сама часть его типа)
+  const letBounds = (value: Value, keys: Array<string>): Array<string> => {
+    if (value.shape !== undefined || value.source.parent !== undefined) {
+      return []
+    }
+
+    // граница не может ссылаться на источник позже места значения (его переменной там ещё нет): вне фрагмента
+    if ((letsOf.get(value.source.variable.id) ?? []).some((letVar) => letSources(letVar).some((source) => source.scope > value.source.scope))) {
+      inFragment = false
+    }
+
+    const texts = (letsOf.get(value.source.variable.id) ?? []).flatMap((letVar) => letType(letVar) ?? [])
+
+    if (keys.length > 0) {
+      texts.forEach((text) => keys.forEach((key) => extraBounds.set(key, (extraBounds.get(key) ?? new Set()).add(text))))
+
+      return []
+    }
+
+    // значение только проверяется на типе `let`: вывода из него быть не должно
+    return texts.map((text) => `NoInfer<${text}>`)
+  }
+
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
@@ -733,6 +787,18 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
     const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
 
+    // значение без места, которое только возвращается, несёт собственную именованную переменную
+    const ownNames = carried.length === 0 && needsName(value.source) ? [`named:${value.source.key}`] : []
+
+    // plain-место: граница переменной места; она сузила бы и других, текущих в то же место
+    const plainKeys = checks.length === 0 && plain.every((slot) => everyone.filter((other) => other.dests.includes(slot)).length === 1) ? plain.map(slotLabel) : []
+
+    if (checks.length === 0 && plainKeys.length === 0 && plain.length > 0 && (letsOf.get(value.source.variable.id) ?? []).length > 0) {
+      inFragment = false
+    }
+
+    const letParts = letBounds(value, carried.length > 0 ? Array.from(new Set(carried)) : ownNames.length > 0 ? ownNames : plainKeys)
+
     // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
       Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks, ...plain]))
@@ -747,6 +813,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       ...plain.map(textFor),
       ...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement),
+      ...letParts,
     ]
 
     return parts.length > 0 ? withForm(parts.join(' & ')) : value.primitive ? 'boolean' : undefined
@@ -846,7 +913,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // источник вывода, текущий ещё и в результат, сам несёт переменную мест: собственная не нужна
     const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
 
-    if (source.parent === undefined && !carries && reachesResult.has(source.variable.id) && (shapesOf.get(source)?.length ?? 0) === 0) {
+    if (!carries && needsName(source) && (shapesOf.get(source)?.length ?? 0) === 0) {
       return named(`named:${source.key}`, value, flow, [])
     }
 
@@ -887,7 +954,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
-    if (source.parent === undefined && !carries && reachesResult.has(source.variable.id) && parts.length > 0) {
+    if (!carries && needsName(source) && parts.length > 0) {
       return named(`named:${source.key}`, value, flow, parts)
     }
 
@@ -941,7 +1008,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   const printed = (key: string) => {
     const base = label(key)
-    const limit = [...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : []), ...(bounds.get(key) ?? []).map(requirement)]
+    const limit = [...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : []), ...(bounds.get(key) ?? []).map(requirement), ...Array.from(extraBounds.get(key) ?? [])]
 
     return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
   }

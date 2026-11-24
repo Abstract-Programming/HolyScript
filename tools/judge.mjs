@@ -110,13 +110,29 @@ const annotateLets = (body) => {
   const names = lines.map((line) => /^\s*let ([a-z]) = /.exec(line)).filter((m) => m !== null).map((m) => m[1])
   const use = (text) => names.reduce((result, name) => result.replace(new RegExp(`\\b${name}\\b`, 'g'), `get_${name}()`), text)
 
-  return lines.map((line) => {
+  // глубина вложенности лямбд в начале строки: значение более глубокой стрелки не слагаемое union `let`, а проверяется на нём
+  const stack = []
+  const lambdaDepths = lines.map((line) => {
+    const depth = stack.filter(Boolean).length
+
+    for (const _ of line.matchAll(/\}/g)) {
+      stack.pop()
+    }
+
+    for (const _ of line.matchAll(/\{/g)) {
+      stack.push(/=>\s*\{\s*$/.test(line))
+    }
+
+    return depth
+  })
+
+  return lines.map((line, at) => {
     const declaration = /^(\s*)let ([a-z]) = (.*)$/.exec(line)
     const assignment = /^(\s*)([a-z]) = (.*)$/.exec(line)
 
     if (declaration !== null) {
       const name = declaration[2]
-      const assigned = lines.map((other) => new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
+      const assigned = lines.map((other, index) => lambdaDepths[index] > lambdaDepths[at] ? null : new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
       const union = [declaration[3], ...assigned].map(typeOfExpression).join(' | ')
 
       return `${declaration[1]}let box_${name}: ${union} = ${use(declaration[3])}; const get_${name} = (): ${union} => box_${name}; const set_${name} = (value: ${union}) => { box_${name} = value }`
