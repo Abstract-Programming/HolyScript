@@ -563,14 +563,18 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
 
   // область вывода — вызов: окружение (0), затем стрелка (1). Источник раньше владельца места вывода его несёт, позже — только проверяется на уже выведенном, в той же — `NoInfer`
-  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, (owner.get(slot) as Shape).source)
+  // источник, которому принадлежит место (получатель формы), и его корень (до результатов вызовов)
+  const ownerSource = (slot: number): Source => (owner.get(slot) as Shape).source
+  const ownerRoot = (slot: number): Source => rootSource(ownerSource(slot))
+
+  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, ownerSource(slot))
 
   const everyone = [...values, ...results]
 
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   // значение течёт в слот собственного вызова, где другое значение выводит переменную (`let x = c; c(x); x = b`): оно член слота под собственным именем
   // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
-  const selfMember = (value: Value, slot: number) => value.shape === undefined && modeOf(value, slot) === 'check' && rootSource((owner.get(slot) as Shape).source) === rootSource(value.source) && inferSources(slot).length > 0
+  const selfMember = (value: Value, slot: number) => value.shape === undefined && modeOf(value, slot) === 'check' && ownerRoot(slot) === rootSource(value.source) && inferSources(slot).length > 0
 
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
   const selfNamed = new Set(everyone.flatMap((value) => value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
@@ -671,7 +675,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const infer = inferSources(slot)
 
-    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(`named:${value.source.key}`))].join(' | ') : label(slotLabel(slot))
+    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(namedKey(value.source)))].join(' | ') : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -688,7 +692,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
-  const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(rootSource((owner.get(slot) as Shape).source).key) ?? false
+  const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
 
   // значение более глубокой стрелки, присвоенное в `let`: не слагаемое union, а его верхняя граница (`extends` напечатанным типом источников `let`)
   const letsOf = new Map<number, Array<TypeVar>>()
@@ -712,7 +716,22 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // значение более глубокой стрелки в `let` тоже именуется: его граница не должна сужать переменную общего места
-  const needsName = (source: Source) => source.parent === undefined && (reachesResult.has(source.variable.id) || bounding.has(source.key) || selfNamed.has(source.key) || letsOf.has(source.variable.id))
+  // ключ собственной именованной переменной источника
+  const namedKey = (source: Source) => `named:${source.key}`
+
+  // зачем источнику нужно имя — единственное место, где это решается
+  const nameReasons = (source: Source): Array<'returned' | 'let-source' | 'self-member' | 'let-input'> => source.parent !== undefined ? [] : [
+    ...(reachesResult.has(source.variable.id) ? ['returned' as const] : []),
+    ...(bounding.has(source.key) ? ['let-source' as const] : []),
+    ...(selfNamed.has(source.key) ? ['self-member' as const] : []),
+    ...(letsOf.has(source.variable.id) ? ['let-input' as const] : []),
+  ]
+
+  const needsName = (source: Source) => nameReasons(source).length > 0
+
+  // источник вывода несёт переменную сам: собственная не нужна; иначе — именованная, если есть причина
+  const carriesVar = (source: Source, value: Value) => source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
+  const nameOf = (source: Source, value: Value): string | undefined => !carriesVar(source, value) && needsName(source) ? namedKey(source) : undefined
 
   // тип `let` для границы — union настоящих типов его источников (их собственные переменные)
   const letType = (letVar: TypeVar): string | undefined => {
@@ -726,7 +745,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     members.forEach(textOf)
 
-    return members.length === 0 ? undefined : members.map((source) => label(`named:${source.key}`)).join(' | ')
+    return members.length === 0 ? undefined : members.map((source) => label(namedKey(source))).join(' | ')
   }
 
   // граница значения — `extends` настоящим типом `let`; вывода из значения быть не должно, поэтому граница на переменной, а не пересечение
@@ -794,9 +813,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
 
     // значение без места, которое только возвращается, несёт собственную именованную переменную
-    const ownNames = carried.length === 0 && needsName(value.source) ? [`named:${value.source.key}`] : []
+    const ownName = nameOf(value.source, value)
 
-    letBounds(value, carried.length > 0 ? Array.from(new Set(carried)) : ownNames)
+    letBounds(value, carried.length > 0 ? Array.from(new Set(carried)) : ownName === undefined ? [] : [ownName])
 
     // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
@@ -909,10 +928,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // источник (глобал, параметр, параметр колбэка), который ещё и возвращается: течёт дальше как собственная переменная, ограниченная местами (правило 4)
     // источник вывода, текущий ещё и в результат, сам несёт переменную мест: собственная не нужна
-    const carries = source.parent === undefined && value.dests.some((slot) => modeOf(value, slot) === 'infer')
+    const ownName = nameOf(source, value)
 
-    if (!carries && needsName(source) && (shapesOf.get(source)?.length ?? 0) === 0) {
-      return named(`named:${source.key}`, value, flow, [])
+    if (ownName !== undefined && (shapesOf.get(source)?.length ?? 0) === 0) {
+      return named(ownName, value, flow, [])
     }
 
     for (const shape of shapesOf.get(source) ?? []) {
@@ -952,8 +971,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
     // TS выводит переменные формы из самого значения, но не из границы `extends`
-    if (!carries && needsName(source) && parts.length > 0) {
-      return named(`named:${source.key}`, value, flow, parts)
+    if (ownName !== undefined && parts.length > 0) {
+      return named(ownName, value, flow, parts)
     }
 
     return { flow, forms: parts }
