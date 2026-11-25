@@ -52,13 +52,16 @@ const generate = () => {
     const receivers = names.filter((name) => arity.get(name) === 1 && !statements.some((statement) => statement.includes(`${name}(`) || statement.includes(`(${name}`)))
 
     if (receivers.length > 0) {
-      names.push('e')
-      arity.set('e', chance(0.2) ? 2 : 1)
+      // имя параметра колбэка не должно затенять параметр стрелки (судья различает значения только по имени)
+      const callbackName = names.includes('e') ? 'k' : 'e'
+
+      names.push(callbackName)
+      arity.set(callbackName, chance(0.2) ? 2 : 1)
 
       const inner = call(0)
 
       names.pop()
-      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((e) => { ${inner} })`)
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((${callbackName}) => { ${inner} })`)
     }
   }
 
