@@ -224,15 +224,23 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       const base = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
       const pool = receiver ? base : [...base, ...related, ...related, ...related]
       // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
-      const lambda = receiver && chain[level] === 1 ? body.match(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>`)) : null
-      const lambdaNames = lambda === null ? undefined : lambda[1].split(',').map((part) => part.trim()).filter((part) => part !== '')
-      const callbackOf = () => `((${lambdaNames.map((lambdaName, i) => {
-        const type = typeOf(lambdaName).replace(/^Function$/, 'number')
+      // лямбды одного получателя: форма колбэка — максимальной арности, параметры одной позиции получают один тип
+      const split = (text) => text.split(',').map((part) => part.trim()).filter((part) => part !== '')
+      const lambdas = receiver && chain[level] === 1 ? Array.from(body.matchAll(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>( \\(([^)]*)\\) =>)?`, 'g'))).map((match) => ({ names: split(match[1]), inner: match[2] === undefined ? undefined : split(match[3]) })) : []
+      const groupsOf = (lists) => Array.from({ length: Math.max(0, ...lists.map((names) => names.length)) }, (_, i) => lists.flatMap((names) => names[i] ?? []))
+      const lambdaNames = lambdas.length === 0 ? undefined : groupsOf(lambdas.map((lambda) => lambda.names))
+      const innerNames = groupsOf(lambdas.flatMap((lambda) => lambda.inner === undefined ? [] : [lambda.inner]))
+      const hasInner = lambdas.some((lambda) => lambda.inner !== undefined)
+      const typeOfGroup = (group) => {
+        const type = typeOf(group.find((lambdaName) => arities.has(lambdaName)) ?? group[0]).replace(/^Function$/, 'number')
 
-        lambdaTypes.set(lambdaName, type)
+        group.forEach((lambdaName) => lambdaTypes.set(lambdaName, type))
 
-        return `p${i}: ${type}`
-      }).join(', ')}) => ${pick(['unknown', 'number', 'void', 'string'])})`
+        return type
+      }
+      // лямбда, возвращающая лямбду: результат колбэка — вложенный колбэк
+      const resultOf = () => hasInner ? `((${innerNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${pick(['unknown', 'void'])})` : pick(['unknown', 'number', 'void', 'string'])
+      const callbackOf = () => `((${lambdaNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${resultOf()})`
       const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${lambdaNames === undefined || lambdaNames.length === 0 ? pick(pool) : callbackOf()}`)
 
       return `((${parameters.join(', ')}) => ${build(level + 1)})`

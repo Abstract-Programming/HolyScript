@@ -418,6 +418,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       return found
     }
 
+    // уровень колбэка — наименьший уровень его получателей; получатель лямбды в результате другой лямбды — место результата (его владелец известен после `sinkSlots`)
+    const rescope = (source: Source, callback: Callback) => {
+      const receivers = destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [(owner.get(slot) as Shape).source.scope] : [])
+
+      source.scope = receivers.length === 0 ? source.variable.scope - rootArrow.scope : Math.min(...receivers)
+      source.above = aboveOf(source)
+    }
+
     for (const source of baseSources) {
       const callback = callbackOf(source)
 
@@ -425,10 +433,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
         continue
       }
 
-      const receivers = destinations([callback.variable]).flatMap((slot) => owner.has(slot) ? [(owner.get(slot) as Shape).source.scope] : [])
-
-      source.scope = receivers.length === 0 ? source.variable.scope - rootArrow.scope : Math.min(...receivers)
-      source.above = aboveOf(source)
+      rescope(source, callback)
     }
 
     sourceOfVar = new Map<number, Source>(sources.filter((source) => source.parent === undefined).map((source) => [source.variable.id, source]))
@@ -455,9 +460,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       sinkSlots.set(sink, index)
     })
 
-    // лямбда, текущая в результат другой лямбды, — вне фрагмента
-    if (callbacks.some((callback) => destinations([callback.variable]).some((slot) => sinkSlots.has(slot)))) {
-      inFragment = false
+    // лямбда в результате другой лямбды получила получателя только теперь
+    for (const source of baseSources) {
+      const callback = callbackOf(source)
+
+      if (callback !== undefined) {
+        rescope(source, callback)
+      }
     }
   }
 
@@ -690,7 +699,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const sink = Array.from(sinkSlots).find(([, found]) => found === index)?.[0]
     const parts: Array<string> = []
 
-    if (sink !== undefined && everyone.some((value) => value.dests.includes(sink))) {
+    // в результат течёт значение или лямбда (колбэк внутри колбэка): место результата печатает её форму
+    const lambdaInside = sink !== undefined && (callbacksIn.get(sink)?.length ?? 0) > 0
+
+    if (sink !== undefined && (lambdaInside || everyone.some((value) => value.dests.includes(sink)))) {
       parts.push(slotText(sink))
     }
 
@@ -698,7 +710,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       parts.push('void')
     }
 
-    if (callback.result.lowerBounds.some((bound) => bound.kind !== 'void' && bound.kind !== 'var')) {
+    if (callback.result.lowerBounds.some((bound) => bound.kind !== 'void' && bound.kind !== 'var' && !(bound.kind === 'arrow' && lambdaInside))) {
       inFragment = false
     }
 
@@ -707,12 +719,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   // место с колбэками: параметры (отрицательная позиция) — пересечение, результат (положительная) — union
   const callbacksText = (here: ReadonlyArray<Callback>): string => {
-    if (here.some((callback) => callback.params.length !== here[0].params.length)) {
-      inFragment = false
-    }
+    // лямбды с разным числом параметров в одном месте: форма колбэка — максимальной арности, лямбда с меньшим числом параметров просто не использует хвост
+    const arity = Math.max(...here.map((callback) => callback.params.length))
 
-    const params = here[0].params.map((_, j) => {
-      const texts = Array.from(new Set(here.map((callback) => textOf(baseSources.find((source) => source.key === `c:${callback.params[j].variable.id}`) as Source)).filter((text) => text !== '')))
+    const params = Array.from({ length: arity }, (_, j) => {
+      const texts = Array.from(new Set(here.filter((callback) => callback.params[j] !== undefined).map((callback) => textOf(baseSources.find((source) => source.key === `c:${callback.params[j].variable.id}`) as Source)).filter((text) => text !== '')))
 
       return `p${j}: ${texts.length === 0 ? 'unknown' : texts.map((text) => texts.length > 1 && text.includes(' | ') ? `(${text})` : text).join(' & ')}`
     })
