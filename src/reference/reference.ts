@@ -150,6 +150,43 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   known.forEach((variable) => variable.upperBounds.forEach((bound) => bound.kind === 'arrow' && bound.params.forEach((param) => param.kind === 'var' && paramIds.add(param.id))))
 
+  // лямбда, текущая в место вызова (колбэк), — её параметры видны в месте `let`; лямбда, которая нигде не передаётся (локальная, возвращаемая), — нет:
+  // её параметры в `let` не текут, а ограничены его типом (§4), поэтому потока из них через `let` в места `let` нет
+  const passed = (start: TypeVar): boolean => {
+    const seen = new Set<number>()
+
+    const visit = (id: number): boolean => {
+      if (paramIds.has(id)) {
+        return true
+      }
+
+      if (seen.has(id)) {
+        return false
+      }
+
+      seen.add(id)
+
+      return Array.from(upperVars.get(id) ?? []).some(visit)
+    }
+
+    return visit(start.id)
+  }
+
+  for (const [term, letVar] of raw.termsTypes) {
+    if ((term.type as string) !== 'let-declarator') {
+      continue
+    }
+
+    for (const input of letVar.deeperInputs) {
+      const owning = callbacks.find((callback) => callback.params.some((param) => param.variable === input))
+
+      if (owning !== undefined && !passed(owning.variable)) {
+        upperVars.get(input.id)?.delete(letVar.id)
+        lowerVars.get(letVar.id)?.delete(input.id)
+      }
+    }
+  }
+
   // вызовы значения: вызовы переменных, куда оно течёт до мест параметров (`let c = b; c(x)`, `const d = b(c); d(f)`)
   const callsReaching = (starts: ReadonlyArray<TypeVar>): Array<Call> => {
     const seen = new Set<number>()
@@ -559,6 +596,19 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   if (rootShape && rootShape.result.kind === 'var') {
     reach(rootShape.result)
+  }
+
+  // возвращаемая лямбда: значения, текущие в её результат, тоже возвращаются
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (const callback of callbacks) {
+      if (reachesResult.has(callback.variable.id) && !reachesResult.has(callback.result.id)) {
+        reachesResult.add(callback.result.id)
+        reach(callback.result)
+        changed = true
+      }
+    }
   }
 
 
@@ -979,7 +1029,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   }
 
   // колбэк обязан течь в место вызова и не возвращаться
-  if (callbacks.some((callback) => reachesResult.has(callback.variable.id) || !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))) {
+  if (callbacks.some((callback) => !reachesResult.has(callback.variable.id) && !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))) {
     return out('arrows')
   }
 
