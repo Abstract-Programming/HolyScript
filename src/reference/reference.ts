@@ -514,70 +514,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // вызовы с разным набором мест, получающих источник вывода (из более раннего источника), — разные перегрузки
   const modesOf = (call: Call, source: Source) => call.params.map((param) => originSources((param as TypeVar).id).some((origin) => relation(origin, source) === 'infer') ? 'i' : '-').join('')
 
-  // вызов, где в одно место течёт и значение, выводящее переменную места (раньше владельца), и невыводящее (`let x = b; c(x, b); x = d`): формы раздельные —
-  // одна для выводящих источников, одна для остальных (в `$1 | $2` TypeScript вычел бы из параметра владельца уже выведенное, и поздний вход оказался бы уже допустимого)
-  const variantsOf = (call: Call, source: Source): Array<Call> => {
-    const origins = call.params.map((param) => originSources((param as TypeVar).id))
-
-    if (origins.some((list) => list.some((origin) => origin.parent !== undefined))) {
-      return [call]
-    }
-
-    // значение самого владельца слота — член слота под собственным именем (`selfMember`), оно не разделяется
-    const isInferring = (origin: Source) => relation(origin, source) === 'infer' || rootSource(origin) === rootSource(source)
-
-    const mixed = origins.map((list) => list.some((origin) => relation(origin, source) === 'infer') && list.some((origin) => !isInferring(origin)))
-
-    if (!mixed.includes(true)) {
-      return [call]
-    }
-
-    return [true, false].map((inferring) => {
-      const params = call.params.map((param, k) => {
-        const copy = freshVar(param as TypeVar)
-
-        if (mixed[k]) {
-          origins[k].filter((origin) => isInferring(origin) === inferring).forEach((origin) => link(origin.variable.id, copy.id))
-        } else {
-          lowerVars.get((param as TypeVar).id)?.forEach((below) => link(below, copy.id))
-        }
-
-        paramIds.add(copy.id)
-
-        return copy
-      })
-
-      const result = freshVar(call.result as TypeVar)
-
-      result.upperBounds.push(...(call.result as TypeVar).upperBounds.filter((bound) => bound.kind === 'boolean'))
-      upperVars.get((call.result as TypeVar).id)?.forEach((above) => link(result.id, above))
-
-      return { ...call, params, result }
-    })
-  }
-
   let converged = false
 
   for (let round = 0; round < 12; round++) {
     build()
-
-    if (round === 0) {
-      const before = baseSources.reduce((sum, source) => sum + source.calls.length, 0)
-
-      baseSources.forEach((source) => void (source.calls = source.calls.flatMap((call) => {
-        const variants = variantsOf(call, source)
-
-        if (variants.length > 1) {
-          originals.add(call)
-        }
-
-        return variants
-      })))
-
-      if (baseSources.reduce((sum, source) => sum + source.calls.length, 0) !== before) {
-        build()
-      }
-    }
 
     const next = new Map<Call, number>()
     let changed = false
@@ -796,7 +736,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const infer = inferSources(slot)
 
-    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(namedKey(value.source)))].join(' | ') : label(slotLabel(slot))
+    // слот с источником вывода и позднее значение (позже владельца): слот — union переменных выводящих источников и собственной переменной слота (параметр владельца целиком),
+    // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
+    const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
+
+    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(namedKey(value.source))), ...(later ? [label(slotLabel(slot))] : [])].join(' | ') : label(slotLabel(slot))
   }
 
   let fresh = 0
