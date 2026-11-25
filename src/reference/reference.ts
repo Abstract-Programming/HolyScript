@@ -172,6 +172,10 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return visit(start.id)
   }
 
+  // единственное место, где решается видимость входа в месте `let` (порядок относителен): вход виден, если он параметр лямбды, текущей в место вызова
+  // (его уровень — уровень получателя, не больше уровня `let`, объявленного в последней стрелке цепочки) — тогда он член union; иначе — только ограничен типом `let`
+  const invisibleInputs = new Map<number, Array<TypeVar>>()
+
   for (const [term, letVar] of raw.termsTypes) {
     if ((term.type as string) !== 'let-declarator') {
       continue
@@ -180,7 +184,14 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     for (const input of letVar.deeperInputs) {
       const owning = callbacks.find((callback) => callback.params.some((param) => param.variable === input))
 
-      if (owning !== undefined && !passed(owning.variable)) {
+      if (owning !== undefined && passed(owning.variable)) {
+        continue
+      }
+
+      invisibleInputs.set(input.id, [...(invisibleInputs.get(input.id) ?? []), letVar])
+
+      // из невидимого параметра потока через `let` нет; результат вызова внутри колбэка остаётся потоком (его место — результат получателя)
+      if (owning !== undefined) {
         upperVars.get(input.id)?.delete(letVar.id)
         lowerVars.get(letVar.id)?.delete(input.id)
       }
@@ -747,12 +758,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   // значение более глубокой стрелки, присвоенное в `let`: не слагаемое union, а его верхняя граница (`extends` напечатанным типом источников `let`)
   const letsOf = new Map<number, Array<TypeVar>>()
 
-  for (const [term, variable] of raw.termsTypes) {
-    if ((term.type as string) === 'let-declarator') {
-      // порядок относителен: вход, чья переменная видна в месте `let` (уровень не больше уровня `let`; параметр колбэка — уровень получателя), — член union, а не более глубокий
-      variable.deeperInputs.filter((input) => (sourceOfVar.get(input.id)?.scope ?? Infinity) > variable.scope - rootArrow.scope).forEach((input) => letsOf.set(input.id, [...(letsOf.get(input.id) ?? []), variable]))
-    }
-  }
+  invisibleInputs.forEach((lets, id) => letsOf.set(id, lets))
 
   const extraBounds = new Map<string, Set<string>>()
 
