@@ -192,19 +192,25 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   let state = seed >>> 0
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
-  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)']
+  // объединения и подтипы нужны, чтобы вывод переменных мест (в том числе `$1 | $2`) проверялся на значениях разной ширины
+  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)', 'number | string', '{ a: number }']
   // функция, принимающая колбэк, обязана описывать его тип (иначе параметры колбэка не выводятся)
   const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
 
   // типы параметров лямбд-колбэков в текущей выборке
   let lambdaTypes = new Map()
+  let sampledPlain = []
 
   const typeOf = (name) => {
     const chain = arities.get(name)
 
     if (chain === undefined) {
-      return pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function'])
+      const type = pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function', 'number | string', '{ a: number }', '{ a: number, b: string }'])
+
+      sampledPlain.push(type)
+
+      return type
     }
 
     const build = (level) => {
@@ -213,7 +219,10 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       }
 
       const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)
-      const pool = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
+      // параметры функций часто берут типы уже выбранных значений (и их надтипы): иначе значения почти никогда не подходят друг другу и тесты принимающих случаев редки
+      const related = sampledPlain.filter((type) => type !== 'Function' && !type.includes('=>'))
+      const base = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
+      const pool = receiver ? base : [...base, ...related, ...related, ...related]
       // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
       const lambda = receiver && chain[level] === 1 ? body.match(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>`)) : null
       const lambdaNames = lambda === null ? undefined : lambda[1].split(',').map((part) => part.trim()).filter((part) => part !== '')
@@ -240,6 +249,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
   for (let n = 0; n < count; n++) {
     lambdaTypes = new Map()
+    sampledPlain = []
 
     const types = new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
 
