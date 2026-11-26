@@ -766,6 +766,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
 
+  // лямбда, не текущая никуда (ни в место вызова, ни в результат): её тело ограничивает окружение, а параметры — источники без получателя, они только проверяются.
+  // Значения, текущие в её результат, ведут себя как возвращаемые: у них собственные переменные (компилятор печатает возвращаемый тип лямбды)
+  callbacks
+    .filter((callback) => !reachesResult.has(callback.variable.id) && !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))
+    .forEach((callback) => {
+      reachesResult.add(callback.result.id)
+      reach(callback.result)
+    })
+
   // собственный тип источника, как он печатается в сигнатуре
   const sourceTypeText = (source: Source): string => {
     const depth = source.key.startsWith('p:') ? chain.findIndex((arrow) => arrow.params.some((param) => `p:${param.name}` === source.key)) : -1
@@ -1156,11 +1165,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const carried = carriedKeys.get(value)
 
     return { flow, forms: carried === undefined ? parts : closedBound(carried, parts) }
-  }
-
-  // колбэк обязан течь в место вызова и не возвращаться
-  if (callbacks.some((callback) => !reachesResult.has(callback.variable.id) && !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))) {
-    return out('arrows')
   }
 
   const computeParamText = (depth: number, index: number): string => {
