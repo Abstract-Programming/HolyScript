@@ -7,7 +7,7 @@ import { headerOf, sameHeader } from './canon.mjs'
 import { errorsOf } from './tsc.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let' && arg !== '--cb')
+const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let' && arg !== '--cb' && arg !== '--async')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
@@ -35,6 +35,10 @@ const generate = () => {
   const names = withLet ? [...plainNames, 'x'] : plainNames
   const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
 
+  const withAsync = process.argv.includes('--async')
+  // `await` допустим только вне колбэков (они не async)
+  let allowAwait = withAsync
+
   const call = (depth) => {
     const callee = pick(names)
     const args = Array.from({ length: arity.get(callee) }, () => depth < 1 && chance(0.25) ? call(depth + 1) : pick(names))
@@ -42,14 +46,18 @@ const generate = () => {
     const plain = args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
 
     // результат-функция: `d(b)(c)`
-    return chance(0.2) ? `${plain}(${pick(names)})` : plain
+    const text = chance(0.2) ? `${plain}(${pick(names)})` : plain
+
+    // `await` только над вызовом без вложенных вызовов (судья разбирает его по шаблону)
+    return allowAwait && !/\([^()]*\(/.test(text) && chance(0.3) ? `await ${text}` : text
   }
 
   // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
   const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
   // колбэк: `d((e) => { b(e) })`, параметр колбэка доступен внутри
   if (process.argv.includes('--cb') && chance(0.7)) {
-    const receivers = names.filter((name) => arity.get(name) === 1 && !statements.some((statement) => statement.includes(`${name}(`) || statement.includes(`(${name}`)))
+    // получатель — не `let`: судья не умеет типизировать колбэк, переданный в `let` (его параметры типизируются по получателю-параметру)
+    const receivers = names.filter((name) => name !== 'x' && arity.get(name) === 1 && !statements.some((statement) => statement.includes(`${name}(`) || statement.includes(`(${name}`)))
 
     if (receivers.length > 0) {
       // имя параметра колбэка не должно затенять параметр стрелки (судья различает значения только по имени)
@@ -57,11 +65,33 @@ const generate = () => {
 
       names.push(callbackName)
       arity.set(callbackName, chance(0.2) ? 2 : 1)
+      allowAwait = false
+
+      const inner = call(0)
+
+      allowAwait = withAsync
+      names.pop()
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((${callbackName}) => { ${inner} })`)
+    }
+  }
+
+  // цикл `for (const q of b)`: итерируемое не вызывается, элемент `q` — значение или функция
+  if (withAsync && chance(0.4)) {
+    const iterables = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
+
+    if (iterables.length > 0) {
+      const source = pick(iterables)
+
+      names.push('q')
+      arity.set('q', chance(0.4) ? 2 : 1)
 
       const inner = call(0)
 
       names.pop()
-      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((${callbackName}) => { ${inner} })`)
+
+      if (!inner.includes(`${source}(`) && !inner.includes(`await ${source}`)) {
+        statements.splice(Math.floor(random() * (statements.length + 1)), 0, `for (const q of ${source}) { ${inner} }`)
+      }
     }
   }
 
@@ -87,7 +117,7 @@ const generate = () => {
   return { levelParams, statements }
 }
 
-const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names) => `(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
+const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ')) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
 
 const check = (program) => {
   const code = render(program)

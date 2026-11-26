@@ -19,9 +19,91 @@ import type { Type, TypeVar } from '../types.ts'
  *   6. `let` — соединение: его чтения и вызовы относятся к каждому присвоенному значению (у каждого источника свои места вызова), порядок строк не важен.
  *   7. Возвращаемый источник с формой — собственная переменная, ограниченная и местами, и формой (`$2 extends (() => unknown)`).
  * Присваивание в `let` из колбэка (более глубокой стрелки): источник `let` несёт переменную, значение — границу `extends` или `NoInfer`-пересечение.
- * Всё вне фрагмента (вложенные стрелки в теле, `await`, результат-функция, самоприменение, смесь режимов в одном значении) возвращает `undefined`.
+ * Всё вне фрагмента (вложенные стрелки в теле, `for await`, async-колбэки, смесь режимов в одном значении) возвращает `undefined`.
  */
-export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }): string | undefined => {
+type RawGraph = { globalsTypes: ReadonlyMap<string, TypeVar>, termsTypes: ReadonlyMap<Term, TypeVar> }
+
+type Tagged = { kind: 'arrow', params: Array<Type>, result: Type, tag?: string }
+
+const constructors: Record<string, string> = { 'async-iterable': 'AsyncIterable', iterable: 'Iterable', promise: 'Promise' }
+
+/**
+ * `Promise<T>`, `Iterable<T>`, `AsyncIterable<T>` — ковариантные конструкторы с одной позицией (docs/signature-theory.md, §6): кодируются стрелкой без параметров `() => T` с меткой,
+ * `await x` и `for (… of x)` — вызов такого значения. Правила слотов, уровней и форм работают во внутренней позиции без изменений; метка нужна только печати.
+ * Результат async-стрелки — сам `T` (обёртка `Promise` печатается как `async`). Граф копируется: компилятор свой не отдаёт.
+ */
+const translate = (raw: RawGraph): RawGraph => {
+  const clones = new Map<number, TypeVar>()
+
+  // стрелки async-выражений (объект один и тот же в границах самой стрелки и её соединений): результат — внутренность промиса
+  const asyncArrows = new Set<Type>(Array.from(raw.termsTypes).flatMap(([term, variable]) => term.type === 'arrow-expression' && term.async ? variable.lowerBounds : []))
+
+  // вызов (стрелка границы) один объект во всех переменных, где он лежит: на этом тождестве держатся группы вызовов
+  const converted = new Map<Type, Type>()
+
+  const convert = (type: Type): Type => {
+    if (type.kind === 'var') {
+      return cloneVar(type)
+    }
+
+    if (converted.has(type)) {
+      return converted.get(type) as Type
+    }
+
+    if (type.kind === 'arrow') {
+      const result = asyncArrows.has(type) && type.result.kind === 'promise' ? type.result.inner : type.result
+      const copy = { ...type, params: [] as Array<Type>, result: type.result }
+
+      converted.set(type, copy)
+      copy.params = type.params.map(convert)
+      copy.result = convert(result)
+
+      return copy
+    }
+
+    // `Awaited<$T>` над переменной печатается как `$T` (§6): прозрачное ребро
+    if (type.kind === 'awaited') {
+      return convert((type as { inner: Type }).inner)
+    }
+
+    if (type.kind in constructors) {
+      const wrapped = { kind: 'arrow', params: [], result: type, tag: constructors[type.kind] } as Tagged
+
+      converted.set(type, wrapped)
+      wrapped.result = convert((type as { inner: Type }).inner)
+
+      return wrapped
+    }
+
+    return type
+  }
+
+  const cloneVar = (variable: TypeVar): TypeVar => {
+    const known = clones.get(variable.id)
+
+    if (known !== undefined) {
+      return known
+    }
+
+    const clone = { ...variable, deeperInputs: [], lowerBounds: [], upperBounds: [] } as TypeVar
+
+    clones.set(variable.id, clone)
+    clone.deeperInputs.push(...variable.deeperInputs.map(cloneVar))
+    clone.lowerBounds.push(...variable.lowerBounds.map(convert))
+    clone.upperBounds.push(...variable.upperBounds.map(convert))
+
+    return clone
+  }
+
+  const termsTypes = new Map(Array.from(raw.termsTypes, ([term, variable]) => [term, cloneVar(variable)] as const))
+  const globalsTypes = new Map(Array.from(raw.globalsTypes, ([name, variable]) => [name, cloneVar(variable)] as const))
+
+  return { globalsTypes, termsTypes }
+}
+
+export const referenceSignature = (input: RawGraph): string | undefined => {
+  const raw = translate(input)
+
   const out = (why: string): undefined => {
     if (process.env.REFDBG) {
       console.error(`out: ${why}`)
@@ -41,6 +123,11 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
   if (arrows.length === 0 || chain.length === 0) {
     return out('arrows')
+  }
+
+  // async вне цепочки (колбэк) печатался бы без `async`
+  if (arrows.some((arrow) => arrow.async && !chain.includes(arrow))) {
+    return out('async')
   }
 
   const chainVars = chain.map((arrow) => raw.termsTypes.get(arrow) as TypeVar)
@@ -74,10 +161,6 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     }
 
     scanned.add(variable.id)
-
-    if (variable.settled) {
-      inFragment = false
-    }
 
     for (const bound of [...variable.lowerBounds, ...variable.upperBounds]) {
       if (bound.kind === 'var') {
@@ -253,8 +336,9 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
 
     const result = freshVar(call.result as TypeVar)
 
-    // примитивные границы результата (условие) принадлежат каждой копии
+    // примитивные границы результата (условие) принадлежат каждой копии; вызовы результата (`x(g)(b)`, `await x()`) — тоже: у каждой копии своя цепочка
     result.upperBounds.push(...(call.result as TypeVar).upperBounds.filter((bound) => bound.kind === 'boolean'))
+    result.upperBounds.push(...(call.result as TypeVar).upperBounds.filter((bound): bound is Call => bound.kind === 'arrow').map(copyCall))
 
     upperVars.get((call.result as TypeVar).id)?.forEach((above) => link(result.id, above))
 
@@ -835,6 +919,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     texts.forEach((text) => keys.forEach((key) => extraBounds.set(key, (extraBounds.get(key) ?? new Set()).add(text))))
   }
 
+  const carriedKeys = new Map<Value, Array<string>>()
+
   const flowText = (value: Value): string | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
@@ -892,6 +978,8 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     if (carried.length > 0) {
       Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks, ...plain]))
 
+      carriedKeys.set(value, Array.from(new Set(carried)))
+
       return Array.from(new Set(carried)).map(label).join(' & ')
     }
 
@@ -914,6 +1002,13 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     return fn !== undefined && (shapesOf.get(fn)?.length ?? 0) > 0 ? fn : undefined
   }
 
+  // форма вызовов: стрелка или конструктор с меткой (`Promise<T>`, `Iterable<T>`)
+  const formText = (calls: ReadonlyArray<Call>, slots: string, result: string): string => {
+    const tag = (calls[0] as Tagged).tag
+
+    return tag === undefined ? `((${slots}) => ${result})` : `${tag}<${result}>`
+  }
+
   const arityChain = (shape: Shape): string => {
     const inner = derivedOf.get(shape)
     const innerShape = inner === undefined ? undefined : shapesOf.get(inner)?.[0]
@@ -927,7 +1022,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     const inner = derivedOf.get(shape)
     const innerShape = inner === undefined ? undefined : shapesOf.get(inner)?.[0]
 
-    return `((${params}) => ${innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`)})`
+    return formText(shape.calls, params, innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`))
   }
 
   const resultText = (shape: Shape): string => {
@@ -1009,7 +1104,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
       const slotsText = shape.slots.map((slot, k) => `p${k}: ${slotText(slot)}`).join(', ')
       const result = resultText(shape)
 
-      parts.push(`((${slotsText}) => ${result})`)
+      parts.push(formText(shape.calls, slotsText, result))
 
       // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
       // перегрузка, где это место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные), остальные места как в основной
@@ -1034,7 +1129,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
             const instance = instanceOf(candidateShape, id, '')
             const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? instance : slotText(other)}`).join(', ')
 
-            parts.push(`((${slotsOf}) => ${result})`)
+            parts.push(formText(shape.calls, slotsOf, result))
           }
         })
       })
@@ -1044,6 +1139,16 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
     // TS выводит переменные формы из самого значения, но не из границы `extends`
     if (ownName !== undefined && parts.length > 0) {
       return named(ownName, value, flow, parts)
+    }
+
+    // замкнутая форма (без переменных) значения, несущего переменную вывода, — граница этой переменной: пересечение `Promise<unknown> & $1`
+    // TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
+    const carried = carriedKeys.get(value)
+
+    if (carried !== undefined && parts.some((part) => !/\$\d/.test(part))) {
+      carried.forEach((key) => extendsText.set(key, parts.filter((part) => !/\$\d/.test(part)).join(' & ')))
+
+      return { flow, forms: parts.filter((part) => /\$\d/.test(part)) }
     }
 
     return { flow, forms: parts }
@@ -1127,7 +1232,7 @@ export const referenceSignature = (raw: { globalsTypes: ReadonlyMap<string, Type
   const levels = chain.map((_, depth) => {
     const generics = levelGenerics[depth].toSorted((x, y) => rank(x) - rank(y))
 
-    return `${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${levelTexts[depth]}) => `
+    return `${depth === chain.length - 1 && chain[depth].async ? 'async ' : ''}${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${levelTexts[depth]}) => `
   }).join('')
 
   if (globals.length === 0) {

@@ -52,7 +52,7 @@ export const callableArities = (body) => {
 
 // программа вида `const a = (b) => (c, d) => {\n тело \n}`
 export const parseProgram = (source) => {
-  const match = /^const a = ((?:\([^)]*\) => )+)\{([\s\S]*)\}\s*$/.exec(source.trim())
+  const match = /^const a = ((?:(?:async )?\([^)]*\) => )+)\{([\s\S]*)\}\s*$/.exec(source.trim())
 
   if (match === null) {
     throw new Error('неподдерживаемая форма программы')
@@ -80,11 +80,12 @@ export const parseProgram = (source) => {
     }
   }
 
-  return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities }
+  return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities, isAsync: match[1].includes('async ') }
 }
 
 const asDeclaration = (header, rename) => header
   .replace('export const $a = ', 'declare const $a: ')
+  .replace(/\basync (?=[<(])/g, '')
   .replace(/ => \{\s*$/, ' => void')
   .replace(/\$A\b/g, `$${rename}A`)
   .replace(/\$a\b/g, `$${rename}a`)
@@ -180,7 +181,7 @@ const annotateLets = (body, types = new Map()) => {
 }
 
 export const judge = (source, count = 200, seed = 1, extra = undefined) => {
-  const { levels, body, params, globals, arities } = parseProgram(source)
+  const { levels, body, params, globals, arities, isAsync } = parseProgram(source)
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
   const reference = referenceSignature(raw)
@@ -193,17 +194,30 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
   // объединения и подтипы нужны, чтобы вывод переменных мест (в том числе `$1 | $2`) проверялся на значениях разной ширины
-  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)', 'number | string', '{ a: number }']
+  const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)', 'number | string', '{ a: number }', ...(isAsync ? ['number | Promise<number>', 'Promise<number>', 'string | Promise<string>', 'Promise<string>', 'number | Promise<number>', 'Promise<unknown>'] : [])]
   // функция, принимающая колбэк, обязана описывать его тип (иначе параметры колбэка не выводятся)
   const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
+  const promised = ['number', 'string', 'number', 'string', 'unknown', 'boolean']
 
   // типы параметров лямбд-колбэков в текущей выборке
   let lambdaTypes = new Map()
   let sampledPlain = []
 
+  // `await name(…)(…)`: промис на этом звене цепочки; `for (const e of name)`: итерируемое с типом элемента `e`
+  const awaitedAt = new Map(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length]))
+  const iterated = new Map(Array.from(body.matchAll(/for \(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]]))
+
   const typeOf = (name) => {
     const chain = arities.get(name)
+
+    if (chain === undefined && iterated.has(name)) {
+      return `Iterable<${typeOf(iterated.get(name))}>`
+    }
+
+    if (chain === undefined && awaitedAt.get(name) === 0) {
+      return `Promise<${pick(['number', 'string', 'boolean', '{ a: number }', 'unknown'])}>`
+    }
 
     if (chain === undefined) {
       const type = pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function', 'number | string', '{ a: number }', '{ a: number, b: string }'])
@@ -213,9 +227,13 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       return type
     }
 
-    const build = (level) => {
+    const build = (level, wrapped = false) => {
+      if (awaitedAt.get(name) === level && !wrapped) {
+        return `Promise<${build(level, true)}>`
+      }
+
       if (level === chain.length) {
-        return pick(resultTypes)
+        return wrapped ? pick(promised) : pick(resultTypes)
       }
 
       const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)
@@ -267,7 +285,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level) => `(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body, lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
+    lines.push(`const t = ${levels.map((level, depth) => `${isAsync && depth === levels.length - 1 ? 'async ' : ''}(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body, lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 
