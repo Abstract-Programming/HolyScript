@@ -1064,20 +1064,26 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // значение, которому нужно имя (возвращается): собственная переменная, ограниченная местами и замкнутой формой;
   // открытая форма остаётся пересечением — TS выводит её переменные из самого значения, но не из границы `extends`
-  const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
+  // замкнутая форма (без переменных) — граница переменных, которые значение несёт; возвращает остаток — открытые формы, они остаются пересечением.
+  // Пересечение `Promise<unknown> & $1` не годится: TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
+  const closedBound = (keys: ReadonlyArray<string>, forms: Array<string>): Array<string> => {
     const closed = forms.filter((form) => !/\$\d/.test(form))
 
+    if (closed.length > 0) {
+      keys.forEach((key) => extendsText.set(key, closed.join(' & ')))
+    }
+
+    return forms.filter((form) => /\$\d/.test(form))
+  }
+
+  const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
     if (flow === 'boolean') {
       primitiveBounded.add(key)
     } else if (flow !== undefined) {
       bounds.set(key, value.dests)
     }
 
-    if (closed.length > 0) {
-      extendsText.set(key, closed.join(' & '))
-    }
-
-    return { flow: label(key), forms: forms.filter((form) => /\$\d/.test(form)) }
+    return { flow: label(key), forms: closedBound([key], forms) }
   }
 
   const textOf = (source: Source): string => {
@@ -1141,17 +1147,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       return named(ownName, value, flow, parts)
     }
 
-    // замкнутая форма (без переменных) значения, несущего переменную вывода, — граница этой переменной: пересечение `Promise<unknown> & $1`
-    // TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
+    // значение, несущее переменную вывода: замкнутая форма — граница этой переменной
     const carried = carriedKeys.get(value)
 
-    if (carried !== undefined && parts.some((part) => !/\$\d/.test(part))) {
-      carried.forEach((key) => extendsText.set(key, parts.filter((part) => !/\$\d/.test(part)).join(' & ')))
-
-      return { flow, forms: parts.filter((part) => /\$\d/.test(part)) }
-    }
-
-    return { flow, forms: parts }
+    return { flow, forms: carried === undefined ? parts : closedBound(carried, parts) }
   }
 
   // колбэк обязан течь в место вызова и не возвращаться
