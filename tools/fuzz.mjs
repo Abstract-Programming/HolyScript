@@ -35,6 +35,10 @@ const generate = () => {
   const names = withLet ? [...plainNames, 'x'] : plainNames
   const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
 
+  if (withLet) {
+    arity.set('x', arity.get(pick(plainNames)))
+  }
+
   const withAsync = process.argv.includes('--async')
   // `await` допустим только вне колбэков (они не async)
   let allowAwait = withAsync
@@ -122,10 +126,13 @@ const generate = () => {
 
   // локальный `let`: объявление и присваивания других значений
   if (withLet) {
-    statements.unshift(`let x = ${pick(plainNames)}`)
+    // присваиваемые `let` значения вызываются через него, поэтому у них одна арность (вызов значения с разным числом аргументов — ошибка языка)
+    const members = plainNames.filter((name) => arity.get(name) === arity.get('x'))
+
+    statements.unshift(`let x = ${pick(members)}`)
 
     for (let n = Math.floor(random() * 3); n > 0; n--) {
-      statements.splice(1 + Math.floor(random() * statements.length), 0, `x = ${pick(plainNames)}`)
+      statements.splice(1 + Math.floor(random() * statements.length), 0, `x = ${pick(members)}`)
     }
   }
 
