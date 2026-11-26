@@ -132,6 +132,15 @@ const generate = () => {
   return { levelParams, statements }
 }
 
+// значение, присвоенное `let`, наследует использование самого `let`: ждать `x()` и вызывать результат `b(…)(…)` для `x = b` нельзя
+const illTyped = ({ statements }) => {
+  const aliases = (name) => [name, ...statements.flatMap((statement) => new RegExp(`^(?:let )?${name} = ([a-z])$`).exec(statement.trim())?.slice(1) ?? [])]
+  const awaited = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/await ([a-z])\(/g)).flatMap(([, name]) => aliases(name))))
+  const called = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/\b([a-z])\((?:[^()]|\([^()]*\))*\)\(/g)).flatMap(([, name]) => aliases(name))))
+
+  return Array.from(awaited).some((name) => called.has(name))
+}
+
 const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ')) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
 
 const check = (program) => {
@@ -207,7 +216,12 @@ const invalidSeen = new Map()
 const seen = new Map()
 
 for (let index = 0; index < Number(countArg); index++) {
-  const program = generate()
+  let program = generate()
+
+  while (process.argv.includes('--async') && illTyped(program)) {
+    program = generate()
+  }
+
   const result = check(program)
   const error = invalid(program)
 
