@@ -38,6 +38,8 @@ const generate = () => {
   const withAsync = process.argv.includes('--async')
   // `await` допустим только вне колбэков (они не async)
   let allowAwait = withAsync
+  const awaited = new Set()
+  const resultCalled = new Set()
 
   const call = (depth) => {
     const callee = pick(names)
@@ -45,11 +47,24 @@ const generate = () => {
 
     const plain = args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
 
-    // результат-функция: `d(b)(c)`
-    const text = chance(0.2) ? `${plain}(${pick(names)})` : plain
+    // результат-функция: `d(b)(c)`; результат вызова нельзя и ждать, и вызывать (значение было бы промисом и функцией)
+    const called = !awaited.has(callee) && chance(0.2)
+    const text = called ? `${plain}(${pick(names)})` : plain
+
+    if (called) {
+      resultCalled.add(callee)
+    }
 
     // `await` только над вызовом без вложенных вызовов (судья разбирает его по шаблону)
-    return allowAwait && !/\([^()]*\(/.test(text) && chance(0.3) ? `await ${text}` : text
+    if (allowAwait && !/\([^()]*\(/.test(text) && (called || !resultCalled.has(callee)) && chance(0.3)) {
+      if (!called) {
+        awaited.add(callee)
+      }
+
+      return `await ${text}`
+    }
+
+    return text
   }
 
   // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
