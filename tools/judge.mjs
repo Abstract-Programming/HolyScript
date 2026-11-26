@@ -216,6 +216,10 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   const awaitedAt = new Map(withAliases(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length])))
   const iterated = new Map(withAliases(Array.from(body.matchAll(/for \(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
 
+  // условие `if (b)` / `if (c(…))` принимает только boolean: иначе почти все выборки не проходят само условие, и истинных входов для таких программ нет
+  const conditional = new Set(Array.from(body.matchAll(/\b(?:if|while) \(([a-z])\)/g)).map((match) => match[1]))
+  const conditionalCall = new Set(Array.from(body.matchAll(/\b(?:if|while) \((?:await )?([a-z])\(/g)).map((match) => match[1]))
+
   const typeOf = (name) => {
     const chain = arities.get(name)
 
@@ -228,7 +232,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     }
 
     if (chain === undefined) {
-      const type = pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function', 'number | string', '{ a: number }', '{ a: number, b: string }'])
+      const type = conditional.has(name) ? pick(['boolean', 'boolean', 'true', 'false']) : pick(['number', 'string', 'boolean', '((p0: number) => unknown)', 'Function', 'number | string', '{ a: number }', '{ a: number, b: string }'])
 
       sampledPlain.push(type)
 
@@ -241,7 +245,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       }
 
       if (level === chain.length) {
-        return wrapped ? pick(promised) : pick(resultTypes)
+        return conditionalCall.has(name) ? pick(['boolean', 'boolean', 'true']) : wrapped ? pick(promised) : pick(resultTypes)
       }
 
       const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)

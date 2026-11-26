@@ -946,14 +946,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // иначе граница сузила бы остальных — значение получает собственную перегрузку-требование владельца слота со свежей переменной `$n extends boolean`
     if (value.primitive && value.dests.length > 0) {
       if (carried.length > 0) {
-        // переменная выводящего значения своя, граница `extends boolean` на неё не сужает остальных, если те не проверяются против неё (`NoInfer<$1>`)
-        const narrowed = value.dests.some((slot) => !sharesSlot(slot) && everyone.some((other) => other !== value && !other.primitive && other.dests.includes(slot) && modeOf(other, slot) === 'check'))
-
-        if (narrowed) {
-          inFragment = false
-        } else {
-          carried.forEach((key) => primitiveBounded.add(key))
-        }
+        // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
+        carried.forEach((key) => primitiveBounded.add(key))
       } else {
         for (const slot of [...plain, ...checks]) {
           if (!sharesSlot(slot)) {
