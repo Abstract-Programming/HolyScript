@@ -820,12 +820,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const slotText = (slot: number): string => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
-    if (callbacksHere.length > 0) {
-      // колбэк вместе с другими источниками в одном месте — пока вне фрагмента
-      if (everyone.some((value) => value.dests.includes(slot))) {
-        inFragment = false
-      }
-
+    // колбэк вместе с другими значениями в слоте: слот — для значений, форма колбэка — отдельная перегрузка-требование получателя (как у функции, текущей в место)
+    if (callbacksHere.length > 0 && !everyone.some((value) => value.dests.includes(slot))) {
       return callbacksText(callbacksHere)
     }
 
@@ -1111,6 +1107,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       const result = resultText(shape)
 
       parts.push(formText(shape.calls, slotsText, result))
+
+      // колбэки вместе с другими значениями в одном слоте: перегрузка, где слот заменён формой колбэка (перегрузки слота — первые, затем формы)
+      shape.slots.forEach((slot, k) => {
+        const callbacksHere = callbacksIn.get(slot) ?? []
+
+        if (callbacksHere.length > 0 && everyone.some((value) => value.dests.includes(slot))) {
+          parts.push(formText(shape.calls, shape.slots.map((other, j) => `p${j}: ${j === k ? callbacksText(callbacksHere) : slotText(other)}`).join(', '), result))
+        }
+      })
 
       // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
       // перегрузка, где это место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные), остальные места как в основной
