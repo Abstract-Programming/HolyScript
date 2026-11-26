@@ -205,8 +205,16 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   let sampledPlain = []
 
   // `await name(…)(…)`: промис на этом звене цепочки; `for (const e of name)`: итерируемое с типом элемента `e`
-  const awaitedAt = new Map(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length]))
-  const iterated = new Map(Array.from(body.matchAll(/for \(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]]))
+  // значения, присвоенные `let` (`let x = b`, `x = c`): `await x()` ждёт и `b()`, и `c()`
+  const assignedTo = new Map()
+
+  for (const match of body.matchAll(/^\s*(?:let )?([a-z]) = ([a-z])\s*$/gm)) {
+    assignedTo.set(match[1], [...(assignedTo.get(match[1]) ?? []), match[2]])
+  }
+
+  const withAliases = (entries) => entries.flatMap(([name, value]) => [[name, value], ...(assignedTo.get(name) ?? []).map((alias) => [alias, value])])
+  const awaitedAt = new Map(withAliases(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length])))
+  const iterated = new Map(withAliases(Array.from(body.matchAll(/for \(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
 
   const typeOf = (name) => {
     const chain = arities.get(name)

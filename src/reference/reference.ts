@@ -817,11 +817,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return `((${params.join(', ')}) => ${results.length === 0 ? 'unknown' : results.join(' | ')})`
   }
 
+  // в слот текут значения (не только колбэки)
+  const hasValues = (slot: number): boolean => everyone.some((value) => value.dests.includes(slot))
+
   const slotText = (slot: number): string => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
     // колбэк вместе с другими значениями в слоте: слот — для значений, форма колбэка — отдельная перегрузка-требование получателя (как у функции, текущей в место)
-    if (callbacksHere.length > 0 && !everyone.some((value) => value.dests.includes(slot))) {
+    if (callbacksHere.length > 0 && !hasValues(slot)) {
       return callbacksText(callbacksHere)
     }
 
@@ -1112,7 +1115,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       shape.slots.forEach((slot, k) => {
         const callbacksHere = callbacksIn.get(slot) ?? []
 
-        if (callbacksHere.length > 0 && everyone.some((value) => value.dests.includes(slot))) {
+        if (callbacksHere.length > 0 && hasValues(slot)) {
           parts.push(formText(shape.calls, shape.slots.map((other, j) => `p${j}: ${j === k ? callbacksText(callbacksHere) : slotText(other)}`).join(', '), result))
         }
       })
