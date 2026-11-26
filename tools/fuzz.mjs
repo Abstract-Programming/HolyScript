@@ -84,13 +84,16 @@ const generate = () => {
 
       names.push(callbackName)
       arity.set(callbackName, chance(0.2) ? 2 : 1)
-      allowAwait = false
+      // async-колбэк: `await` внутри допустим и не делает async внешнюю стрелку
+      const asyncCallback = withAsync && chance(0.35)
+
+      allowAwait = asyncCallback
 
       const inner = call(0)
 
       allowAwait = withAsync
       names.pop()
-      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}((${callbackName}) => { ${inner} })`)
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${inner} })`)
     }
   }
 
@@ -148,7 +151,7 @@ const illTyped = ({ statements }) => {
   return Array.from(awaited).some((name) => called.has(name))
 }
 
-const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ')) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
+const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ') && !/^[a-z]\(async \(/.test(statement)) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
 
 const check = (program) => {
   const code = render(program)

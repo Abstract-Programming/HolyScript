@@ -248,7 +248,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
         return conditionalCall.has(name) ? pick(['boolean', 'boolean', 'true']) : wrapped ? pick(promised) : pick(resultTypes)
       }
 
-      const receiver = level === 0 && new RegExp(`\\b${name}\\(\\(`).test(body)
+      const receiver = level === 0 && new RegExp(`\\b${name}\\((?:async )?\\(`).test(body)
       // параметры функций часто берут типы уже выбранных значений (и их надтипы): иначе значения почти никогда не подходят друг другу и тесты принимающих случаев редки
       const related = sampledPlain.filter((type) => type !== 'Function' && !type.includes('=>'))
       const base = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
@@ -256,11 +256,13 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
       // лямбды одного получателя: форма колбэка — максимальной арности, параметры одной позиции получают один тип
       const split = (text) => text.split(',').map((part) => part.trim()).filter((part) => part !== '')
-      const lambdas = receiver && chain[level] === 1 ? Array.from(body.matchAll(new RegExp(`\\b${name}\\(\\(([^)]*)\\) =>( \\(([^)]*)\\) =>)?`, 'g'))).map((match) => ({ names: split(match[1]), inner: match[2] === undefined ? undefined : split(match[3]) })) : []
+      const lambdas = receiver && chain[level] === 1 ? Array.from(body.matchAll(new RegExp(`\\b${name}\\((?:async )?\\(([^)]*)\\) =>( \\(([^)]*)\\) =>)?`, 'g'))).map((match) => ({ names: split(match[1]), inner: match[2] === undefined ? undefined : split(match[3]) })) : []
       const groupsOf = (lists) => Array.from({ length: Math.max(0, ...lists.map((names) => names.length)) }, (_, i) => lists.flatMap((names) => names[i] ?? []))
       const lambdaNames = lambdas.length === 0 ? undefined : groupsOf(lambdas.map((lambda) => lambda.names))
       const innerNames = groupsOf(lambdas.flatMap((lambda) => lambda.inner === undefined ? [] : [lambda.inner]))
       const hasInner = lambdas.some((lambda) => lambda.inner !== undefined)
+      // async-лямбда возвращает промис: принимает его только `unknown` или `void`
+      const hasAsync = new RegExp(`\\b${name}\\(async \\(`).test(body)
       const typeOfGroup = (group) => {
         const type = typeOf(group.find((lambdaName) => arities.has(lambdaName)) ?? group[0]).replace(/^Function$/, 'number')
 
@@ -269,7 +271,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
         return type
       }
       // лямбда, возвращающая лямбду: результат колбэка — вложенный колбэк
-      const resultOf = () => hasInner ? `((${innerNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${pick(['unknown', 'void'])})` : pick(['unknown', 'number', 'void', 'string'])
+      const resultOf = () => hasInner ? `((${innerNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${pick(['unknown', 'void'])})` : hasAsync ? pick(['unknown', 'void']) : pick(['unknown', 'number', 'void', 'string'])
       const callbackOf = () => `((${lambdaNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${resultOf()})`
       const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${lambdaNames === undefined || lambdaNames.length === 0 ? pick(pool) : callbackOf()}`)
 

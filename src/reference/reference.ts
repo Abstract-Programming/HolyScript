@@ -125,11 +125,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return out('arrows')
   }
 
-  // async вне цепочки (колбэк) печатался бы без `async`
-  if (arrows.some((arrow) => arrow.async && !chain.includes(arrow))) {
-    return out('async')
-  }
-
   const chainVars = chain.map((arrow) => raw.termsTypes.get(arrow) as TypeVar)
   const rootArrow = chainVars[0]
 
@@ -822,8 +817,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     })
 
     const results = Array.from(new Set(here.flatMap(sinkParts)))
+    const asyncKinds = new Set(here.map((callback) => (callback.term as { async?: boolean }).async === true))
 
-    return `((${params.join(', ')}) => ${results.length === 0 ? 'unknown' : results.join(' | ')})`
+    // async и обычная лямбда в одном месте: результат был бы и промисом, и значением
+    if (asyncKinds.size > 1) {
+      inFragment = false
+    }
+
+    const result = results.length === 0 ? 'unknown' : results.join(' | ')
+
+    return `((${params.join(', ')}) => ${asyncKinds.has(true) ? `Promise<${result}>` : result})`
   }
 
   // в слот текут значения (не только колбэки)
