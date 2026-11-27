@@ -801,6 +801,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     if (sink !== undefined && (lambdaInside || everyone.some((value) => value.dests.includes(sink)))) {
       // в результат текут только значения, объявленные внутри получателя (plain): переменная места выводится в месте их объявления, результат кандидата не вносит (иначе `void`-результат получателя вытесняет параметр)
+      // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
       const own = !lambdaInside && everyone.filter((value) => value.dests.includes(sink)).every((value) => modeOf(value, sink) === 'plain')
 
       const text = slotText(sink)
