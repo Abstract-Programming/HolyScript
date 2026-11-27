@@ -112,6 +112,17 @@ export const splitTop = (text) => {
   return parts
 }
 
-export const headerOf = (code) => code.slice(0, code.indexOf('=> {', code.indexOf('export const $a')) + 4)
+// заголовок до тела; имя функции не сравнивается (эталон печатает `$a`/`$A`), тело-выражение (`=> b`) заканчивает заголовок строкой
+export const headerOf = (code) => {
+  const start = code.indexOf('export const $')
+  const block = code.indexOf('=> {', start)
+  const line = code.indexOf('\n', start)
+  const end = block !== -1 ? block + 4 : line === -1 ? code.length : line
+  const header = code.slice(0, end)
+  const name = /export const \$(\w+)/.exec(header)?.[1] ?? 'a'
+  const type = `$${name[0].toUpperCase()}${name.slice(1)}`
+
+  return header.replaceAll(type, '$A').replace(/export const \$\w+/, 'export const $a').replace(/=> [^{\n]*$/, '=> {')
+}
 
 export const sameHeader = (x, y) => x === y || canonicals(x).some((variant) => canonicals(y).includes(variant))
