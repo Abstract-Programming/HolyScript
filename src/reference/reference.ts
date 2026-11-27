@@ -1,6 +1,6 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
-import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, voidOk } from './position.ts'
+import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, } from './position.ts'
 import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
@@ -789,13 +789,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const lambdaInside = sink !== undefined && (callbacksIn.get(sink)?.length ?? 0) > 0
 
     if (sink !== undefined && (lambdaInside || everyone.some((value) => value.dests.includes(sink)))) {
-      // в результат текут только значения, объявленные внутри получателя (plain): переменная места выводится в месте их объявления, результат кандидата не вносит (иначе `void`-результат получателя вытесняет параметр)
+      // результат колбэка кандидата не вносит: переменная места выводится там, где объявлено значение (иначе `void`-результат получателя вытесняет её).
       // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
-      const own = !lambdaInside && everyone.filter((value) => value.dests.includes(sink)).every((value) => modeOf(value, sink) === 'plain')
-
       const text = slotText(sink)
 
-      parts.push(own ? noInfer(text) : text)
+      parts.push(lambdaInside ? text : noInfer(text))
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
@@ -858,13 +856,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   /** Часть типа значения: куда оно течёт (без формы) */
   // в слот текут только значения, обязанные быть примитивом
   const onlyPrimitives = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
-
-  // требование места: переменная слота; для результата колбэка `void` принимает любое значение, поэтому требование не вносит кандидата
-  const requirement = (slot: number): Pos => {
-    const text = slotText(slot)
-
-    return sinkSlots.has(slot) ? voidOk(text) : text
-  }
 
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
   const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
@@ -979,9 +970,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const mixed = value.primitive && [...plain, ...checks].some((slot) => !onlyPrimitives(slot))
     const withForm = (text: Pos | undefined) => mixed && text !== undefined ? inter([atom('boolean'), text]) : text
-    // результат вызова стоит в выходной позиции: требование `void` к месту в его тип не попадает
-    const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) && value.shape === undefined ? requirement(slot) : slotText(slot)
-
     // значение без места, которое только возвращается, несёт собственную именованную переменную
     const ownName = nameOf(value.source, value)
 
@@ -1000,9 +988,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
     const parts = [
-      ...plain.map(textFor),
-      ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(textFor)) as Pos)] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined ? requirement(slot) : slotText(slot)),
+      ...plain.map(slotText),
+      ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map(slotText),
     ]
 
     return parts.length > 0 ? withForm(inter(parts)) : value.primitive ? atom('boolean') : undefined
@@ -1225,7 +1213,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   type Generic = { key: string, limit: Array<Pos> }
 
-  const printed = (key: string): Generic => ({ key, limit: [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(requirement), ...(extraBounds.get(key) ?? [])] })
+  const printed = (key: string): Generic => ({ key, limit: [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText), ...(extraBounds.get(key) ?? [])] })
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)

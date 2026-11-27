@@ -9,18 +9,15 @@ export type Pos =
   | { items: ReadonlyArray<Pos>, kind: 'union' }
   | { key: string, kind: 'var' }
   | { kind: 'arrow', params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos }
-  // вхождение, которое только проверяет значение и кандидата не вносит
   | { kind: 'atom', text: string }
-  // результат колбэка принимает любое значение при `void`
-  | { kind: 'ctor', of: Pos, tag: string }
-  | { kind: 'noInfer', of: Pos }
   // ковариантный конструктор с одной позицией: `Promise<T>`, `Iterable<T>`
-  | { kind: 'voidOk', of: Pos }
+  | { kind: 'ctor', of: Pos, tag: string }
+  // вхождение, которое только проверяет значение и кандидата не вносит
+  | { kind: 'noInfer', of: Pos }
 
 export const atom = (text: string): Pos => ({ kind: 'atom', text })
 export const variable = (key: string): Pos => ({ key, kind: 'var' })
 export const noInfer = (of: Pos): Pos => ({ kind: 'noInfer', of })
-export const voidOk = (of: Pos): Pos => ({ kind: 'voidOk', of })
 export const arrow = (params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos): Pos => ({ kind: 'arrow', params, result })
 export const ctor = (tag: string, of: Pos): Pos => ({ kind: 'ctor', of, tag })
 
@@ -56,10 +53,6 @@ export const show = (pos: Pos, name: (key: string) => string): string => {
 
   if (pos.kind === 'noInfer') {
     return `NoInfer<${show(pos.of, name)}>`
-  }
-
-  if (pos.kind === 'voidOk') {
-    return `(${show(pos.of, name)} extends void ? unknown : ${show(pos.of, name)})`
   }
 
   if (pos.kind === 'ctor') {
