@@ -728,8 +728,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
   const selfNamed = new Set(everyone.flatMap((value) => value.shape === undefined && value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
 
+  // собственная переменная результата вызова (возвращаемого или члена слота собственного вызова)
+  const resultKey = (shape: Shape): string => `ret:${shape.source.key}:${shape.index}`
+
   // собственная переменная члена слота: значение — именованная переменная источника, результат — переменная результата вызова
-  const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : `res:${value.source.key}:${value.shape.index}`
+  const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : resultKey(value.shape)
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
   const names = new Map<string, string>()
@@ -1055,16 +1058,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // результат течёт в слот собственного вызова, где другое значение выводит (`d(x(c))` при `x = d`): собственная переменная результата, слот печатает её членом union;
     // остальные места результата — её границы
     if (value.dests.some((slot) => selfMember(value, slot))) {
-      bounds.set(selfKey(value), value.dests.filter((slot) => !selfMember(value, slot)))
+      bounds.set(resultKey(shape), value.dests.filter((slot) => !selfMember(value, slot)))
 
-      return label(selfKey(value))
+      return label(resultKey(shape))
     }
 
     if (text !== undefined && !(returned && value.dests.length === 0)) {
       // результат, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами (правило 4);
       // источник вывода уже несёт переменную мест
       if (returned && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
-        const key = `ret:${shape.source.key}:${shape.index}`
+        const key = resultKey(shape)
 
         bounds.set(key, value.dests)
 
@@ -1075,10 +1078,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (returned && value.primitive) {
-      primitiveBounded.add(`ret:${shape.source.key}:${shape.index}`)
+      primitiveBounded.add(resultKey(shape))
     }
 
-    return returned ? label(`ret:${shape.source.key}:${shape.index}`) : 'unknown'
+    return returned ? label(resultKey(shape)) : 'unknown'
   }
 
   // значение, которому нужно имя (возвращается): собственная переменная, ограниченная местами и замкнутой формой;
