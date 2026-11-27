@@ -746,6 +746,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // синтаксис переменной (`$n`) известен здесь и в `label`: остальной код спрашивает у текста, какие переменные он называет
   const varsIn = (text: string): Array<string> => text.match(/\$\d+/g) ?? []
+  const mapVars = (text: string, rename: (variable: string) => string) => text.replace(/\$\d+/g, rename)
   const isClosed = (form: string) => varsIn(form).length === 0
 
   const bounds = new Map<string, Array<number>>()
@@ -1258,7 +1259,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const numbering = new Map<string, number>()
   const scanLabels = (text: string) => varsIn(text).forEach((token) => void (numbering.has(token) || numbering.set(token, numbering.size + 1)))
   const rank = (text: string) => numbering.get(varsIn(text)[0]) as number
-  const renumber = (text: string) => text.replace(/\$\d+/g, (token) => `$${numbering.get(token)}`)
+  const renumber = (text: string) => mapVars(text, (token) => `$${numbering.get(token)}`)
 
   scanLabels(aliasText)
   levelTexts.forEach(scanLabels)
