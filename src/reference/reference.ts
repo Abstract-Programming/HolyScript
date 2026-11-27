@@ -1,5 +1,7 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
+import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, voidOk } from './position.ts'
+import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
 
@@ -735,24 +737,19 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : resultKey(value.shape)
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
-  const names = new Map<string, string>()
-  const label = (key: string) => {
-    if (!names.has(key)) {
-      names.set(key, `$${names.size + 1}`)
-    }
+  // переменные позиций: ключ → позиция; порядок регистрации сохраняется, имена `$n` назначает слой печати
+  const names = new Set<string>()
+  const label = (key: string): Pos => {
+    names.add(key)
 
-    return names.get(key) as string
+    return variable(key)
   }
-
-  // синтаксис переменной (`$n`) известен здесь и в `label`: остальной код спрашивает у текста, какие переменные он называет
-  const varsIn = (text: string): Array<string> => text.match(/\$\d+/g) ?? []
-  const mapVars = (text: string, rename: (variable: string) => string) => text.replace(/\$\d+/g, rename)
-  const isClosed = (form: string) => varsIn(form).length === 0
 
   const bounds = new Map<string, Array<number>>()
   // замкнутые формы (без переменных) — границы `extends` переменной: форма Promise/Iterable и примитив `boolean`
-  const closedForms = new Map<string, Set<string>>()
-  const closeKey = (key: string, form: string) => closedForms.set(key, (closedForms.get(key) ?? new Set()).add(form))
+  const closedForms = new Map<string, Array<Pos>>()
+  const addBound = (map: Map<string, Array<Pos>>, key: string, bound: Pos) => map.set(key, unique([...(map.get(key) ?? []), bound]))
+  const closeKey = (key: string, form: Pos) => addBound(closedForms, key, form)
   // переменные с границей-примитивом: `boolean` — место с фиксированным текстом; источник, текущий ещё и в слоты, ограничивает переменные слотов (или свою несомую переменную)
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
@@ -782,25 +779,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       reach(callback.result)
     })
 
-  // собственный тип источника, как он печатается в сигнатуре
-  const sourceTypeText = (source: Source): string => {
-    const depth = source.key.startsWith('p:') ? chain.findIndex((arrow) => arrow.params.some((param) => `p:${param.name}` === source.key)) : -1
-
-    if (depth >= 0) {
-      return chainParamText(depth, chain[depth].params.findIndex((param) => `p:${param.name}` === source.key)).replace(/^[^:]*: /, '')
-    }
-
-    return textOf(source) || 'unknown'
-  }
-
-  // место, которое только проверяет значение и кандидата не вносит
-  const noInfer = (text: string) => `NoInfer<${text}>`
-
   // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
-  const sinkParts = (callback: Callback): Array<string> => {
+  const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)
     const sink = Array.from(sinkSlots).find(([, found]) => found === index)?.[0]
-    const parts: Array<string> = []
+    const parts: Array<Pos> = []
 
     // в результат течёт значение или лямбда (колбэк внутри колбэка): место результата печатает её форму
     const lambdaInside = sink !== undefined && (callbacksIn.get(sink)?.length ?? 0) > 0
@@ -816,7 +799,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
-      parts.push('void')
+      parts.push(atom('void'))
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind !== 'void' && bound.kind !== 'var' && !(bound.kind === 'arrow' && lambdaInside))) {
@@ -827,17 +810,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   // место с колбэками: параметры (отрицательная позиция) — пересечение, результат (положительная) — union
-  const callbacksText = (here: ReadonlyArray<Callback>): string => {
+  const callbacksText = (here: ReadonlyArray<Callback>): Pos => {
     // лямбды с разным числом параметров в одном месте: форма колбэка — максимальной арности, лямбда с меньшим числом параметров просто не использует хвост
     const arity = Math.max(...here.map((callback) => callback.params.length))
 
     const params = Array.from({ length: arity }, (_, j) => {
-      const texts = Array.from(new Set(here.filter((callback) => callback.params[j] !== undefined).map((callback) => textOf(baseSources.find((source) => source.key === `c:${callback.params[j].variable.id}`) as Source)).filter((text) => text !== '')))
+      const texts = unique(here.filter((callback) => callback.params[j] !== undefined).flatMap((callback) => textOf(baseSources.find((source) => source.key === `c:${callback.params[j].variable.id}`) as Source) ?? []))
 
-      return `p${j}: ${texts.length === 0 ? 'unknown' : texts.map((text) => texts.length > 1 && text.includes(' | ') ? `(${text})` : text).join(' & ')}`
+      return { name: `p${j}`, type: inter(texts) ?? atom('unknown') }
     })
 
-    const results = Array.from(new Set(here.flatMap(sinkParts)))
+    const results = unique(here.flatMap(sinkParts))
     const asyncKinds = new Set(here.map((callback) => (callback.term as { async?: boolean }).async === true))
 
     // async и обычная лямбда в одном месте: результат был бы и промисом, и значением
@@ -845,15 +828,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       inFragment = false
     }
 
-    const result = results.length === 0 ? 'unknown' : results.join(' | ')
+    const result = unite(results) ?? atom('unknown')
 
-    return `((${params.join(', ')}) => ${asyncKinds.has(true) ? `Promise<${result}>` : result})`
+    return arrowPos(params, asyncKinds.has(true) ? ctor('Promise', result) : result)
   }
 
   // в слот текут значения (не только колбэки)
   const hasValues = (slot: number): boolean => everyone.some((value) => value.dests.includes(slot))
 
-  const slotText = (slot: number): string => {
+  const slotText = (slot: number): Pos => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
     // колбэк вместе с другими значениями в слоте: слот — для значений, форма колбэка — отдельная перегрузка-требование получателя (как у функции, текущей в место)
@@ -867,7 +850,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])].join(' | ') : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -877,10 +860,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const onlyPrimitives = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
 
   // требование места: переменная слота; для результата колбэка `void` принимает любое значение, поэтому требование не вносит кандидата
-  const requirement = (slot: number): string => {
+  const requirement = (slot: number): Pos => {
     const text = slotText(slot)
 
-    return sinkSlots.has(slot) ? `(${text} extends void ? unknown : ${text})` : text
+    return sinkSlots.has(slot) ? voidOk(text) : text
   }
 
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
@@ -891,7 +874,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   invisibleInputs.forEach((lets, id) => letsOf.set(id, lets))
 
-  const extraBounds = new Map<string, Set<string>>()
+  const extraBounds = new Map<string, Array<Pos>>()
 
   // источник `let` с более глубокими входами ограничивает их своим настоящим типом, а не требованием мест: ему нужна собственная переменная (как возвращаемому)
   const letSources = (letVar: TypeVar): Array<Source> => Array.from(new Set(originSources(letVar.id).filter((source) => !letVar.deeperInputs.some((input) => sourceOfVar.get(input.id) === source))))
@@ -921,7 +904,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const nameOf = (source: Source, value: Value): string | undefined => !carriesVar(source, value) && needsName(source) ? namedKey(source) : undefined
 
   // тип `let` для границы — union настоящих типов его источников (их собственные переменные)
-  const letType = (letVar: TypeVar): string | undefined => {
+  const letType = (letVar: TypeVar): Pos | undefined => {
     const members = letSources(letVar)
 
     if (members.some((source) => source.parent !== undefined || !needsName(source))) {
@@ -932,7 +915,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     members.forEach(textOf)
 
-    return members.length === 0 ? undefined : members.map((source) => label(namedKey(source))).join(' | ')
+    return unite(members.map((source) => label(namedKey(source))))
   }
 
   // граница значения — `extends` настоящим типом `let`; вывода из значения быть не должно, поэтому граница на переменной, а не пересечение
@@ -948,12 +931,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const texts = (letsOf.get(value.source.variable.id) ?? []).flatMap((letVar) => letType(letVar) ?? [])
 
-    texts.forEach((text) => keys.forEach((key) => extraBounds.set(key, (extraBounds.get(key) ?? new Set()).add(text))))
+    texts.forEach((text) => keys.forEach((key) => addBound(extraBounds, key, text)))
   }
 
   const carriedKeys = new Map<Value, Array<string>>()
 
-  const flowText = (value: Value): string | undefined => {
+  const flowText = (value: Value): Pos | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
     const plain: Array<number> = []
@@ -980,7 +963,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (value.primitive && value.dests.length > 0) {
       if (carried.length > 0) {
         // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
-        carried.forEach((key) => closeKey(key, 'boolean'))
+        carried.forEach((key) => closeKey(key, atom('boolean')))
       } else {
         for (const slot of [...plain, ...checks]) {
           if (!onlyPrimitives(slot)) {
@@ -988,14 +971,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
           } else if (inferSources(slot).length > 0) {
             inFragment = false
           } else {
-            closeKey(slotLabel(slot), 'boolean')
+            closeKey(slotLabel(slot), atom('boolean'))
           }
         }
       }
     }
 
     const mixed = value.primitive && [...plain, ...checks].some((slot) => !onlyPrimitives(slot))
-    const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
+    const withForm = (text: Pos | undefined) => mixed && text !== undefined ? inter([atom('boolean'), text]) : text
     // результат вызова стоит в выходной позиции: требование `void` к месту в его тип не попадает
     const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) && value.shape === undefined ? requirement(slot) : slotText(slot)
 
@@ -1010,7 +993,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
       carriedKeys.set(value, Array.from(new Set(carried)))
 
-      return Array.from(new Set(carried)).map(label).join(' & ')
+      return inter(Array.from(new Set(carried)).map(label))
     }
 
     // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
@@ -1018,11 +1001,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const parts = [
       ...plain.map(textFor),
-      ...(slotChecks.length > 0 ? [noInfer(slotChecks.map(textFor).join(' & '))] : []),
+      ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(textFor)) as Pos)] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined ? requirement(slot) : slotText(slot)),
     ]
 
-    return parts.length > 0 ? withForm(parts.join(' & ')) : value.primitive ? 'boolean' : undefined
+    return parts.length > 0 ? withForm(inter(parts)) : value.primitive ? atom('boolean') : undefined
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
@@ -1033,10 +1016,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   // форма вызовов: стрелка или конструктор с меткой (`Promise<T>`, `Iterable<T>`)
-  const formText = (calls: ReadonlyArray<Call>, slots: string, result: string): string => {
+  const formText = (calls: ReadonlyArray<Call>, slots: ReadonlyArray<Pos>, result: Pos): Pos => {
     const tag = (calls[0] as Tagged).tag
 
-    return tag === undefined ? `((${slots}) => ${result})` : `${tag}<${result}>`
+    return tag === undefined ? arrowPos(slots.map((type, k) => ({ name: `p${k}`, type })), result) : ctor(tag, result)
   }
 
   const arityChain = (shape: Shape): string => {
@@ -1047,15 +1030,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   // экземпляр формы: структура по арностям, на листьях свежие переменные
-  const instanceOf = (shape: Shape, id: number, path: string): string => {
-    const params = shape.slots.map((_, j) => `p${j}: ${label(`f:${id}:${path}:${j}`)}`).join(', ')
+  const instanceOf = (shape: Shape, id: number, path: string): Pos => {
+    const params = shape.slots.map((_, j) => label(`f:${id}:${path}:${j}`))
     const inner = derivedOf.get(shape)
     const innerShape = inner === undefined ? undefined : shapesOf.get(inner)?.[0]
 
     return formText(shape.calls, params, innerShape === undefined ? label(`f:${id}:${path}:r`) : instanceOf(innerShape, id, `${path}>`))
   }
 
-  const resultText = (shape: Shape): string => {
+  const resultText = (shape: Shape): Pos => {
     const value = results.find((candidate) => candidate.shape === shape) as Value
     const derived = derivedOf.get(shape)
 
@@ -1065,7 +1048,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         inFragment = false
       }
 
-      return textOf(derived)
+      return textOf(derived) ?? atom('')
     }
 
     const text = flowText(value)
@@ -1094,17 +1077,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (returned && value.primitive) {
-      closeKey(resultKey(shape), 'boolean')
+      closeKey(resultKey(shape), atom('boolean'))
     }
 
-    return returned ? label(resultKey(shape)) : 'unknown'
+    return returned ? label(resultKey(shape)) : atom('unknown')
   }
 
   // значение, которому нужно имя (возвращается): собственная переменная, ограниченная местами и замкнутой формой;
   // открытая форма остаётся пересечением — TS выводит её переменные из самого значения, но не из границы `extends`
   // замкнутая форма (без переменных) — граница переменных, которые значение несёт; возвращает остаток — открытые формы, они остаются пересечением.
   // Пересечение `Promise<unknown> & $1` не годится: TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
-  const closedBound = (keys: ReadonlyArray<string>, forms: Array<string>): Array<string> => {
+  const closedBound = (keys: ReadonlyArray<string>, forms: Array<Pos>): Array<Pos> => {
     const closed = forms.filter(isClosed)
 
     if (closed.length > 0) {
@@ -1114,9 +1097,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return forms.filter((form) => !isClosed(form))
   }
 
-  const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
-    if (flow === 'boolean') {
-      closeKey(key, 'boolean')
+  const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
+    if (flow?.kind === 'atom' && flow.text === 'boolean') {
+      closeKey(key, atom('boolean'))
     } else if (flow !== undefined) {
       bounds.set(key, value.dests)
     }
@@ -1124,16 +1107,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return { flow: label(key), forms: closedBound([key], forms) }
   }
 
-  const textOf = (source: Source): string => {
+  const textOf = (source: Source): Pos | undefined => {
     const { flow, forms } = textPartsOf(source)
 
-    return [...forms, ...(flow === undefined ? [] : [flow])].join(' & ')
+    return inter([...forms, ...(flow === undefined ? [] : [flow])])
   }
 
   // поток значения (места) и его формы раздельно
-  const textPartsOf = (source: Source): { flow: string | undefined, forms: Array<string> } => {
+  const textPartsOf = (source: Source): { flow: Pos | undefined, forms: Array<Pos> } => {
     const value = source.parent === undefined ? values[source.index] : results.find((candidate) => candidate.shape === source.parent) as Value
-    const parts: Array<string> = []
+    const parts: Array<Pos> = []
     const flow = flowText(value)
 
     // источник (глобал, параметр, параметр колбэка), который ещё и возвращается: течёт дальше как собственная переменная, ограниченная местами (правило 4)
@@ -1145,7 +1128,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     for (const shape of shapesOf.get(source) ?? []) {
-      const slotsText = shape.slots.map((slot, k) => `p${k}: ${slotText(slot)}`).join(', ')
+      const slotsText = shape.slots.map(slotText)
       const result = resultText(shape)
 
       parts.push(formText(shape.calls, slotsText, result))
@@ -1155,7 +1138,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         const callbacksHere = callbacksIn.get(slot) ?? []
 
         if (callbacksHere.length > 0 && hasValues(slot)) {
-          parts.push(formText(shape.calls, shape.slots.map((other, j) => `p${j}: ${j === k ? callbacksText(callbacksHere) : slotText(other)}`).join(', '), result))
+          parts.push(formText(shape.calls, shape.slots.map((other, j) => j === k ? callbacksText(callbacksHere) : slotText(other)), result))
         }
       })
 
@@ -1180,7 +1163,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
             const id = fresh
             const instance = instanceOf(candidateShape, id, '')
-            const slotsOf = shape.slots.map((other, j) => `p${j}: ${j === k ? instance : slotText(other)}`).join(', ')
+            const slotsOf = shape.slots.map((other, j) => j === k ? instance : slotText(other))
 
             parts.push(formText(shape.calls, slotsOf, result))
           }
@@ -1200,24 +1183,24 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return { flow, forms: carried === undefined ? parts : closedBound(carried, parts) }
   }
 
-  const computeParamText = (depth: number, index: number): string => {
+  const computeParamText = (depth: number, index: number): Pos => {
     const param = chain[depth].params[index]
     const source = sources.find((candidate) => candidate.key === `p:${param.name}`) as Source
 
-    return `${param.name}: ${textOf(source) || 'unknown'}`
+    return textOf(source) ?? atom('unknown')
   }
 
-  const paramMemo = new Map<string, string>()
+  const paramMemo = new Map<string, Pos>()
   const paramBusy = new Set<string>()
 
-  const chainParamText = (depth: number, index: number): string => {
+  const chainParamText = (depth: number, index: number): Pos => {
     const key = `${depth}:${index}`
 
     if (paramBusy.has(key)) {
       // тип параметра зависит от самого себя через колбэк: вне фрагмента
       inFragment = false
 
-      return 'unknown'
+      return atom('unknown')
     }
 
     if (!paramMemo.has(key)) {
@@ -1226,63 +1209,64 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       paramBusy.delete(key)
     }
 
-    return paramMemo.get(key) as string
+    return paramMemo.get(key) as Pos
   }
 
-  const paramTextsOf = chain.map((arrow, depth) => arrow.params.map((_, index) => chainParamText(depth, index)))
+  const levelParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
 
-  const alias = globals.map(([name]) => `  ${name}: ${textOf(sources.find((source) => source.key === `g:${name}`) as Source)}`)
+  const alias = globals.map(([name]) => ({ name, type: textOf(sources.find((source) => source.key === `g:${name}`) as Source) ?? atom('') }))
 
   if (!inFragment) {
     return out('emit')
   }
 
-  const aliasText = alias.join('\n')
-  const mentioned = new Set(varsIn(aliasText))
+  // слой B: имена переменных, generic'и и печать
+  const mentioned = new Set(alias.flatMap((entry) => variablesOf(entry.type)))
 
-  const printed = (key: string) => {
-    const base = label(key)
-    const limit = [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(requirement), ...Array.from(extraBounds.get(key) ?? [])]
+  type Generic = { key: string, limit: Array<Pos> }
 
-    return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
-  }
+  const printed = (key: string): Generic => ({ key, limit: [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(requirement), ...(extraBounds.get(key) ?? [])] })
+  const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
-  const allKeys = Array.from(names.keys())
-  const envKeys = allKeys.filter((key) => mentioned.has(label(key)))
+  const allKeys = Array.from(names)
+  const envKeys = allKeys.filter((key) => mentioned.has(key))
 
   // generic значения объявляется на стрелке, в параметрах которой он упомянут первым
-  const levelTexts = paramTextsOf.map((texts) => texts.join(', '))
-  const levelOf = (key: string) => Math.max(0, levelTexts.findIndex((text) => text.includes(`${label(key)}`) && new RegExp(`\\${label(key)}(?!\\d)`).test(text)))
-  const arrowKeys = allKeys.filter((key) => !mentioned.has(label(key)))
+  const levelOf = (key: string) => Math.max(0, levelParams.findIndex((params) => params.some((param) => variablesOf(param.type).includes(key))))
+  const arrowKeys = allKeys.filter((key) => !mentioned.has(key))
 
   // нумерация переменных — по порядку первого появления в теле (псевдоним, затем параметры стрелок); только в границах — после, в порядке появления
   const numbering = new Map<string, number>()
-  const scanLabels = (text: string) => varsIn(text).forEach((token) => void (numbering.has(token) || numbering.set(token, numbering.size + 1)))
-  const rank = (text: string) => numbering.get(varsIn(text)[0]) as number
-  const renumber = (text: string) => mapVars(text, (token) => `$${numbering.get(token)}`)
+  const scanKeys = (keys: ReadonlyArray<string>) => keys.forEach((key) => void (numbering.has(key) || numbering.set(key, numbering.size + 1)))
+  const name = (key: string) => `$${numbering.get(key)}`
+  const showGeneric = (generic: Generic) => generic.limit.length > 0 ? `${name(generic.key)} extends ${show(inter(generic.limit) as Pos, name)}` : name(generic.key)
+  const rank = (generic: Generic) => numbering.get(generic.key) as number
 
-  scanLabels(aliasText)
-  levelTexts.forEach(scanLabels)
+  alias.forEach((entry) => scanKeys(variablesOf(entry.type)))
+  levelParams.forEach((params) => params.forEach((param) => scanKeys(variablesOf(param.type))))
 
   const envGenerics = envKeys.map(printed)
   const levelGenerics = chain.map((_, depth) => arrowKeys.filter((key) => levelOf(key) === depth).map(printed))
 
-  envGenerics.forEach(scanLabels)
-  levelGenerics.forEach((generics) => generics.forEach(scanLabels))
+  envGenerics.forEach((generic) => scanKeys(genericVars(generic)))
+  levelGenerics.forEach((generics) => generics.forEach((generic) => scanKeys(genericVars(generic))))
+
+  const showParams = (params: ReadonlyArray<{ name: string, type: Pos }>) => params.map((param) => `${param.name}: ${show(param.type, name)}`).join(', ')
 
   const levels = chain.map((_, depth) => {
-    const generics = levelGenerics[depth].toSorted((x, y) => rank(x) - rank(y))
+    const generics = levelGenerics[depth].toSorted((x, y) => rank(x) - rank(y)).map(showGeneric)
 
-    return `${depth === chain.length - 1 && chain[depth].async ? 'async ' : ''}${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${levelTexts[depth]}) => `
+    return `${depth === chain.length - 1 && chain[depth].async ? 'async ' : ''}${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${showParams(levelParams[depth])}) => `
   }).join('')
 
   if (globals.length === 0) {
-    return renumber(`export const $a = ${levels}{`)
+    return `export const $a = ${levels}{`
   }
 
   const sortedEnv = envGenerics.toSorted((x, y) => rank(x) - rank(y))
-  const header = sortedEnv.length > 0 ? `<${sortedEnv.join(', ')}>` : ''
-  const envArgs = sortedEnv.length > 0 ? `<${sortedEnv.map((text) => varsIn(text)[0]).join(', ')}>` : ''
+  const header = sortedEnv.length > 0 ? `<${sortedEnv.map(showGeneric).join(', ')}>` : ''
+  const envArgs = sortedEnv.length > 0 ? `<${sortedEnv.map((generic) => name(generic.key)).join(', ')}>` : ''
+  const aliasText = alias.map((entry) => `  ${entry.name}: ${show(entry.type, name)}`).join('\n')
 
-  return renumber(`export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`)
+  return `export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`
 }

@@ -1,0 +1,112 @@
+// MODULE Reference signature positions
+
+/**
+ * Позиция типа в абстрактной сигнатуре (слой A теории, docs/signature-theory.md §1а) и её печать под TypeScript (слой B).
+ * Слой A строит дерево позиций, слой B — `show` — решает, как выразить его в TS: `NoInfer`, пересечения, скобки.
+ */
+export type Pos =
+  | { items: ReadonlyArray<Pos>, kind: 'inter' }
+  | { items: ReadonlyArray<Pos>, kind: 'union' }
+  | { key: string, kind: 'var' }
+  | { kind: 'arrow', params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos }
+  // вхождение, которое только проверяет значение и кандидата не вносит
+  | { kind: 'atom', text: string }
+  // результат колбэка принимает любое значение при `void`
+  | { kind: 'ctor', of: Pos, tag: string }
+  | { kind: 'noInfer', of: Pos }
+  // ковариантный конструктор с одной позицией: `Promise<T>`, `Iterable<T>`
+  | { kind: 'voidOk', of: Pos }
+
+export const atom = (text: string): Pos => ({ kind: 'atom', text })
+export const variable = (key: string): Pos => ({ key, kind: 'var' })
+export const noInfer = (of: Pos): Pos => ({ kind: 'noInfer', of })
+export const voidOk = (of: Pos): Pos => ({ kind: 'voidOk', of })
+export const arrow = (params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos): Pos => ({ kind: 'arrow', params, result })
+export const ctor = (tag: string, of: Pos): Pos => ({ kind: 'ctor', of, tag })
+
+const flatten = (kind: 'inter' | 'union', items: ReadonlyArray<Pos>): Array<Pos> => items.flatMap((item) => item.kind === kind ? flatten(kind, item.items) : [item])
+
+// пусто — нет позиции; один член — он сам
+const join = (kind: 'inter' | 'union', items: ReadonlyArray<Pos>): Pos | undefined => {
+  const members = flatten(kind, items)
+
+  return members.length === 0 ? undefined : members.length === 1 ? members[0] : { items: members, kind }
+}
+
+export const union = (items: ReadonlyArray<Pos>): Pos | undefined => join('union', items)
+export const inter = (items: ReadonlyArray<Pos>): Pos | undefined => join('inter', items)
+
+/** Печать позиции; `name` даёт имя переменной по ключу */
+export const show = (pos: Pos, name: (key: string) => string): string => {
+  if (pos.kind === 'atom') {
+    return pos.text
+  }
+
+  if (pos.kind === 'var') {
+    return name(pos.key)
+  }
+
+  if (pos.kind === 'union') {
+    return pos.items.map((item) => show(item, name)).join(' | ')
+  }
+
+  if (pos.kind === 'inter') {
+    return pos.items.map((item) => item.kind === 'union' ? `(${show(item, name)})` : show(item, name)).join(' & ')
+  }
+
+  if (pos.kind === 'noInfer') {
+    return `NoInfer<${show(pos.of, name)}>`
+  }
+
+  if (pos.kind === 'voidOk') {
+    return `(${show(pos.of, name)} extends void ? unknown : ${show(pos.of, name)})`
+  }
+
+  if (pos.kind === 'ctor') {
+    return `${pos.tag}<${show(pos.of, name)}>`
+  }
+
+  return `((${pos.params.map((param) => `${param.name}: ${show(param.type, name)}`).join(', ')}) => ${show(pos.result, name)})`
+}
+
+/** Ключи переменных в порядке печати (с повторами) */
+export const variablesOf = (pos: Pos): Array<string> => {
+  if (pos.kind === 'atom') {
+    return []
+  }
+
+  if (pos.kind === 'var') {
+    return [pos.key]
+  }
+
+  if (pos.kind === 'union' || pos.kind === 'inter') {
+    return pos.items.flatMap(variablesOf)
+  }
+
+  if (pos.kind === 'arrow') {
+    return [...pos.params.flatMap((param) => variablesOf(param.type)), ...variablesOf(pos.result)]
+  }
+
+  return variablesOf(pos.of)
+}
+
+export const isClosed = (pos: Pos): boolean => variablesOf(pos).length === 0
+
+/** Каноничный текст для сравнения и дедупликации (ключи вместо имён) */
+export const canon = (pos: Pos): string => show(pos, (key) => `<${key}>`)
+
+export const unique = (items: ReadonlyArray<Pos>): Array<Pos> => {
+  const seen = new Set<string>()
+
+  return items.filter((item) => {
+    const text = canon(item)
+
+    if (seen.has(text)) {
+      return false
+    }
+
+    seen.add(text)
+
+    return true
+  })
+}
