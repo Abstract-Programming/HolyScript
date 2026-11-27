@@ -787,6 +787,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return textOf(source) || 'unknown'
   }
 
+  // место, которое только проверяет значение и кандидата не вносит
+  const noInfer = (text: string) => `NoInfer<${text}>`
+
   // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
   const sinkParts = (callback: Callback): Array<string> => {
     const index = callbacks.indexOf(callback)
@@ -802,7 +805,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
       const text = slotText(sink)
 
-      parts.push(own && !text.includes(' | ') ? `NoInfer<${text}>` : text)
+      parts.push(own ? noInfer(text) : text)
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
@@ -1008,7 +1011,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const parts = [
       ...plain.map(textFor),
-      ...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []),
+      ...(slotChecks.length > 0 ? [noInfer(slotChecks.map(textFor).join(' & '))] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined ? requirement(slot) : slotText(slot)),
     ]
 
