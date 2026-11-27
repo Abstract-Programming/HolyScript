@@ -745,9 +745,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   const bounds = new Map<string, Array<number>>()
-  const extendsText = new Map<string, string>()
+  // замкнутые формы (без переменных) — границы `extends` переменной: форма Promise/Iterable и примитив `boolean`
+  const closedForms = new Map<string, Set<string>>()
+  const closeKey = (key: string, form: string) => closedForms.set(key, (closedForms.get(key) ?? new Set()).add(form))
   // переменные с границей-примитивом: `boolean` — место с фиксированным текстом; источник, текущий ещё и в слоты, ограничивает переменные слотов (или свою несомую переменную)
-  const primitiveBounded = new Set<string>()
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
   const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
@@ -974,7 +975,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (value.primitive && value.dests.length > 0) {
       if (carried.length > 0) {
         // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
-        carried.forEach((key) => primitiveBounded.add(key))
+        carried.forEach((key) => closeKey(key, 'boolean'))
       } else {
         for (const slot of [...plain, ...checks]) {
           if (!sharesSlot(slot)) {
@@ -982,7 +983,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
           } else if (inferSources(slot).length > 0) {
             inFragment = false
           } else {
-            primitiveBounded.add(slotLabel(slot))
+            closeKey(slotLabel(slot), 'boolean')
           }
         }
       }
@@ -1088,7 +1089,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (returned && value.primitive) {
-      primitiveBounded.add(resultKey(shape))
+      closeKey(resultKey(shape), 'boolean')
     }
 
     return returned ? label(resultKey(shape)) : 'unknown'
@@ -1102,7 +1103,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const closed = forms.filter((form) => !/\$\d/.test(form))
 
     if (closed.length > 0) {
-      keys.forEach((key) => extendsText.set(key, closed.join(' & ')))
+      keys.forEach((key) => closed.forEach((form) => closeKey(key, form)))
     }
 
     return forms.filter((form) => /\$\d/.test(form))
@@ -1110,7 +1111,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
     if (flow === 'boolean') {
-      primitiveBounded.add(key)
+      closeKey(key, 'boolean')
     } else if (flow !== undefined) {
       bounds.set(key, value.dests)
     }
@@ -1236,7 +1237,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const printed = (key: string) => {
     const base = label(key)
-    const limit = [...(extendsText.has(key) ? [extendsText.get(key) as string] : []), ...(primitiveBounded.has(key) ? ['boolean'] : []), ...(bounds.get(key) ?? []).map(requirement), ...Array.from(extraBounds.get(key) ?? [])]
+    const limit = [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(requirement), ...Array.from(extraBounds.get(key) ?? [])]
 
     return limit.length > 0 ? `${base} extends ${limit.join(' & ')}` : base
   }
