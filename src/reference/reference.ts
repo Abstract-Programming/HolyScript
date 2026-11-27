@@ -797,7 +797,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const lambdaInside = sink !== undefined && (callbacksIn.get(sink)?.length ?? 0) > 0
 
     if (sink !== undefined && (lambdaInside || everyone.some((value) => value.dests.includes(sink)))) {
-      parts.push(slotText(sink))
+      // в результат течёт только параметр этого же колбэка: переменная места выводится из параметра, результат кандидата не вносит (иначе `void`-результат получателя вытесняет параметр)
+      const own = !lambdaInside && everyone.filter((value) => value.dests.includes(sink)).every((value) => value.shape === undefined && callback.params.some((param) => value.source.key === `c:${param.variable.id}`))
+
+      const text = slotText(sink)
+
+      parts.push(own && !text.includes(' | ') ? `NoInfer<${text}>` : text)
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
