@@ -981,7 +981,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const mixed = value.primitive && [...plain, ...checks].some((slot) => !sharesSlot(slot))
     const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
-    const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) ? requirement(slot) : slotText(slot)
+    // результат вызова стоит в выходной позиции: требование `void` к месту в его тип не попадает
+    const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) && value.shape === undefined ? requirement(slot) : slotText(slot)
 
     // значение без места, которое только возвращается, несёт собственную именованную переменную
     const ownName = nameOf(value.source, value)
@@ -1003,7 +1004,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const parts = [
       ...plain.map(textFor),
       ...(slotChecks.length > 0 ? [`NoInfer<${slotChecks.map(textFor).join(' & ')}>`] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map(requirement),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined ? requirement(slot) : slotText(slot)),
     ]
 
     return parts.length > 0 ? withForm(parts.join(' & ')) : value.primitive ? 'boolean' : undefined
