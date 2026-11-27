@@ -723,10 +723,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   // значение течёт в слот собственного вызова, где другое значение выводит переменную (`let x = c; c(x); x = b`): оно член слота под собственным именем
   // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
-  const selfMember = (value: Value, slot: number) => value.shape === undefined && modeOf(value, slot) === 'check' && ownerRoot(slot) === rootSource(value.source) && inferSources(slot).length > 0
+  const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && ownerRoot(slot) === rootSource(value.source) && inferSources(slot).length > 0
 
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
-  const selfNamed = new Set(everyone.flatMap((value) => value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
+  const selfNamed = new Set(everyone.flatMap((value) => value.shape === undefined && value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
+
+  // собственная переменная члена слота: значение — именованная переменная источника, результат — переменная результата вызова
+  const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : `res:${value.source.key}:${value.shape.index}`
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
 
   const names = new Map<string, string>()
@@ -846,7 +849,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(namedKey(value.source))), ...(later ? [label(slotLabel(slot))] : [])].join(' | ') : label(slotLabel(slot))
+    return infer.length >= 1 ? [...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])].join(' | ') : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -1048,6 +1051,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const text = flowText(value)
     const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
+
+    // результат течёт в слот собственного вызова, где другое значение выводит (`d(x(c))` при `x = d`): собственная переменная результата, слот печатает её членом union;
+    // остальные места результата — её границы
+    if (value.dests.some((slot) => selfMember(value, slot))) {
+      bounds.set(selfKey(value), value.dests.filter((slot) => !selfMember(value, slot)))
+
+      return label(selfKey(value))
+    }
 
     if (text !== undefined && !(returned && value.dests.length === 0)) {
       // результат, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами (правило 4);
