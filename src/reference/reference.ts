@@ -744,6 +744,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return names.get(key) as string
   }
 
+  // синтаксис переменной (`$n`) известен здесь и в `label`: остальной код спрашивает у текста, какие переменные он называет
+  const varsIn = (text: string): Array<string> => text.match(/\$\d+/g) ?? []
+  const isClosed = (form: string) => varsIn(form).length === 0
+
   const bounds = new Map<string, Array<number>>()
   // замкнутые формы (без переменных) — границы `extends` переменной: форма Promise/Iterable и примитив `boolean`
   const closedForms = new Map<string, Set<string>>()
@@ -869,7 +873,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   /** Часть типа значения: куда оно течёт (без формы) */
   // в слот текут только значения, обязанные быть примитивом
-  const sharesSlot = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
+  const onlyPrimitives = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
 
   // требование места: переменная слота; для результата колбэка `void` принимает любое значение, поэтому требование не вносит кандидата
   const requirement = (slot: number): string => {
@@ -978,7 +982,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         carried.forEach((key) => closeKey(key, 'boolean'))
       } else {
         for (const slot of [...plain, ...checks]) {
-          if (!sharesSlot(slot)) {
+          if (!onlyPrimitives(slot)) {
             // в слот текут и другие значения: граница сузила бы их, примитив — замкнутая форма значения (`boolean & $1`)
           } else if (inferSources(slot).length > 0) {
             inFragment = false
@@ -989,7 +993,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       }
     }
 
-    const mixed = value.primitive && [...plain, ...checks].some((slot) => !sharesSlot(slot))
+    const mixed = value.primitive && [...plain, ...checks].some((slot) => !onlyPrimitives(slot))
     const withForm = (text: string | undefined) => mixed && text !== undefined ? `boolean & ${text}` : text
     // результат вызова стоит в выходной позиции: требование `void` к месту в его тип не попадает
     const textFor = (slot: number) => sinkSlots.has(slot) && !insideOwner(value, slot) && value.shape === undefined ? requirement(slot) : slotText(slot)
@@ -1100,13 +1104,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // замкнутая форма (без переменных) — граница переменных, которые значение несёт; возвращает остаток — открытые формы, они остаются пересечением.
   // Пересечение `Promise<unknown> & $1` не годится: TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
   const closedBound = (keys: ReadonlyArray<string>, forms: Array<string>): Array<string> => {
-    const closed = forms.filter((form) => !/\$\d/.test(form))
+    const closed = forms.filter(isClosed)
 
     if (closed.length > 0) {
       keys.forEach((key) => closed.forEach((form) => closeKey(key, form)))
     }
 
-    return forms.filter((form) => /\$\d/.test(form))
+    return forms.filter((form) => !isClosed(form))
   }
 
   const named = (key: string, value: Value, flow: string | undefined, forms: Array<string>): { flow: string, forms: Array<string> } => {
@@ -1233,7 +1237,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   const aliasText = alias.join('\n')
-  const mentioned = new Set(aliasText.match(/\$\d+/g) ?? [])
+  const mentioned = new Set(varsIn(aliasText))
 
   const printed = (key: string) => {
     const base = label(key)
@@ -1252,8 +1256,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // нумерация переменных — по порядку первого появления в теле (псевдоним, затем параметры стрелок); только в границах — после, в порядке появления
   const numbering = new Map<string, number>()
-  const scanLabels = (text: string) => (text.match(/\$\d+/g) ?? []).forEach((token) => void (numbering.has(token) || numbering.set(token, numbering.size + 1)))
-  const rank = (text: string) => numbering.get((text.match(/\$\d+/) as RegExpMatchArray)[0]) as number
+  const scanLabels = (text: string) => varsIn(text).forEach((token) => void (numbering.has(token) || numbering.set(token, numbering.size + 1)))
+  const rank = (text: string) => numbering.get(varsIn(text)[0]) as number
   const renumber = (text: string) => text.replace(/\$\d+/g, (token) => `$${numbering.get(token)}`)
 
   scanLabels(aliasText)
@@ -1277,7 +1281,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const sortedEnv = envGenerics.toSorted((x, y) => rank(x) - rank(y))
   const header = sortedEnv.length > 0 ? `<${sortedEnv.join(', ')}>` : ''
-  const envArgs = sortedEnv.length > 0 ? `<${sortedEnv.map((text) => (text.match(/\$\d+/) as RegExpMatchArray)[0]).join(', ')}>` : ''
+  const envArgs = sortedEnv.length > 0 ? `<${sortedEnv.map((text) => varsIn(text)[0]).join(', ')}>` : ''
 
   return renumber(`export type $A${header} = {\n${aliasText}\n}\n\nexport const $a = ${header}($: $A${envArgs}) => ${levels}{`)
 }
