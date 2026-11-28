@@ -746,10 +746,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   const bounds = new Map<string, Array<number>>()
-  // замкнутые формы (без переменных) — границы `extends` переменной: форма Promise/Iterable и примитив `boolean`
-  const closedForms = new Map<string, Array<Pos>>()
-  const addBound = (map: Map<string, Array<Pos>>, key: string, bound: Pos) => map.set(key, unique([...(map.get(key) ?? []), bound]))
-  const closeKey = (key: string, form: Pos) => addBound(closedForms, key, form)
+  // собственные границы `extends` переменной (не места): замкнутые формы Promise/Iterable, примитив `boolean`, настоящий тип `let`
+  const limits = new Map<string, Array<Pos>>()
+  const limitKey = (key: string, bound: Pos) => limits.set(key, unique([...(limits.get(key) ?? []), bound]))
   // переменные с границей-примитивом: `boolean` — место с фиксированным текстом; источник, текущий ещё и в слоты, ограничивает переменные слотов (или свою несомую переменную)
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
@@ -862,8 +861,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   invisibleInputs.forEach((lets, id) => letsOf.set(id, lets))
 
-  const extraBounds = new Map<string, Array<Pos>>()
-
   // источник `let` с более глубокими входами ограничивает их своим настоящим типом, а не требованием мест: ему нужна собственная переменная (как возвращаемому)
   const letSources = (letVar: TypeVar): Array<Source> => Array.from(new Set(originSources(letVar.id).filter((source) => !letVar.deeperInputs.some((input) => sourceOfVar.get(input.id) === source))))
 
@@ -919,7 +916,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const texts = (letsOf.get(value.source.variable.id) ?? []).flatMap((letVar) => letType(letVar) ?? [])
 
-    texts.forEach((text) => keys.forEach((key) => addBound(extraBounds, key, text)))
+    texts.forEach((text) => keys.forEach((key) => limitKey(key, text)))
   }
 
   const carriedKeys = new Map<Value, Array<string>>()
@@ -948,7 +945,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
     if (value.primitive) {
-      carried.forEach((key) => closeKey(key, atom('boolean')))
+      closedBound(carried, [atom('boolean')])
     }
 
     // примитив без собственной переменной — замкнутая форма значения (`boolean & $1`): граница на слот сузила бы остальные значения слота
@@ -1049,7 +1046,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (returned && value.primitive) {
-      closeKey(resultKey(shape), atom('boolean'))
+      closedBound([resultKey(shape)], [atom('boolean')])
     }
 
     return returned ? label(resultKey(shape)) : atom('unknown')
@@ -1063,7 +1060,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const closed = forms.filter(isClosed)
 
     if (closed.length > 0) {
-      keys.forEach((key) => closed.forEach((form) => closeKey(key, form)))
+      keys.forEach((key) => closed.forEach((form) => limitKey(key, form)))
     }
 
     return forms.filter((form) => !isClosed(form))
@@ -1071,7 +1068,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
     if (flow?.kind === 'atom' && flow.text === 'boolean') {
-      closeKey(key, atom('boolean'))
+      closedBound([key], [flow])
     } else if (flow !== undefined) {
       bounds.set(key, value.dests)
     }
@@ -1197,7 +1194,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   type Generic = { key: string, limit: Array<Pos> }
 
-  const printed = (key: string): Generic => ({ key, limit: [...(closedForms.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText), ...(extraBounds.get(key) ?? [])] })
+  const printed = (key: string): Generic => ({ key, limit: [...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText)] })
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)
