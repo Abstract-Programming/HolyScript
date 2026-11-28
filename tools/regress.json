@@ -1,0 +1,178 @@
+[
+  {
+    "name": "дыра 16: две лямбды в одном месте",
+    "note": "параметры лямбд одного места — один источник; пересечение $1 & $2 не выводится",
+    "program": "const a = (b) => {\n  g((f) => { b(f) })\n  g((f) => { b(f) })\n}",
+    "expected": {
+      "truth": 48,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "дыра 16: параметр течёт в разные потребители",
+    "note": "слияние мест параметров лямбд одного места",
+    "program": "const a = (b, c) => {\n  g((f) => { b(f) })\n  g((f) => { c(f) })\n}",
+    "expected": {
+      "truth": 21,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 14
+    }
+  },
+  {
+    "name": "дыра 18: return b(f)",
+    "note": "результат вызова вносит кандидата (NoInfer давал ложные отказы)",
+    "program": "const a = (b) => {\n  g((f) => { return b(f) })\n}",
+    "expected": {
+      "truth": 57,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "дыра 18: return b",
+    "note": "void решается у значения: voidFree",
+    "program": "const a = (b) => {\n  g((f) => { return b })\n}",
+    "expected": {
+      "truth": 148,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 65
+    }
+  },
+  {
+    "name": "дыра 18: return b и if (b)",
+    "note": "скобки вокруг voidFree: boolean & ($1 extends void ? unknown : $1)",
+    "program": "const a = (b) => {\n  g((f) => { return b })\n  if (b) { }\n}",
+    "expected": {
+      "truth": 129,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "дыра 18 остаток: return b и h(b)",
+    "note": "значению нужен NoInfer, переменная места одна: открыто",
+    "program": "const a = (b) => {\n  g((f) => { return b })\n  h(b)\n}",
+    "expected": {
+      "truth": 62,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 15,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 22
+    }
+  },
+  {
+    "name": "join слота: infer и позднее значение",
+    "note": "later — частный случай join (теория, слот с выводящим и поздним значением)",
+    "program": "const a = (b) => (c) => {\n  let x = g\n  x = c\n  b(x)\n}",
+    "expected": {
+      "truth": 64,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "selfMember: let x = c; c(x); x = b",
+    "note": "третий вклад в join слота",
+    "program": "const a = (b) => {\n  let x = c\n  c(x)\n  x = b\n}",
+    "expected": {
+      "truth": 53,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "примитив: g(b); if (b)",
+    "note": "boolean & $1 вместо границы слота",
+    "program": "const a = (b) => {\n  g(b)\n  if (b) { }\n}",
+    "expected": {
+      "truth": 115,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "примитив: g(b, c); if (b)",
+    "note": "смешанный слот",
+    "program": "const a = (b, c) => {\n  g(b, c)\n  if (b) { }\n  h(c)\n}",
+    "expected": {
+      "truth": 20,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "пустой тип глобала: let x = i; x = g",
+    "note": "глобал без мест печатался пустым (g: ), теперь unknown",
+    "program": "const a = (b) => {\n  let x = i\n  x = g\n}",
+    "expected": {
+      "truth": 300,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "открыто: let x = c; x = h; h(e => x)",
+    "note": "член слота собственного вызова в результате колбэка: h: F & $1 при c: $1 отвергает все входы (hunt.mjs)",
+    "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n}",
+    "expected": {
+      "truth": 148,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 148,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 73
+    }
+  },
+  {
+    "name": "внешний параметр и if",
+    "note": "пустой тип let-источника",
+    "program": "const a = (b) => (c) => (d) => {\n  let x = g\n  if (i(d)) { }\n}",
+    "expected": {
+      "truth": 103,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "async: смесь лямбд",
+    "note": "async и обычная лямбда в одном месте (дыра 16/17)",
+    "program": "const a = (b) => {\n  g(async (f) => { b(f) })\n  g((f) => { b(f) })\n}",
+    "expected": {
+      "unsupported": true
+    }
+  },
+  {
+    "name": "открыто: async, return d(k) и await d(h)",
+    "note": "найдено hunt.mjs (--shapes --async): 3 ложных отказа из 4 истинных входов; причина не исследована",
+    "program": "const a = (b, c) => (d) => async (e) => {\n  c((k) => { return d(k) })\n  await d(h)\n}",
+    "expected": {
+      "truth": 19,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 11,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  }
+]

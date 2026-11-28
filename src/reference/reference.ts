@@ -1052,7 +1052,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         inFragment = false
       }
 
-      return textOf(derived) ?? atom('')
+      return textOf(derived) ?? atom('unknown')
     }
 
     const text = flowText(value)
@@ -1200,7 +1200,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const levelParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
 
-  const alias = globals.map(([name]) => ({ name, type: textOf(sources.find((source) => source.key === `g:${name}`) as Source) ?? atom('') }))
+  const alias = globals.map(([name]) => ({ name, type: textOf(sources.find((source) => source.key === `g:${name}`) as Source) ?? atom('unknown') }))
 
   if (!inFragment) {
     return out('emit')

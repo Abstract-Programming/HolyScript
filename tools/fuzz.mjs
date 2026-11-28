@@ -5,153 +5,15 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { headerOf, sameHeader } from './canon.mjs'
 import { errorsOf } from './tsc.mjs'
+import { generate, illTyped, makeRandom, optionsOf, render } from './gen.mjs'
 
 const out = join(tmpdir(), 'holyscript-build')
-const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let' && arg !== '--cb' && arg !== '--async')
+const [, , countArg = '1000', seedArg = '1'] = process.argv.filter((arg) => arg !== '--judge' && arg !== '--let' && arg !== '--cb' && arg !== '--async' && arg !== '--shapes')
 const { compileSourceCode } = await import(pathToFileURL(join(out, 'src/compiler.js')).href)
 const { referenceSignature } = await import(pathToFileURL(join(out, 'src/reference/reference.js')).href)
 
-let state = Number(seedArg) >>> 0
-const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
-const pick = (items) => items[Math.floor(random() * items.length)]
-const chance = (p) => random() < p
-
-const generate = () => {
-  const levels = pick([1, 1, 2, 2, 3])
-  const paramNames = ['b', 'c', 'd'].slice(0, 3)
-  const levelParams = []
-  let rest = ['b', 'c', 'd', 'e']
-
-  for (let level = 0; level < levels; level++) {
-    const count = chance(0.25) ? 2 : 1
-    levelParams.push(rest.slice(0, count))
-    rest = rest.slice(count)
-  }
-
-  const params = levelParams.flat()
-  const globals = ['g', 'h', 'i', 'j'].slice(0, pick([1, 2, 3, 4]))
-  const plainNames = [...params, ...globals]
-  const withLet = process.argv.includes('--let') && chance(0.6)
-  const names = withLet ? [...plainNames, 'x'] : plainNames
-  const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
-
-  if (withLet) {
-    arity.set('x', arity.get(pick(plainNames)))
-  }
-
-  const withAsync = process.argv.includes('--async')
-  // `await` допустим только вне колбэков (они не async)
-  let allowAwait = withAsync
-  const awaited = new Set()
-  const resultCalled = new Set()
-
-  const call = (depth) => {
-    const callee = pick(names)
-    const args = Array.from({ length: arity.get(callee) }, () => depth < 1 && chance(0.25) ? call(depth + 1) : pick(names))
-
-    const plain = args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
-
-    // результат-функция: `d(b)(c)`; результат вызова нельзя и ждать, и вызывать (значение было бы промисом и функцией)
-    const called = !awaited.has(callee) && chance(0.2)
-    const text = called ? `${plain}(${pick(names)})` : plain
-
-    if (called) {
-      resultCalled.add(callee)
-    }
-
-    // `await` только над вызовом без вложенных вызовов (судья разбирает его по шаблону)
-    if (allowAwait && !/\([^()]*\(/.test(text) && (called || !resultCalled.has(callee)) && chance(0.3)) {
-      if (!called) {
-        awaited.add(callee)
-      }
-
-      return `await ${text}`
-    }
-
-    return text
-  }
-
-  // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
-  const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
-  // колбэк: `d((e) => { b(e) })`, параметр колбэка доступен внутри
-  if (process.argv.includes('--cb') && chance(0.7)) {
-    // получатель — не `let`: судья не умеет типизировать колбэк, переданный в `let` (его параметры типизируются по получателю-параметру)
-    const receivers = names.filter((name) => name !== 'x' && arity.get(name) === 1 && !statements.some((statement) => statement.includes(`${name}(`) || statement.includes(`(${name}`)))
-
-    if (receivers.length > 0) {
-      // имя параметра колбэка не должно затенять параметр стрелки (судья различает значения только по имени)
-      const callbackName = names.includes('e') ? 'k' : 'e'
-
-      names.push(callbackName)
-      arity.set(callbackName, chance(0.2) ? 2 : 1)
-      // async-колбэк: `await` внутри допустим и не делает async внешнюю стрелку
-      const asyncCallback = withAsync && chance(0.35)
-
-      allowAwait = asyncCallback
-
-      const inner = call(0)
-
-      allowAwait = withAsync
-      names.pop()
-      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${pick(receivers)}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${inner} })`)
-    }
-  }
-
-  // цикл `for (const q of b)`: итерируемое не вызывается, элемент `q` — значение или функция
-  if (withAsync && chance(0.4)) {
-    const iterables = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
-
-    if (iterables.length > 0) {
-      const source = pick(iterables)
-
-      names.push('q')
-      arity.set('q', chance(0.4) ? 2 : 1)
-
-      const inner = call(0)
-
-      names.pop()
-
-      if (!inner.includes(`${source}(`) && !inner.includes(`await ${source}`)) {
-        statements.splice(Math.floor(random() * (statements.length + 1)), 0, `for (const q of ${source}) { ${inner} }`)
-      }
-    }
-  }
-
-  const notCalled = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
-
-  if (notCalled.length > 0 && chance(0.25)) {
-    statements.push(`if (${pick(notCalled)}) { }`)
-  }
-
-  if (chance(0.15)) {
-    statements.push(`return ${pick(names)}`)
-  }
-
-  // локальный `let`: объявление и присваивания других значений
-  if (withLet) {
-    // присваиваемые `let` значения вызываются через него, поэтому у них одна арность (вызов значения с разным числом аргументов — ошибка языка)
-    const members = plainNames.filter((name) => arity.get(name) === arity.get('x'))
-
-    statements.unshift(`let x = ${pick(members)}`)
-
-    for (let n = Math.floor(random() * 3); n > 0; n--) {
-      statements.splice(1 + Math.floor(random() * statements.length), 0, `x = ${pick(members)}`)
-    }
-  }
-
-  return { levelParams, statements }
-}
-
-// значение, присвоенное `let`, наследует использование самого `let`: ждать `x()` и вызывать результат `b(…)(…)` для `x = b` нельзя
-const illTyped = ({ statements }) => {
-  const aliases = (name) => [name, ...statements.flatMap((statement) => new RegExp(`^(?:let )?${name} = ([a-z])$`).exec(statement.trim())?.slice(1) ?? [])]
-  const awaited = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/await ([a-z])\(/g)).flatMap(([, name]) => aliases(name))))
-  const called = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/\b([a-z])\((?:[^()]|\([^()]*\))*\)\(/g)).flatMap(([, name]) => aliases(name))))
-
-  return Array.from(awaited).some((name) => called.has(name))
-}
-
-const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ') && !/^[a-z]\(async \(/.test(statement)) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
+const rng = makeRandom(seedArg)
+const options = optionsOf(process.argv)
 
 const check = (program) => {
   const code = render(program)
@@ -226,10 +88,10 @@ const invalidSeen = new Map()
 const seen = new Map()
 
 for (let index = 0; index < Number(countArg); index++) {
-  let program = generate()
+  let program = generate(rng, options)
 
-  while (process.argv.includes('--async') && illTyped(program)) {
-    program = generate()
+  while (options.async && illTyped(program)) {
+    program = generate(rng, options)
   }
 
   const result = check(program)
