@@ -737,7 +737,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // собственная переменная члена слота: значение — именованная переменная источника, результат — переменная результата вызова
   const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : resultKey(value.shape)
-  const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : value.source.key
+
+  // параметры лямбд одного места — один источник: место одно, его параметр один (`g(f => …); g(f => …)`); пересечение переменных не выводится из одного кандидата
+  const placeParam = (source: Source): string | undefined => {
+    const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === source.key))
+    const place = callback === undefined ? undefined : Array.from(callbacksIn.entries()).find(([, list]) => list.includes(callback))?.[0]
+
+    return callback === undefined || place === undefined ? undefined : `cb:${place}:${callback.params.findIndex(({ variable }) => `c:${variable.id}` === source.key)}`
+  }
+
+  const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : (placeParam(value.source) ?? value.source.key)
 
   // переменные позиций: ключ → позиция; порядок регистрации сохраняется, имена `$n` назначает слой печати
   const names = new Set<string>()
@@ -752,24 +761,33 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const limits = new Map<string, Array<Pos>>()
   const limitKey = (key: string, bound: Pos) => limits.set(key, unique([...(limits.get(key) ?? []), bound]))
   // переменные с границей-примитивом: `boolean` — место с фиксированным текстом; источник, текущий ещё и в слоты, ограничивает переменные слотов (или свою несомую переменную)
+  const callbacksIn = new Map<number, Array<Callback>>()
+
+  callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
+
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
   const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
 
+  // значения одного источника (`sourceId`) — параметры лямбд одного места — сливают свои места вместе, как один источник
+  const inferredBy = new Map<string, Array<number>>()
+
   for (const value of everyone) {
     const inferred = value.dests.filter((slot) => modeOf(value, slot) === 'infer')
 
-    inferred.slice(1).forEach((slot) => labelParent.set(labelRoot(slot), labelRoot(inferred[0])))
+    inferredBy.set(sourceId(value), [...(inferredBy.get(sourceId(value)) ?? []), ...inferred])
   }
+
+  inferredBy.forEach((inferred) => inferred.slice(1).forEach((slot) => {
+    if (labelRoot(slot) !== labelRoot(inferred[0])) {
+      labelParent.set(labelRoot(slot), labelRoot(inferred[0]))
+    }
+  }))
 
   const slotLabel = (slot: number) => `s:${labelRoot(slot)}`
   // метка источника вывода — по классу его слотов: источник несёт одну переменную во все места, даже если в месте несколько источников
   const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${labelRoot(slot)}`
 
-  // колбэки, текущие в места
-  const callbacksIn = new Map<number, Array<Callback>>()
-
-  callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
 
   // лямбда, не текущая никуда (ни в место вызова, ни в результат): её тело ограничивает окружение, а параметры — источники без получателя, они только проверяются.
   // Значения, текущие в её результат, ведут себя как возвращаемые: у них собственные переменные (компилятор печатает возвращаемый тип лямбды)
@@ -849,7 +867,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? unite([...infer.map((value) => label(ownLabel(value, slot))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -976,7 +994,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       ...checks.filter((slot) => sinkSlots.has(slot)).map(slotText),
     ]
 
-    return parts.length > 0 ? withForm(inter(parts)) : value.primitive
+    return parts.length > 0 ? withForm(inter(unique(parts))) : value.primitive
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
@@ -1178,7 +1196,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   type Generic = { key: string, limit: Array<Pos> }
 
-  const printed = (key: string): Generic => ({ key, limit: [...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText)] })
+  const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText)]) })
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)
