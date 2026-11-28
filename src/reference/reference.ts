@@ -1082,6 +1082,40 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return inter([...forms, ...(flow === undefined ? [] : [flow])])
   }
 
+  // замены места k в перегрузках формы (по порядку: сначала колбэки, затем получатели формы)
+  const substitutes = (shape: Shape, source: Source): Array<{ k: number, text: Pos }> => {
+    // колбэки вместе с другими значениями в одном слоте: слот заменён формой колбэка (перегрузки слота — первые, затем формы)
+    const callbackForms = shape.slots.flatMap((slot, k) => {
+      const callbacksHere = callbacksIn.get(slot) ?? []
+
+      return callbacksHere.length > 0 && hasValues(slot) ? [{ k, text: callbacksText(callbacksHere) }] : []
+    })
+
+    // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
+    // место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные)
+    const instances = shape.slots.flatMap((slot, k) => {
+      const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && modeOf(candidate, slot) === 'plain')
+
+      // экземпляры с одной цепочкой арностей неразличимы: требуется выполнимость формы, а не число источников
+      const seenForms = new Set<string>()
+
+      return shaped.flatMap((candidate) => (shapesOf.get(functionOf(candidate) as Source) as Array<Shape>).flatMap((candidateShape) => {
+        const form = arityChain(candidateShape)
+
+        if (seenForms.has(form)) {
+          return []
+        }
+
+        seenForms.add(form)
+        fresh++
+
+        return [{ k, text: instanceOf(candidateShape, fresh, '') }]
+      }))
+    })
+
+    return [...callbackForms, ...instances]
+  }
+
   // поток значения (места) и его формы раздельно
   const textPartsOf = (source: Source): { flow: Pos | undefined, forms: Array<Pos> } => {
     const value = source.parent === undefined ? values[source.index] : results.find((candidate) => candidate.shape === source.parent) as Value
@@ -1102,42 +1136,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
       parts.push(formText(shape.calls, slotsText, result))
 
-      // колбэки вместе с другими значениями в одном слоте: перегрузка, где слот заменён формой колбэка (перегрузки слота — первые, затем формы)
-      shape.slots.forEach((slot, k) => {
-        const callbacksHere = callbacksIn.get(slot) ?? []
-
-        if (callbacksHere.length > 0 && hasValues(slot)) {
-          parts.push(formText(shape.calls, shape.slots.map((other, j) => j === k ? callbacksText(callbacksHere) : slotText(other)), result))
-        }
-      })
-
-      // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
-      // перегрузка, где это место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные), остальные места как в основной
-      shape.slots.forEach((slot, k) => {
-        const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && modeOf(candidate, slot) === 'plain')
-
-        // экземпляры с одной цепочкой арностей неразличимы: требуется выполнимость формы, а не число источников
-        const seenForms = new Set<string>()
-
-        shaped.forEach((candidate) => {
-          for (const candidateShape of shapesOf.get(functionOf(candidate) as Source) as Array<Shape>) {
-            const form = arityChain(candidateShape)
-
-            if (seenForms.has(form)) {
-              continue
-            }
-
-            seenForms.add(form)
-            fresh++
-
-            const id = fresh
-            const instance = instanceOf(candidateShape, id, '')
-            const slotsOf = shape.slots.map((other, j) => j === k ? instance : slotText(other))
-
-            parts.push(formText(shape.calls, slotsOf, result))
-          }
-        })
-      })
+      // остальные перегрузки — основная форма, где одно место k заменено требованием к нему: форма колбэка или форма-экземпляр
+      substitutes(shape, source).forEach(({ k, text }) => parts.push(formText(shape.calls, shape.slots.map((other, j) => j === k ? text : slotText(other)), result)))
     }
 
     // возвращаемый глобал с формой: собственная переменная; замкнутая форма (без переменных) — её граница, открытая остаётся пересечением:
