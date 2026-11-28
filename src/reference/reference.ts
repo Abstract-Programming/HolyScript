@@ -1,6 +1,6 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
-import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, } from './position.ts'
+import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
 import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
@@ -799,6 +799,21 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     })
 
   // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
+  // результат колбэка вносит кандидата, если в его место текут только значения без других мест и вне собственного вызова получателя: `void` получателя им не мешает
+  // (результат вызова совместим с `=> void`; у самого значения при `void` у переменной места тип `$1 extends void ? unknown : $1`, см. `voidFree`)
+  const bareSink = (sink: number): boolean => {
+    const index = sinkSlots.get(sink)
+    const callback = index === undefined ? undefined : callbacks[index]
+
+    if (callback === undefined) {
+      return false
+    }
+
+    const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
+
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && value.dests.every((slot) => slot === sink) && places.every((place) => ownerSource(place) !== value.source))
+  }
+
   const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)
     const sink = Array.from(sinkSlots).find(([, found]) => found === index)?.[0]
@@ -812,14 +827,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
       const text = slotText(sink)
 
-      // места, где лежит колбэк: значение, возвращаемое из колбэка собственного вызова (`d(() => d)`), кандидата не вносит — переменная значения циклична
-      const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
-
-      // результат вызова, нигде больше не нужный, вносит кандидата: тип результата функции совместим с `void` получателя (`=> void` принимает любой результат), поэтому
-      // кандидат `void` не ломает значение. Само значение (источник: параметр, глобал) такого допуска не имеет: переменная `void` не примет его, и место получателя кандидата не вносит
-      const bare = everyone.filter((value) => value.dests.includes(sink)).every((value) => value.shape !== undefined && value.dests.every((slot) => slot === sink) && places.every((place) => ownerSource(place) !== value.source))
-
-      parts.push(lambdaInside || bare ? text : noInfer(text))
+      parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
@@ -996,9 +1004,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
     const parts = [
-      ...plain.map(slotText),
+      ...plain.map((slot) => value.shape === undefined && sinkSlots.has(slot) && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map(slotText),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
     ]
 
     return parts.length > 0 ? withForm(inter(unique(parts))) : value.primitive

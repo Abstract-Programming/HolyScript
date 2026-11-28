@@ -14,10 +14,13 @@ export type Pos =
   | { kind: 'ctor', of: Pos, tag: string }
   // вхождение, которое только проверяет значение и кандидата не вносит
   | { kind: 'noInfer', of: Pos }
+  // значение, принимаемое местом с результатом колбэка: при `void` у переменной места оно может быть любым (`$1 extends void ? unknown : $1`)
+  | { kind: 'voidFree', of: Pos }
 
 export const atom = (text: string): Pos => ({ kind: 'atom', text })
 export const variable = (key: string): Pos => ({ key, kind: 'var' })
 export const noInfer = (of: Pos): Pos => ({ kind: 'noInfer', of })
+export const voidFree = (of: Pos): Pos => ({ kind: 'voidFree', of })
 export const arrow = (params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos): Pos => ({ kind: 'arrow', params, result })
 export const ctor = (tag: string, of: Pos): Pos => ({ kind: 'ctor', of, tag })
 
@@ -53,6 +56,12 @@ export const show = (pos: Pos, name: (key: string) => string): string => {
 
   if (pos.kind === 'noInfer') {
     return `NoInfer<${show(pos.of, name)}>`
+  }
+
+  if (pos.kind === 'voidFree') {
+    const text = show(pos.of, name)
+
+    return `(${text} extends void ? unknown : ${text})`
   }
 
   if (pos.kind === 'ctor') {
