@@ -16,8 +16,8 @@ import type { Pos } from './position.ts'
  *      Источник вывода несёт одну переменную во все места, куда течёт. Остальные места, в которые он течёт, становятся `extends` его переменной.
  *   3. Форма значения — `(p0: места…) => результат`; результат — такой же источник. Источник-функция, текущий в место вызова, добавляет получателю перегрузку-требование формы.
  *   4. Источник, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами.
- *   5. Примитив `boolean` (условие) — место с фиксированным текстом: если в слот текут только значения-примитивы, это граница слота (`extends boolean`),
- *      иначе значения с примитивом получают общую перегрузку-требование владельца слота со свежей переменной `$n extends boolean`.
+ *   5. Примитив (сейчас `boolean`, условие) — место с фиксированным текстом, замкнутая форма значения: переменная, которую значение несёт или называет, ограничена ею (`extends boolean`),
+ *      иначе значение держит форму пересечением (`boolean & $1`).
  *   6. `let` — соединение: его чтения и вызовы относятся к каждому присвоенному значению (у каждого источника свои места вызова), порядок строк не важен.
  *   7. Возвращаемый источник с формой — собственная переменная, ограниченная и местами, и формой (`$2 extends (() => unknown)`).
  * Присваивание в `let` из колбэка (более глубокой стрелки): источник `let` несёт переменную, значение — границу `extends` или `NoInfer`-пересечение.
@@ -552,15 +552,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   // места, куда течёт значение переменных (через цепочки переменных без вызовов)
-  const primitiveFlow = new Map<ReadonlyArray<TypeVar>, boolean>()
+  // примитив места: текст замкнутой формы, которой значение обязано быть (сейчас язык знает только `boolean`)
+  const primitiveFlow = new Map<ReadonlyArray<TypeVar>, Pos | undefined>()
+  const primitiveOf = (variable: TypeVar): Pos | undefined => variable.upperBounds.some((bound) => bound.kind === 'boolean') ? atom('boolean') : undefined
 
   const destinations = (starts: ReadonlyArray<TypeVar>): Array<number> => {
     const seen = new Set<number>()
     const found = new Set<number>()
-    let primitive = false
+    let primitive: Pos | undefined
 
     const visit = (variable: TypeVar) => {
-      primitive ||= variable.upperBounds.some((bound) => bound.kind === 'boolean')
+      primitive ??= primitiveOf(variable)
 
       for (const bound of variable.upperBounds) {
         if (bound.kind === 'arrow') {
@@ -646,7 +648,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return out('groups')
   }
 
-  type Value = { dests: Array<number>, primitive: boolean, scope: number, shape?: Shape, source: Source }
+  type Value = { dests: Array<number>, primitive?: Pos, scope: number, shape?: Shape, source: Source }
 
   const order = new Map<number, number>()
 
@@ -660,14 +662,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const starts = [source.variable]
     const dests = sorted(destinations(starts))
 
-    return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: source.scope, source }
+    return { dests, primitive: primitiveFlow.get(starts), scope: source.scope, source }
   }
 
   const resultValue = (shape: Shape): Value => {
     const starts = shape.calls.map((call) => call.result as TypeVar)
     const dests = sorted(destinations(starts))
 
-    return { dests, primitive: primitiveFlow.get(starts) ?? false, scope: shape.source.scope, shape, source: shape.source }
+    return { dests, primitive: primitiveFlow.get(starts), scope: shape.source.scope, shape, source: shape.source }
   }
 
   const values = baseSources.map(valueOf)
@@ -944,13 +946,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
-    if (value.primitive) {
-      closedBound(carried, [atom('boolean')])
+    if (value.primitive !== undefined) {
+      closedBound(carried, [value.primitive])
     }
 
     // примитив без собственной переменной — замкнутая форма значения (`boolean & $1`): граница на слот сузила бы остальные значения слота
-    const mixed = value.primitive && [...plain, ...checks].length > 0
-    const withForm = (text: Pos | undefined) => mixed && text !== undefined ? inter([atom('boolean'), text]) : text
+    const mixed = value.primitive !== undefined && [...plain, ...checks].length > 0
+    const withForm = (text: Pos | undefined) => mixed && value.primitive !== undefined && text !== undefined ? inter([value.primitive, text]) : text
     // значение без места, которое только возвращается, несёт собственную именованную переменную
     const ownName = nameOf(value.source, value)
 
@@ -974,7 +976,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       ...checks.filter((slot) => sinkSlots.has(slot)).map(slotText),
     ]
 
-    return parts.length > 0 ? withForm(inter(parts)) : value.primitive ? atom('boolean') : undefined
+    return parts.length > 0 ? withForm(inter(parts)) : value.primitive
   }
 
   // значение-функция: параметр или результат-функция (источник его вызовов)
@@ -1027,7 +1029,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // (то же правило имени, что у источников); источник вывода уже несёт переменную мест
     const inOwnCall = value.dests.some((slot) => selfMember(value, slot))
 
-    if (inOwnCall || (returned && (value.dests.length === 0 || (!value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))))) {
+    if (inOwnCall || (returned && (value.dests.length === 0 || (value.primitive === undefined && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))))) {
       return named(resultKey(shape), value, text, []).flow
     }
 
@@ -1049,7 +1051,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
-    if (flow?.kind === 'atom' && flow.text === 'boolean') {
+    if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
     } else if (flow !== undefined) {
       bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot)))
