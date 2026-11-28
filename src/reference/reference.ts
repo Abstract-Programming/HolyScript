@@ -727,7 +727,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   // значение течёт в слот собственного вызова, где другое значение выводит переменную (`let x = c; c(x); x = b`): оно член слота под собственным именем
   // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
-  const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && ownerRoot(slot) === rootSource(value.source) && inferSources(slot).length > 0
+  const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && inferSources(slot).length > 0
 
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
   const selfNamed = new Set(everyone.flatMap((value) => value.shape === undefined && value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))

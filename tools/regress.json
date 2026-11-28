@@ -174,5 +174,53 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "член check-слота: let x = c; b(x); x = g",
+    "note": "check-значение в слоте с источником вывода — член join со своей переменной (b: (p0: $1 | $2), c: $2); ловит ложные отказы эталона",
+    "program": "const a = (b, c) => {\n  let x = c\n  b(x)\n  x = g\n}",
+    "expected": {
+      "truth": 64,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 2,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "член check-слота: let x = c; x = i; b(x)",
+    "note": "то же, внешний уровень",
+    "program": "const a = (b, c) => (d) => {\n  let x = c\n  x = i\n  b(x)\n}",
+    "expected": {
+      "truth": 55,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "член check-слота: let x = g; b(x(b)); x = c",
+    "note": "то же, результат вызова в слоте",
+    "program": "const a = (b, c) => {\n  let x = g\n  b(x(b))\n  x = c\n}",
+    "expected": {
+      "truth": 24,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 1,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 9
+    }
+  },
+  {
+    "name": "член check-слота: let x = c; b(g)(x); x = g",
+    "note": "то же, результат-функция",
+    "program": "const a = (b, c) => {\n  let x = c\n  b(g)(x)\n  x = g\n}",
+    "expected": {
+      "truth": 21,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]

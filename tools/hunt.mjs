@@ -17,7 +17,8 @@ const worker = argv.includes('--worker')
 const options = optionsOf(argv)
 const target = argv.includes('--compiler') ? 'compiler' : 'reference'
 
-const defect = (counts, who) => counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete' : undefined
+// без истинных входов судья ничего не проверяет: «ложные принятия» там пусты по смыслу (программа невалидна по языку, дыра 14)
+const defect = (counts, who) => counts.truth === 0 ? undefined : counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete' : undefined
 
 const run = async () => {
   const { judge } = await import('./judge.mjs')
