@@ -1023,33 +1023,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const text = flowText(value)
     const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
 
-    // результат течёт в слот собственного вызова, где другое значение выводит (`d(x(c))` при `x = d`): собственная переменная результата, слот печатает её членом union;
-    // остальные места результата — её границы
-    if (value.dests.some((slot) => selfMember(value, slot))) {
-      bounds.set(resultKey(shape), value.dests.filter((slot) => !selfMember(value, slot)))
+    // результат, который возвращается или течёт в слот собственного вызова (`d(x(c))` при `x = d`), несёт собственную переменную, ограниченную местами
+    // (то же правило имени, что у источников); источник вывода уже несёт переменную мест
+    const inOwnCall = value.dests.some((slot) => selfMember(value, slot))
 
-      return label(resultKey(shape))
+    if (inOwnCall || (returned && (value.dests.length === 0 || (!value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))))) {
+      return named(resultKey(shape), value, text, []).flow
     }
 
-    if (text !== undefined && !(returned && value.dests.length === 0)) {
-      // результат, который ещё и возвращается, течёт дальше как собственная переменная, ограниченная местами (правило 4);
-      // источник вывода уже несёт переменную мест
-      if (returned && !value.primitive && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
-        const key = resultKey(shape)
-
-        bounds.set(key, value.dests)
-
-        return label(key)
-      }
-
-      return text
-    }
-
-    if (returned && value.primitive) {
-      closedBound([resultKey(shape)], [atom('boolean')])
-    }
-
-    return returned ? label(resultKey(shape)) : atom('unknown')
+    return text ?? atom('unknown')
   }
 
   // значение, которому нужно имя (возвращается): собственная переменная, ограниченная местами и замкнутой формой;
@@ -1070,7 +1052,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (flow?.kind === 'atom' && flow.text === 'boolean') {
       closedBound([key], [flow])
     } else if (flow !== undefined) {
-      bounds.set(key, value.dests)
+      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot)))
     }
 
     return { flow: label(key), forms: closedBound([key], forms) }
