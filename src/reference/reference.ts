@@ -854,9 +854,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   let fresh = 0
 
   /** Часть типа значения: куда оно течёт (без формы) */
-  // в слот текут только значения, обязанные быть примитивом
-  const onlyPrimitives = (slot: number) => everyone.every((other) => !other.dests.includes(slot) || other.primitive)
-
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
   const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
 
@@ -949,26 +946,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       }
     }
 
-    // примитив-место: если все значения, текущие в слот, обязаны быть примитивом, это граница переменной слота (`$1 extends boolean`);
-    // иначе граница сузила бы остальных — значение получает собственную перегрузку-требование владельца слота со свежей переменной `$n extends boolean`
-    if (value.primitive && value.dests.length > 0) {
-      if (carried.length > 0) {
-        // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
-        carried.forEach((key) => closeKey(key, atom('boolean')))
-      } else {
-        for (const slot of [...plain, ...checks]) {
-          if (!onlyPrimitives(slot)) {
-            // в слот текут и другие значения: граница сузила бы их, примитив — замкнутая форма значения (`boolean & $1`)
-          } else if (inferSources(slot).length > 0) {
-            inFragment = false
-          } else {
-            closeKey(slotLabel(slot), atom('boolean'))
-          }
-        }
-      }
+    // переменная выводящего значения своя: граница `extends boolean` на неё не сужает остальных значений слота
+    if (value.primitive) {
+      carried.forEach((key) => closeKey(key, atom('boolean')))
     }
 
-    const mixed = value.primitive && [...plain, ...checks].some((slot) => !onlyPrimitives(slot))
+    // примитив без собственной переменной — замкнутая форма значения (`boolean & $1`): граница на слот сузила бы остальные значения слота
+    const mixed = value.primitive && [...plain, ...checks].length > 0
     const withForm = (text: Pos | undefined) => mixed && text !== undefined ? inter([atom('boolean'), text]) : text
     // значение без места, которое только возвращается, несёт собственную именованную переменную
     const ownName = nameOf(value.source, value)
