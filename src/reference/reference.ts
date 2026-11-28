@@ -812,7 +812,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
       const text = slotText(sink)
 
-      parts.push(lambdaInside ? text : noInfer(text))
+      // места, где лежит колбэк: значение, возвращаемое из колбэка собственного вызова (`d(() => d)`), кандидата не вносит — переменная значения циклична
+      const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
+
+      // результат вызова, нигде больше не нужный, вносит кандидата: тип результата функции совместим с `void` получателя (`=> void` принимает любой результат), поэтому
+      // кандидат `void` не ломает значение. Само значение (источник: параметр, глобал) такого допуска не имеет: переменная `void` не примет его, и место получателя кандидата не вносит
+      const bare = everyone.filter((value) => value.dests.includes(sink)).every((value) => value.shape !== undefined && value.dests.every((slot) => slot === sink) && places.every((place) => ownerSource(place) !== value.source))
+
+      parts.push(lambdaInside || bare ? text : noInfer(text))
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
