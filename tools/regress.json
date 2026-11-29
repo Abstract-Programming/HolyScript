@@ -222,5 +222,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "дыра 18: return b, c(b) в цепочке",
+    "note": "граница именованной переменной в месте-результате колбэка: extends voidFree",
+    "program": "const a = (b) => (c) => {\n  g((f) => { return b })\n  c(b)\n}",
+    "expected": {
+      "truth": 71,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 54
+    }
   }
 ]

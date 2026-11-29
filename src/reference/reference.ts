@@ -1211,7 +1211,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   type Generic = { key: string, limit: Array<Pos> }
 
-  const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map(slotText)]) })
+  const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map((slot) => bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot))]) })
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)
