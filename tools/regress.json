@@ -4,7 +4,7 @@
     "note": "параметры лямбд одного места — один источник; пересечение $1 & $2 не выводится",
     "program": "const a = (b) => {\n  g((f) => { b(f) })\n  g((f) => { b(f) })\n}",
     "expected": {
-      "truth": 48,
+      "truth": 24,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -16,11 +16,11 @@
     "note": "слияние мест параметров лямбд одного места",
     "program": "const a = (b, c) => {\n  g((f) => { b(f) })\n  g((f) => { c(f) })\n}",
     "expected": {
-      "truth": 21,
+      "truth": 19,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 14
+      "compilerIncomplete": 10
     }
   },
   {
@@ -28,7 +28,7 @@
     "note": "результат вызова вносит кандидата (NoInfer давал ложные отказы)",
     "program": "const a = (b) => {\n  g((f) => { return b(f) })\n}",
     "expected": {
-      "truth": 57,
+      "truth": 35,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -40,11 +40,11 @@
     "note": "void решается у значения: voidFree",
     "program": "const a = (b) => {\n  g((f) => { return b })\n}",
     "expected": {
-      "truth": 148,
+      "truth": 163,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 65
+      "compilerIncomplete": 60
     }
   },
   {
@@ -52,7 +52,7 @@
     "note": "скобки вокруг voidFree: boolean & ($1 extends void ? unknown : $1)",
     "program": "const a = (b) => {\n  g((f) => { return b })\n  if (b) { }\n}",
     "expected": {
-      "truth": 129,
+      "truth": 113,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -64,11 +64,11 @@
     "note": "значение с другими местами: голый кандидат и voidFree у значения",
     "program": "const a = (b) => {\n  g((f) => { return b })\n  h(b)\n}",
     "expected": {
-      "truth": 62,
+      "truth": 58,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 22
+      "compilerIncomplete": 23
     }
   },
   {
@@ -136,11 +136,11 @@
     "note": "член слота собственного вызова в результате колбэка: h: F & $1 при c: $1 отвергает все входы (hunt.mjs)",
     "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n}",
     "expected": {
-      "truth": 148,
+      "truth": 132,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 73
+      "compilerIncomplete": 52
     }
   },
   {
@@ -168,7 +168,7 @@
     "note": "найдено hunt.mjs (--shapes --async): 3 ложных отказа из 4 истинных входов; причина не исследована",
     "program": "const a = (b, c) => (d) => async (e) => {\n  c((k) => { return d(k) })\n  await d(h)\n}",
     "expected": {
-      "truth": 19,
+      "truth": 27,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -228,11 +228,11 @@
     "note": "граница именованной переменной в месте-результате колбэка: extends voidFree",
     "program": "const a = (b) => (c) => {\n  g((f) => { return b })\n  c(b)\n}",
     "expected": {
-      "truth": 71,
+      "truth": 63,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 54
+      "compilerIncomplete": 49
     }
   },
   {
@@ -240,11 +240,11 @@
     "note": "собственный вызов в месте-результате колбэка без c",
     "program": "const a = (c) => {\n  let x = h\n  h((e) => { return x })\n}",
     "expected": {
-      "truth": 129,
+      "truth": 214,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 65
+      "compilerIncomplete": 60
     }
   },
   {
@@ -252,11 +252,47 @@
     "note": "то же с потребителем x",
     "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n  b(x)\n}",
     "expected": {
-      "truth": 32,
+      "truth": 34,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 14
+      "compilerIncomplete": 13
+    }
+  },
+  {
+    "name": "открыто (дыра 21): let x = b; b(h); b(c); return x",
+    "note": "две формы и голая переменная: TS не выводит переменную формы",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  b(h)\n  b(c)\n  return x\n}",
+    "expected": {
+      "truth": 64,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 2,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 2
+    }
+  },
+  {
+    "name": "открыто (дыра 21): h(e => i(e)); i(g(b))(b)",
+    "note": "i: форма & $3, два вызова разного профиля",
+    "program": "const a = (b) => {\n  h((e) => { return i(e) })\n  i(g(b))(b)\n}",
+    "expected": {
+      "truth": 7,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 4,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 4
+    }
+  },
+  {
+    "name": "открыто: let x = h; g(e => x); x = g; g(e => i(h(j)))",
+    "note": "эталон хуже компилятора на 3 из 4 выборок (5/20 против 12/20 и т.п.); не разобрано",
+    "program": "const a = (b) => {\n  let x = h\n  g((e) => { return x })\n  x = g\n  g((e) => { return i(h(j)) })\n}",
+    "expected": {
+      "truth": 7,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 3,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 4
     }
   }
 ]

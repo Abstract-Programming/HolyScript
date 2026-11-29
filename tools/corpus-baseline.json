@@ -453,11 +453,11 @@
   "error": "Arrow calls"
  },
  "72": {
-  "truth": 62,
+  "truth": 23,
   "referenceUnsound": 0,
-  "referenceIncomplete": 39,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 39
+  "compilerIncomplete": 0
  },
  "73": {
   "error": "Arrow calls"
@@ -672,11 +672,11 @@
   "error": "Arrow calls"
  },
  "144": {
-  "truth": 60,
+  "truth": 23,
   "referenceUnsound": 0,
-  "referenceIncomplete": 37,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 37
+  "compilerIncomplete": 0
  },
  "145": {
   "error": "Arrow calls"
@@ -704,11 +704,11 @@
   "compilerIncomplete": 0
  },
  "152": {
-  "truth": 2,
+  "truth": 150,
   "referenceUnsound": 0,
-  "referenceIncomplete": 2,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 2
+  "compilerIncomplete": 0
  },
  "153": {
   "truth": 150,
@@ -988,18 +988,18 @@
   "compilerIncomplete": 0
  },
  "197": {
-  "truth": 60,
+  "truth": 23,
   "referenceUnsound": 0,
-  "referenceIncomplete": 37,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 37
+  "compilerIncomplete": 0
  },
  "198": {
-  "truth": 2,
+  "truth": 150,
   "referenceUnsound": 0,
-  "referenceIncomplete": 2,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 2
+  "compilerIncomplete": 0
  },
  "199": {
   "truth": 150,
@@ -1051,49 +1051,49 @@
   "compilerIncomplete": 0
  },
  "206": {
-  "truth": 131,
+  "truth": 138,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 54
+  "compilerIncomplete": 38
  },
  "207": {
-  "truth": 131,
+  "truth": 98,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 54
+  "compilerIncomplete": 38
  },
  "208": {
-  "truth": 67,
+  "truth": 55,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
   "compilerIncomplete": 0
  },
  "209": {
-  "truth": 67,
+  "truth": 55,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
   "compilerIncomplete": 0
  },
  "210": {
-  "truth": 67,
+  "truth": 55,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
   "compilerIncomplete": 0
  },
  "211": {
-  "truth": 11,
+  "truth": 6,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
   "compilerIncomplete": 0
  },
  "212": {
-  "truth": 11,
+  "truth": 6,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
@@ -1163,7 +1163,7 @@
   "compilerIncomplete": 0
  },
  "223": {
-  "truth": 127,
+  "truth": 108,
   "referenceUnsound": 0,
   "referenceIncomplete": 0,
   "compilerUnsound": 0,
@@ -1214,11 +1214,11 @@
   "error": "Iterable to Promise equality"
  },
  "232": {
-  "truth": 35,
+  "truth": 150,
   "referenceUnsound": 0,
-  "referenceIncomplete": 35,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 35
+  "compilerIncomplete": 0
  },
  "233": {
   "error": "Non async arrow awaits"
@@ -1271,11 +1271,11 @@
   "compilerIncomplete": 0
  },
  "243": {
-  "truth": 75,
+  "truth": 23,
   "referenceUnsound": 0,
-  "referenceIncomplete": 52,
+  "referenceIncomplete": 0,
   "compilerUnsound": 0,
-  "compilerIncomplete": 52
+  "compilerIncomplete": 0
  },
  "244": {
   "truth": 1,

@@ -66,16 +66,25 @@ export const parseProgram = (source) => {
 
   const arities = callableArities(body)
 
-  // вызываемый `let` вызывает каждый присвоенный ему источник
-  for (const local of locals) {
-    const chain = arities.get(local)
+  // вызываемый `let`/`const` вызывает каждый присвоенный ему источник; до неподвижной точки (`let b = c; const e = b; e()` — вызов доходит до `c` через `b`)
+  for (let changed = true; changed;) {
+    changed = false
 
-    if (chain !== undefined) {
-      for (const assigned of body.matchAll(new RegExp(`\\b${local} = ([a-z])\\s*$`, 'gm'))) {
-        const known = arities.get(assigned[1]) ?? []
+    for (const local of locals) {
+      const chain = arities.get(local)
 
-        chain.forEach((arity, level) => { known[level] = Math.max(known[level] ?? 0, arity) })
-        arities.set(assigned[1], known)
+      if (chain !== undefined) {
+        for (const assigned of body.matchAll(new RegExp(`\\b${local} = ([a-z])\\s*$`, 'gm'))) {
+          const known = arities.get(assigned[1]) ?? []
+
+          chain.forEach((arity, level) => {
+            if (known[level] === undefined || known[level] < arity) {
+              known[level] = arity
+              changed = true
+            }
+          })
+          arities.set(assigned[1], known)
+        }
       }
     }
   }
@@ -103,6 +112,74 @@ const typeOfExpression = (expression) => {
   }
 
   throw new Error(`неподдерживаемое выражение let: ${expression}`)
+}
+
+// параметр локальной лямбды (`const f = (r) => { … }`) в истине получает тип по требованиям мест, куда течёт (дыра 14): `X(r)` — параметр X в этой позиции,
+// `r(a)` — функция от типов аргументов; пересечение требований — самый общий тип, при котором тело проходит. Непонятное использование — оставить неявный `any` (как раньше)
+const typeLocals = (body, known) => {
+  const lines = body.split('\n')
+
+  return lines.map((line, at) => {
+    const head = /^(\s*)const ([a-z]) = ((?:async )?)\(([^)]*)\) => \{\s*$/.exec(line)
+
+    if (head === null) {
+      return line
+    }
+
+    let end = at + 1
+
+    while (end < lines.length && lines[end] !== `${head[1]}}`) {
+      end++
+    }
+
+    const inner = lines.slice(at + 1, end)
+    const parameters = head[4].split(',').map((part) => part.trim()).filter((part) => part !== '')
+
+    const typeOfParameter = (name) => {
+      const requirements = []
+      let recognized = 0
+      let total = 0
+
+      for (const text of inner) {
+        total += Array.from(text.matchAll(new RegExp(`\\b${name}\\b`, 'g'))).length
+
+        for (const call of text.matchAll(/\b([a-z])\(([^()]*)\)/g)) {
+          const args = call[2].split(',').map((part) => part.trim()).filter((part) => part !== '')
+
+          if (call[1] === name) {
+            // `name(a, b)` вызывается: функция от типов аргументов; результат цепочкой не используется
+            if (text.slice(call.index + call[0].length).startsWith('(')) {
+              return undefined
+            }
+
+            requirements.push(`(${args.map((arg, i) => `p${i}: ${known.has(arg) ? `typeof ${arg}` : 'any'}`).join(', ')}) => unknown`)
+            recognized++
+          } else if (known.has(call[1]) && !text.slice(call.index + call[0].length).startsWith('(')) {
+            args.forEach((arg, k) => {
+              if (arg === name) {
+                requirements.push(`Arg<typeof ${call[1]}, ${k}>`)
+                recognized++
+              }
+            })
+          }
+        }
+
+        if (new RegExp(`^\\s*return ${name}\\s*$`).test(text)) {
+          recognized++
+        }
+      }
+
+      return recognized === total ? (requirements.length === 0 ? 'unknown' : requirements.join(' & ')) : undefined
+    }
+
+    const typed = parameters.map((name) => {
+      const type = typeOfParameter(name)
+
+      return type === undefined ? name : `${name}: ${type}`
+    })
+
+    return `${head[1]}const ${head[2]} = ${head[3]}(${typed.join(', ')}) => {`
+  }).join('\n')
 }
 
 // чтения `let` идут через функцию: TS сужает тип `let` по присваиваниям, а теория считает его объединением всех источников независимо от порядка
@@ -196,7 +273,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   // объединения и подтипы нужны, чтобы вывод переменных мест (в том числе `$1 | $2`) проверялся на значениях разной ширины
   const paramTypes = ['unknown', 'number', 'string', 'Function', 'unknown', '((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: string) => void)', '((p0: number) => unknown)', 'number | string', '{ a: number }', ...(isAsync ? ['number | Promise<number>', 'Promise<number>', 'string | Promise<string>', 'Promise<string>', 'number | Promise<number>', 'Promise<unknown>'] : [])]
   // функция, принимающая колбэк, обязана описывать его тип (иначе параметры колбэка не выводятся)
-  const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)'])]
+  const callbackTypes = ['((p0: number) => number)', '((p0: unknown) => unknown)', '((p0: number) => unknown)', '((p0: ((p0: number) => number)) => unknown)', ...(['((p0: string) => void)', '((p0: ((p0: unknown) => unknown)) => void)']), '((p0: number) => Function)', '((p0: number) => object)']
   const resultTypes = ['unknown', 'number', 'string', 'boolean', 'unknown', '((p0: number) => number)']
   const promised = ['number', 'string', 'number', 'string', 'unknown', 'boolean']
 
@@ -214,7 +291,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
   const withAliases = (entries) => entries.flatMap(([name, value]) => [[name, value], ...(assignedTo.get(name) ?? []).map((alias) => [alias, value])])
   const awaitedAt = new Map(withAliases(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length])))
-  const iterated = new Map(withAliases(Array.from(body.matchAll(/for \(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
+  const iterated = new Map(withAliases(Array.from(body.matchAll(/for (?:await )?\(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
+  const asyncIterated = new Set(Array.from(body.matchAll(/for await \(const [a-z] of ([a-z])\)/g)).map((match) => match[1]))
 
   // условие `if (b)` / `if (c(…))` принимает только boolean: иначе почти все выборки не проходят само условие, и истинных входов для таких программ нет
   const conditional = new Set(Array.from(body.matchAll(/\b(?:if|while) \(([a-z])\)/g)).map((match) => match[1]))
@@ -224,7 +302,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     const chain = arities.get(name)
 
     if (chain === undefined && iterated.has(name)) {
-      return `Iterable<${typeOf(iterated.get(name))}>`
+      return `${asyncIterated.has(name) ? 'AsyncIterable' : 'Iterable'}<${typeOf(iterated.get(name))}>`
     }
 
     if (chain === undefined && awaitedAt.get(name) === 0) {
@@ -271,7 +349,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
         return type
       }
       // лямбда, возвращающая лямбду: результат колбэка — вложенный колбэк
-      const resultOf = () => hasInner ? `((${innerNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${pick(['unknown', 'void'])})` : hasAsync ? pick(['unknown', 'void']) : pick(['unknown', 'number', 'void', 'string'])
+      const resultOf = () => hasInner ? `((${innerNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${pick(['unknown', 'void'])})` : hasAsync ? pick(['unknown', 'void']) : pick(['unknown', 'number', 'void', 'string', 'Function', 'object'])
       const callbackOf = () => `((${lambdaNames.map((group, i) => `p${i}: ${typeOfGroup(group)}`).join(', ')}) => ${resultOf()})`
       const parameters = Array.from({ length: chain[level] }, (_, i) => `p${i}: ${lambdaNames === undefined || lambdaNames.length === 0 ? pick(pool) : callbackOf()}`)
 
@@ -281,10 +359,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
     return build(0)
   }
 
-  const lines = `declare const cond: (x: boolean) => boolean\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`
+  const known = new Set([...params, ...globals])
   const apply = levels.map((level) => `(${level.map((name) => `v_${name}`).join(', ')})`).join('')
 
   for (let n = 0; n < count; n++) {
@@ -299,7 +378,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level, depth) => `${isAsync && depth === levels.length - 1 ? 'async ' : ''}(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(body, lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
+    lines.push(`const t = ${levels.map((level, depth) => `${isAsync && depth === levels.length - 1 ? 'async ' : ''}(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(typeLocals(body, known), lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 
