@@ -799,7 +799,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     })
 
   // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
-  // результат колбэка вносит кандидата, если в его место текут только значения без других мест и вне собственного вызова получателя: `void` получателя им не мешает
+  // результат колбэка вносит кандидата, если в его место текут только значения вне собственного вызова получателя (значения-не-результаты могут иметь и другие места): `void` получателя им не мешает
   // (результат вызова совместим с `=> void`; у самого значения при `void` у переменной места тип `$1 extends void ? unknown : $1`, см. `voidFree`)
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
@@ -811,7 +811,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && value.dests.every((slot) => slot === sink) && places.every((place) => ownerSource(place) !== value.source))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && (value.shape === undefined || value.dests.every((slot) => slot === sink)) && places.every((place) => ownerSource(place) !== value.source))
   }
 
   const sinkParts = (callback: Callback): Array<Pos> => {

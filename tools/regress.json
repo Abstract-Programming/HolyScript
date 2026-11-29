@@ -60,13 +60,13 @@
     }
   },
   {
-    "name": "дыра 18 остаток: return b и h(b)",
-    "note": "значению нужен NoInfer, переменная места одна: открыто",
+    "name": "дыра 18: return b и h(b)",
+    "note": "значение с другими местами: голый кандидат и voidFree у значения",
     "program": "const a = (b) => {\n  g((f) => { return b })\n  h(b)\n}",
     "expected": {
       "truth": 62,
       "referenceUnsound": 0,
-      "referenceIncomplete": 15,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 22
     }
