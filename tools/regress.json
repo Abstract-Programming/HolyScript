@@ -132,13 +132,13 @@
     }
   },
   {
-    "name": "открыто: let x = c; x = h; h(e => x)",
+    "name": "дыра 19: let x = c; x = h; h(e => x)",
     "note": "член слота собственного вызова в результате колбэка: h: F & $1 при c: $1 отвергает все входы (hunt.mjs)",
     "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n}",
     "expected": {
       "truth": 148,
       "referenceUnsound": 0,
-      "referenceIncomplete": 148,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 73
     }
@@ -233,6 +233,30 @@
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 54
+    }
+  },
+  {
+    "name": "дыра 19: let x = h; h(e => x)",
+    "note": "собственный вызов в месте-результате колбэка без c",
+    "program": "const a = (c) => {\n  let x = h\n  h((e) => { return x })\n}",
+    "expected": {
+      "truth": 129,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 65
+    }
+  },
+  {
+    "name": "дыра 19: join c, h и b(x)",
+    "note": "то же с потребителем x",
+    "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n  b(x)\n}",
+    "expected": {
+      "truth": 32,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 14
     }
   }
 ]

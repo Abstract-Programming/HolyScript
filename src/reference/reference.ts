@@ -727,7 +727,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const inferSources = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'infer')
   // значение течёт в слот собственного вызова, где другое значение выводит переменную (`let x = c; c(x); x = b`): оно член слота под собственным именем
   // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
-  const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && inferSources(slot).length > 0
+  const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && (inferSources(slot).length > 0 || (sinkSlots.has(slot) && ownerSource(slot) === value.source))
 
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
   const selfNamed = new Set(everyone.flatMap((value) => value.shape === undefined && value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
@@ -811,7 +811,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && (value.shape === undefined || value.dests.every((slot) => slot === sink)) && places.every((place) => ownerSource(place) !== value.source))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && (value.shape === undefined || value.dests.every((slot) => slot === sink)) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
   const sinkParts = (callback: Callback): Array<Pos> => {
@@ -968,7 +968,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         carried.push(ownLabel(value, slot))
       } else if (mode === 'check') {
         // член слота собственного вызова (см. `selfMember`): граница на слот не нужна
-        if (selfMember(value, slot)) {
+        if (selfMember(value, slot) && !sinkSlots.has(slot)) {
           continue
         }
 
@@ -1087,7 +1087,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
     } else if (flow !== undefined) {
-      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot)))
+      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || sinkSlots.has(slot)))
     }
 
     return { flow: label(key), forms: closedBound([key], forms) }
