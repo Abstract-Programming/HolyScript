@@ -164,13 +164,13 @@
     }
   },
   {
-    "name": "открыто: async, return d(k) и await d(h)",
+    "name": "дыра 20: async, return d(k) и await d(h)",
     "note": "найдено hunt.mjs (--shapes --async): 3 ложных отказа из 4 истинных входов; причина не исследована",
     "program": "const a = (b, c) => (d) => async (e) => {\n  c((k) => { return d(k) })\n  await d(h)\n}",
     "expected": {
       "truth": 19,
       "referenceUnsound": 0,
-      "referenceIncomplete": 11,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }

@@ -1166,7 +1166,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // значение, несущее переменную вывода: замкнутая форма — граница этой переменной
     const carried = carriedKeys.get(value)
 
-    return { flow, forms: carried === undefined ? parts : closedBound(carried, parts) }
+    // результат вызова, текущий только в место-результат колбэка (`g(e => b(c)); await b(c)`): его замкнутая форма — граница переменной этого места
+    const sinkKey = carried === undefined && value.shape !== undefined && flow !== undefined && flow.kind === 'var' && value.dests.length > 0 && value.dests.every(bareSink) ? flow.key : undefined
+
+    return { flow, forms: carried !== undefined ? closedBound(carried, parts) : sinkKey !== undefined ? closedBound([sinkKey], parts) : parts }
   }
 
   const computeParamText = (depth: number, index: number): Pos => {
