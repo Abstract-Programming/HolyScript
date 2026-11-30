@@ -814,6 +814,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && (value.shape === undefined || value.dests.every((slot) => slot === sink)) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
+  // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
+  // `voidFree`; результат вызова без формы — нет (`=> void` принимает любой результат, `tolerant` = false)
+  // граница собственной переменной члена (`own`) — объединение остальных членов слота: сама переменная в границе не стоит (`$3 extends … $3 …`)
+  // плоское значение (`viaVariable`) имеет тип «переменная слота», остальные — текст слота
+  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && bareSink(slot)) ? slotText(slot, own) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
+
   const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)
     const sink = Array.from(sinkSlots).find(([, found]) => found === index)?.[0]
@@ -868,7 +874,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // в слот текут значения (не только колбэки)
   const hasValues = (slot: number): boolean => everyone.some((value) => value.dests.includes(slot))
 
-  const slotText = (slot: number): Pos => {
+  const slotText = (slot: number, except?: string): Pos => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
     // колбэк вместе с другими значениями в слоте: слот — для значений, форма колбэка — отдельная перегрузка-требование получателя (как у функции, текущей в место)
@@ -882,7 +888,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -1007,9 +1013,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const voidTolerant = value.shape === undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
 
     const parts = [
-      ...plain.map((slot) => voidTolerant && sinkSlots.has(slot) && bareSink(slot) ? voidFree(label(slotLabel(slot))) : slotText(slot)),
+      ...plain.map((slot) => memberText(slot, voidTolerant, true)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => voidTolerant && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => memberText(slot, voidTolerant, false)),
     ]
 
     return parts.length > 0 ? withForm(inter(unique(parts))) : value.primitive
@@ -1090,7 +1096,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
     } else if (flow !== undefined) {
-      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || sinkSlots.has(slot)))
+      // граница собственной переменной члена нужна, только если слот — одна переменная (внешний кандидат); слот-union членов границы не имеет: он и есть объединение членов
+      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || (sinkSlots.has(slot) && inferSources(slot).length === 0)))
     }
 
     const open = closedBound([key], forms)
@@ -1232,7 +1239,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // слой B: имена переменных, generic'и и печать
   type Generic = { key: string, limit: Array<Pos> }
 
-  const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map((slot) => bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot))]) })
+  const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map((slot) => memberText(slot, true, false, key))]) })
 
   // переменные, упомянутые в типе псевдонима, и переменные в границах таких переменных: граница объявляется там же, где её переменная
   const mentioned = new Set(alias.flatMap((entry) => variablesOf(entry.type)))

@@ -318,5 +318,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 8
     }
+  },
+  {
+    "name": "открыто: async, await c(h) и h(c(h))",
+    "note": "c вызывается и с await, и без; truth 3-9 из 600, эталон отказывает вдвое реже компилятора",
+    "program": "const a = async (b, c) => {\n  if (await c(h)) { }\n  g((e) => { return h(c) })\n  if (h(c(h))) { }\n}",
+    "expected": {
+      "truth": 6,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 3,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 6
+    }
   }
 ]
