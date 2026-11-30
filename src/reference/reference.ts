@@ -1003,10 +1003,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
+    // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается (своя форма): `форма & void` — `never`
+    const voidTolerant = value.shape === undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
+
     const parts = [
-      ...plain.map((slot) => value.shape === undefined && sinkSlots.has(slot) && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
+      ...plain.map((slot) => voidTolerant && sinkSlots.has(slot) && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => value.shape === undefined && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => voidTolerant && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
     ]
 
     return parts.length > 0 ? withForm(inter(unique(parts))) : value.primitive
@@ -1090,7 +1093,24 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || sinkSlots.has(slot)))
     }
 
-    return { flow: label(key), forms: closedBound([key], forms) }
+    const open = closedBound([key], forms)
+
+    // TS не выводит переменные формы из пересечения двух и более открытых форм с голой переменной: в типе остаётся одна форма,
+    // все открытые формы — граница переменной (проба `tsc`: `форма & $3` и `$3 extends форма` выводят, `форма₁ & форма₂ & $3` нет)
+    // остаётся форма с переменной, которую выводит само значение (не вносимой более ранним источником: та уже зафиксирована)
+    if (open.length > 1) {
+      const fixed = new Set(everyone.flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
+      const fresh = open.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
+
+      // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
+      if (fresh.length === 1) {
+        open.forEach((form) => limitKey(key, form))
+
+        return { flow: label(key), forms: fresh }
+      }
+    }
+
+    return { flow: label(key), forms: open }
   }
 
   const textOf = (source: Source): Pos | undefined => {
@@ -1210,11 +1230,25 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   // слой B: имена переменных, generic'и и печать
-  const mentioned = new Set(alias.flatMap((entry) => variablesOf(entry.type)))
-
   type Generic = { key: string, limit: Array<Pos> }
 
   const printed = (key: string): Generic => ({ key, limit: unique([...(limits.get(key) ?? []), ...(bounds.get(key) ?? []).map((slot) => bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot))]) })
+
+  // переменные, упомянутые в типе псевдонима, и переменные в границах таких переменных: граница объявляется там же, где её переменная
+  const mentioned = new Set(alias.flatMap((entry) => variablesOf(entry.type)))
+
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (const key of Array.from(mentioned)) {
+      printed(key).limit.flatMap(variablesOf).forEach((name) => {
+        if (!mentioned.has(name)) {
+          mentioned.add(name)
+          changed = true
+        }
+      })
+    }
+  }
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)
