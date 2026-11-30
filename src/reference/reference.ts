@@ -729,6 +729,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // (слот — `$1 | $c`, `c: $c & (p0: $1 | $c) => …`), а не проверка на выведенном: `c ≤ тип b` слишком строго
   const selfMember = (value: Value, slot: number) => modeOf(value, slot) === 'check' && (inferSources(slot).length > 0 || (sinkSlots.has(slot) && ownerSource(slot) === value.source))
 
+  // слот питается получателем: результат колбэка без выводящих членов — кандидат берётся из типа получателя, члены только проверяются или ограничены
+  // (иначе слот питают его члены: он — объединение их переменных)
+  const fedByReceiver = (slot: number): boolean => sinkSlots.has(slot) && inferSources(slot).length === 0
+
   const selfMembers = (slot: number) => everyone.filter((value) => value.dests.includes(slot) && selfMember(value, slot))
   const selfNamed = new Set(everyone.flatMap((value) => value.shape === undefined && value.dests.some((slot) => selfMember(value, slot)) ? [value.source.key] : []))
 
@@ -888,7 +892,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => label(selfKey(value))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -974,7 +978,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
         carried.push(ownLabel(value, slot))
       } else if (mode === 'check') {
         // член слота собственного вызова (см. `selfMember`): граница на слот не нужна
-        if (selfMember(value, slot) && !sinkSlots.has(slot)) {
+        if (selfMember(value, slot) && !fedByReceiver(slot)) {
           continue
         }
 
@@ -1097,7 +1101,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       closedBound([key], [flow])
     } else if (flow !== undefined) {
       // граница собственной переменной члена нужна, только если слот — одна переменная (внешний кандидат); слот-union членов границы не имеет: он и есть объединение членов
-      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || (sinkSlots.has(slot) && inferSources(slot).length === 0)))
+      bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || fedByReceiver(slot)))
     }
 
     const open = closedBound([key], forms)

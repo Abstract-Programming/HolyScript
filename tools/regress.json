@@ -182,7 +182,7 @@
     "expected": {
       "truth": 64,
       "referenceUnsound": 0,
-      "referenceIncomplete": 2,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
@@ -206,7 +206,7 @@
     "expected": {
       "truth": 24,
       "referenceUnsound": 0,
-      "referenceIncomplete": 1,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 9
     }
@@ -329,6 +329,42 @@
       "referenceIncomplete": 3,
       "compilerUnsound": 0,
       "compilerIncomplete": 6
+    }
+  },
+  {
+    "name": "член слота-union не выводится из слота: let x = c; x = e; e(k => x)",
+    "note": "e: NoInfer<$2> в union результата колбэка; компилятор 60/150",
+    "program": "const a = (c) => (e) => {\n  let x = c\n  x = e\n  e((k) => { return x })\n}",
+    "expected": {
+      "truth": 150,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 60
+    }
+  },
+  {
+    "name": "член слота-union: два члена и второй колбэк",
+    "note": "то же с третьим источником; компилятор 41/107",
+    "program": "const a = (c) => (e) => (d) => {\n  let x = c\n  x = e\n  e((k) => { return x })\n  x = d\n}",
+    "expected": {
+      "truth": 107,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 41
+    }
+  },
+  {
+    "name": "открыто (мало данных): h(g)(c); j(e => g(i(e))); j(e => h(j)(g))",
+    "note": "истина 1 из 2400, эталон отказывает; не связано с членами слота",
+    "program": "const a = (b) => (c) => {\n  if (h(g)(c)) { }\n  j((e) => { g(i(e)) })\n  j((e) => { return h(j)(g) })\n}",
+    "expected": {
+      "truth": 1,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 1,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
     }
   }
 ]
