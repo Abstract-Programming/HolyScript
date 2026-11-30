@@ -296,20 +296,20 @@
     }
   },
   {
-    "name": "открыто: let x = g; x = c; b(e => x)",
-    "note": "join глобала и позднего параметра в место-результат колбэка параметра: эталон 17/47, компилятор 21/47",
+    "name": "плоское значение в голом месте: voidFree от переменной слота: let x = g; x = c; b(e => x)",
+    "note": "c плоское: тип c — переменная слота, не union с членом g",
     "program": "const a = (b) => (c) => {\n  let x = g\n  x = c\n  b((e) => { return x })\n}",
     "expected": {
       "truth": 124,
       "referenceUnsound": 0,
-      "referenceIncomplete": 42,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 49
     }
   },
   {
-    "name": "открыто: let x = c; x(c); if (c(x)) { }; x = b",
-    "note": "общая находка у эталона и компилятора (3 из 19)",
+    "name": "let x = c; x(c); if (c(x)) { }; x = b",
+    "note": "была общей находкой на 120 входах; на 2400 у эталона 0",
     "program": "const a = (b) => (c) => {\n  let x = c\n  x(c)\n  if (c(x)) { }\n  x = b\n}",
     "expected": {
       "truth": 45,

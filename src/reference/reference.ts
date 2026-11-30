@@ -1007,7 +1007,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const voidTolerant = value.shape === undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
 
     const parts = [
-      ...plain.map((slot) => voidTolerant && sinkSlots.has(slot) && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
+      ...plain.map((slot) => voidTolerant && sinkSlots.has(slot) && bareSink(slot) ? voidFree(label(slotLabel(slot))) : slotText(slot)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => voidTolerant && bareSink(slot) ? voidFree(slotText(slot)) : slotText(slot)),
     ]
