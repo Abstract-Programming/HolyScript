@@ -61,7 +61,7 @@ export const show = (pos: Pos, name: (key: string) => string): string => {
   if (pos.kind === 'voidFree') {
     const text = show(pos.of, name)
 
-    return `(${text} extends void ? unknown : ${text})`
+    return `(${text} extends void ? unknown : NoInfer<${text}>)`
   }
 
   if (pos.kind === 'ctor') {

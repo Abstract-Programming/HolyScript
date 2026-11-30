@@ -284,13 +284,13 @@
     }
   },
   {
-    "name": "открыто: let x = h; g(e => x); x = g; g(e => i(h(j)))",
-    "note": "эталон хуже компилятора на 3 из 4 выборок (5/20 против 12/20 и т.п.); не разобрано",
+    "name": "voidFree не выводит: let x = h; g(e => x); x = g; g(e => i(h(j)))",
+    "note": "voidFree(слот) у значения давал кандидата слоту через условный тип; ветка под NoInfer",
     "program": "const a = (b) => {\n  let x = h\n  g((e) => { return x })\n  x = g\n  g((e) => { return i(h(j)) })\n}",
     "expected": {
       "truth": 7,
       "referenceUnsound": 0,
-      "referenceIncomplete": 3,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 4
     }
