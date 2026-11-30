@@ -378,7 +378,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
 
     const truthStart = lines.length + 1
 
-    lines.push(`const t = ${levels.map((level, depth) => `${isAsync && depth === levels.length - 1 ? 'async ' : ''}(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(typeLocals(body, known), lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \((.*)\) \{/, '$1 (cond($2)) {')), '}')
+    lines.push(`const t = ${levels.map((level, depth) => `${isAsync && depth === levels.length - 1 ? 'async ' : ''}(${level.map((name) => `${name}: ${types.get(name)}`).join(', ')}) => `).join('')}{`, ...annotateLets(typeLocals(body, known), lambdaTypes).split('\n').map((line) => line.replace(/\b(if|while) \(([^{}]*?)\) \{/g, '$1 (cond($2)) {')), '}')
 
     const truthEnd = lines.length
 

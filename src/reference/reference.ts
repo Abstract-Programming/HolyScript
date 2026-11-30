@@ -890,7 +890,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // слот с источником вывода и позднее значение (позже владельца): слот — union переменных выводящих источников и собственной переменной слота (параметр владельца целиком),
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
-    const later = everyone.some((value) => value.dests.includes(slot) && value.shape === undefined && modeOf(value, slot) === 'plain')
+    const later = everyone.some((value) => value.dests.includes(slot) && modeOf(value, slot) === 'plain')
 
     return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
@@ -1013,8 +1013,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
-    // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается (своя форма): `форма & void` — `never`
-    const voidTolerant = value.shape === undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
+    // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается или несёт примитив (своя форма): `форма & void` — `never`
+    const voidTolerant = value.shape === undefined || value.primitive !== undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
 
     const parts = [
       ...plain.map((slot) => memberText(slot, voidTolerant, true)),
@@ -1102,6 +1102,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     } else if (flow !== undefined) {
       // граница собственной переменной члена нужна, только если слот — одна переменная (внешний кандидат); слот-union членов границы не имеет: он и есть объединение членов
       bounds.set(key, value.dests.filter((slot) => !selfMember(value, slot) || fedByReceiver(slot)))
+    }
+
+    // примитив значения с собственным именем — граница этой переменной и при других местах (`let x = c; g(x); if (x) { }; return x`: `$2 extends boolean & $1`)
+    if (value.primitive !== undefined && flow !== value.primitive) {
+      closedBound([key], [value.primitive])
     }
 
     const open = closedBound([key], forms)

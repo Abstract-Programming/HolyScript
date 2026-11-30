@@ -320,13 +320,13 @@
     }
   },
   {
-    "name": "открыто: async, await c(h) и h(c(h))",
+    "name": "async, await c(h) и h(c(h)): результат вызова с примитивом — voidFree",
     "note": "c вызывается и с await, и без; truth 3-9 из 600, эталон отказывает вдвое реже компилятора",
     "program": "const a = async (b, c) => {\n  if (await c(h)) { }\n  g((e) => { return h(c) })\n  if (h(c(h))) { }\n}",
     "expected": {
       "truth": 6,
       "referenceUnsound": 0,
-      "referenceIncomplete": 3,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 6
     }
@@ -356,15 +356,51 @@
     }
   },
   {
-    "name": "открыто (мало данных): h(g)(c); j(e => g(i(e))); j(e => h(j)(g))",
+    "name": "h(g)(c); j(e => g(i(e))); j(e => h(j)(g)) (мало данных; закрыт voidFree примитива)",
     "note": "истина 1 из 2400, эталон отказывает; не связано с членами слота",
     "program": "const a = (b) => (c) => {\n  if (h(g)(c)) { }\n  j((e) => { g(i(e)) })\n  j((e) => { return h(j)(g) })\n}",
     "expected": {
       "truth": 1,
       "referenceUnsound": 0,
-      "referenceIncomplete": 1,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "именованное значение с примитивом и другими местами: граница boolean & слот",
+    "note": "примитив значения с собственным именем — граница его переменной (было: 199 ложных принятий из 600)",
+    "program": "const a = (b, c) => {\n  let x = c\n  g(x)\n  if (x) { }\n  return x\n}",
+    "expected": {
+      "truth": 10,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "результат вызова с примитивом в месте-результате колбэка: voidFree",
+    "note": "примитив делает значение void-нетерпимым: boolean & void = never (было 7 из 14)",
+    "program": "const a = (b) => {\n  let x = g\n  j((e) => { return i(h) })\n  if (i(x(g)(h))) { }\n}",
+    "expected": {
+      "truth": 3,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "let-соединение выводящего и позднего значений: результат позднего — член слота-union",
+    "note": "later учитывает и результаты вызовов (plain): b: (p0: $2 | $4), c: (p0: $3) => $2 | $4 (было 6 из 15 отказов)",
+    "program": "const a = (b) => (c) => {\n  let x = c\n  x = h\n  b(x(h))\n}",
+    "expected": {
+      "truth": 12,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 6
     }
   }
 ]
