@@ -402,5 +402,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 6
     }
+  },
+  {
+    "name": "форма из выведенных переменных — граница несомой переменной (приоритет вывода)",
+    "note": "форма & $3 проигрывает контравариантному кандидату; граница $3 extends форма (было 2 из 39)",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  b(h(g))\n  c((e) => { e(x) })\n}",
+    "expected": {
+      "truth": 5,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 1
+    }
   }
 ]

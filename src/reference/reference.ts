@@ -1096,6 +1096,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return forms.filter((form) => !isClosed(form))
   }
 
+  // формы со свежими переменными: не вносимыми более ранним источником (та переменная уже зафиксирована)
+  // с `scope` — только переменные значений более раннего уровня (позже вносимые переменные в границе ещё не объявлены)
+  const freshForms = (forms: Array<Pos>, scope?: number): Array<Pos> => {
+    const fixed = new Set(everyone.filter((other) => scope === undefined || other.scope < scope).flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
+
+    return forms.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
+  }
+
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
     if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
@@ -1115,8 +1123,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // все открытые формы — граница переменной (проба `tsc`: `форма & $3` и `$3 extends форма` выводят, `форма₁ & форма₂ & $3` нет)
     // остаётся форма с переменной, которую выводит само значение (не вносимой более ранним источником: та уже зафиксирована)
     if (open.length > 1) {
-      const fixed = new Set(everyone.flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
-      const fresh = open.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
+      const fresh = freshForms(open)
 
       // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
       if (fresh.length === 1) {
@@ -1205,7 +1212,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // результат вызова, текущий только в место-результат колбэка (`g(e => b(c)); await b(c)`): его замкнутая форма — граница переменной этого места
     const sinkKey = carried === undefined && value.shape !== undefined && flow !== undefined && flow.kind === 'var' && value.dests.length > 0 && value.dests.every(bareSink) ? flow.key : undefined
 
-    return { flow, forms: carried !== undefined ? closedBound(carried, parts) : sinkKey !== undefined ? closedBound([sinkKey], parts) : parts }
+    const open = carried !== undefined ? closedBound(carried, parts) : sinkKey !== undefined ? closedBound([sinkKey], parts) : parts
+
+    // форма только из уже выведенных переменных ничего не выводит из значения; `форма & $n` в типе проиграла бы приоритет вывода `$n`
+    // прямому кандидату в контравариантной позиции (`let x = b; c(e => e(x))`): такие формы — граница переменной
+    if (carried !== undefined && open.length > 0 && freshForms(open, value.scope).length === 0) {
+      carried.forEach((key) => open.forEach((form) => limitKey(key, form)))
+
+      return { flow, forms: [] }
+    }
+
+    return { flow, forms: open }
   }
 
   const computeParamText = (depth: number, index: number): Pos => {
