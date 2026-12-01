@@ -103,6 +103,15 @@ const translate = (raw: RawGraph): RawGraph => {
   return { globalsTypes, termsTypes }
 }
 
+// покрытие правил: сколько раз сработало каждое подобранное условие (tools/coverage.mjs); на вывод не влияет
+export const ruleHits = new Map<string, number>()
+
+const probe = (rule: string, value: boolean): boolean => {
+  ruleHits.set(`${rule}:${value}`, (ruleHits.get(`${rule}:${value}`) ?? 0) + 1)
+
+  return value
+}
+
 export const referenceSignature = (input: RawGraph): string | undefined => {
   const raw = translate(input)
 
@@ -734,10 +743,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     }
 
     if (insideOwner(value, slot)) {
-      return mode === 'plain' ? 'infer' : mode
+      return probe('modeOf.insideOwner', mode === 'plain') ? 'infer' : mode
     }
 
-    return mode === 'check' && everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot)) ? 'infer' : mode
+    return mode === 'check' && probe('modeOf.checkWithLater', everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot))) ? 'infer' : mode
   }
 
   const everyone = [...values, ...results]
@@ -789,7 +798,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // значение с собственной (несомой) переменной, не позже получателя результата колбэка, входит в результат своей переменной (`NoInfer<$1>`), а не границей слота:
   // единственное место, где это решается (границы несомой переменной, `sinkParts`)
-  const carriedMember = (value: Value, slot: number) => sinkSlots.has(slot) && modeOf(value, slot) !== 'infer' && value.source.scope <= ownerSource(slot).scope && inferKeysOf(value).length > 0
+  const carriedMember = (value: Value, slot: number) => sinkSlots.has(slot) && modeOf(value, slot) !== 'infer' && inferKeysOf(value).length > 0 && probe('carriedMember.scope', value.source.scope <= ownerSource(slot).scope)
 
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : (placeParam(value.source) ?? value.source.key)
 
@@ -839,7 +848,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   }
 
   returnedBy.forEach((sinks) => sinks.slice(1).forEach((sink) => {
-    if (labelRoot(sink) !== labelRoot(sinks[0])) {
+    if (probe('returnedBy.merge', labelRoot(sink) !== labelRoot(sinks[0]))) {
       labelParent.set(labelRoot(sink), labelRoot(sinks[0]))
     }
   }))
@@ -871,7 +880,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => probe('bareSink.notCallKey', !value.source.key.startsWith('c:')) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
   // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
@@ -1031,7 +1040,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается, несёт примитив или течёт в несколько мест (своя форма или пересечение требований):
   // `форма & void` — `never`
-  const voidTolerant = (value: Value): boolean => value.shape === undefined || value.primitive !== undefined || value.dests.length > 1 || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
+  const voidTolerant = (value: Value): boolean => {
+    const reasons = [value.shape === undefined, value.primitive !== undefined, value.dests.length > 1, sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)]
+    const names = ['noShape', 'primitive', 'manyPlaces', 'hasForm']
+
+    reasons.forEach((reason, index) => reason && probe(`voidTolerant.${names[index]}.alone`, reasons.every((other, at) => at === index || !other)))
+
+    return reasons.some((reason) => reason)
+  }
 
   const flowText = (value: Value): Pos | undefined => {
     const carried: Array<string> = []
@@ -1167,7 +1183,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const freshForms = (forms: Array<Pos>, scope?: number): Array<Pos> => {
     const fixed = new Set(everyone.filter((other) => scope === undefined || other.scope < scope).flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
 
-    return forms.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
+    const kept = forms.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
+
+    probe('freshForms.dropsFixed', kept.length < forms.length)
+
+    if (scope !== undefined) {
+      const all = new Set(everyone.flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
+
+      probe('freshForms.scopeDecisive', forms.filter((form) => variablesOf(form).some((name) => !all.has(name))).length !== kept.length)
+    }
+
+    return kept
   }
 
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
