@@ -81,7 +81,11 @@ export const generate = ({ chance, pick, random }, options) => {
 
       for (let lambda = 0; lambda < lambdas; lambda++) {
         names.push(callbackName)
-        arity.set(callbackName, chance(0.2) ? 2 : 1)
+
+        // `x = e` в теле колбэка: параметр глубже `let` — невидимый вход соединения (его граница, дыра 8); арность члена `let` одна
+        const assigned = withLet && options.shapes === true && chance(0.3)
+
+        arity.set(callbackName, assigned ? arity.get('x') : chance(0.2) ? 2 : 1)
         // async-колбэк: `await` внутри допустим и не делает async внешнюю стрелку
         const asyncCallback = withAsync && chance(0.35)
 
@@ -92,10 +96,10 @@ export const generate = ({ chance, pick, random }, options) => {
         allowAwait = withAsync
 
         // тело колбэка: вызов или возврат значения/вызова; возвращать `await` нельзя вне async (вызов без него)
-        const returned = options.shapes === true && chance(0.4) ? (chance(0.5) ? pick(names) : inner) : undefined
+        const returned = !assigned && options.shapes === true && chance(0.4) ? (chance(0.5) ? pick(names) : inner) : undefined
 
         names.pop()
-        statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${returned === undefined ? inner : `return ${returned}`} })`)
+        statements.splice(Math.floor(random() * (statements.length + 1)), 0, assigned ? `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => {\n    ${inner}\n    x = ${callbackName}\n  })` : `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${returned === undefined ? inner : `return ${returned}`} })`)
       }
     }
   }
@@ -115,7 +119,7 @@ export const generate = ({ chance, pick, random }, options) => {
       names.pop()
 
       if (!inner.includes(`${source}(`) && !inner.includes(`await ${source}`)) {
-        statements.splice(Math.floor(random() * (statements.length + 1)), 0, `for (const q of ${source}) { ${inner} }`)
+        statements.splice(Math.floor(random() * (statements.length + 1)), 0, `for ${chance(0.5) ? 'await ' : ''}(const q of ${source}) { ${inner} }`)
       }
     }
   }

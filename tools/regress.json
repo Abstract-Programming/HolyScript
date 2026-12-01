@@ -486,5 +486,41 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 3
     }
+  },
+  {
+    "name": "две одинаковые лямбды в двух вызовах: результаты — одна позиция, одна переменная",
+    "note": "b(e => e); b(e => e): места-результаты лямбд одного места делят переменную (было $1 & $2, 344 из 1137)",
+    "program": "const a = (b) => {\n  b((e) => { return e })\n  b((e) => { return e })\n}",
+    "expected": {
+      "truth": 141,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 53
+    }
+  },
+  {
+    "name": "невидимый вход let: x = e в колбэке",
+    "note": "граница невидимого входа let проверена судьёй (truth 80, ошибок эталона 0)",
+    "program": "const a = (b) => {\n  let x = b\n  g((e) => {\n    x = e\n  })\n  x(h)\n}",
+    "expected": {
+      "truth": 14,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "результат параметра колбэка получателя в слоте-результате: своя переменная",
+    "note": "результат вызова параметра колбэка получателя — infer (получатель задаёт его тип), поздний результат b не делит с ним переменную (было 22 из 48)",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  g((e) => {\n    c(e)\n    x = e\n  })\n  g((e) => { return x(e) })\n}",
+    "expected": {
+      "truth": 8,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 3
+    }
   }
 ]

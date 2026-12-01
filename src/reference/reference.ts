@@ -720,10 +720,18 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const ownerSource = (slot: number): Source => (owner.get(slot) as Shape).source
   const ownerRoot = (slot: number): Source => rootSource(ownerSource(slot))
 
+  // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
+  const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
+
   // слот-результат колбэка, куда течёт и позднее значение (plain): результат вызова того же уровня выводит переменную сам (`let x = b; i(e => x(d)); x = g`:
   // `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`); иначе его переменная совпала бы с переменной слота, которую выводит и получатель, и поздний результат
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const mode = relation(value.source, ownerSource(slot))
+
+    // результат вызова параметра колбэка получателя: тип параметра задаёт сам получатель, переменная результата — его кандидат (не слот)
+    if (mode === 'plain' && value.shape !== undefined && sinkSlots.has(slot) && insideOwner(value, slot)) {
+      return 'infer'
+    }
 
     return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain') ? 'infer' : mode
   }
@@ -814,6 +822,21 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   inferredBy.forEach((inferred) => inferred.slice(1).forEach((slot) => {
     if (labelRoot(slot) !== labelRoot(inferred[0])) {
       labelParent.set(labelRoot(slot), labelRoot(inferred[0]))
+    }
+  }))
+
+  // параметры лямбд одного места текут в места-результаты каждой лямбды: это одна позиция типа получателя, переменная одна (`b(e => e); b(e => e)`)
+  const returnedBy = new Map<string, Array<number>>()
+
+  for (const value of everyone) {
+    const sinks = value.dests.filter((slot) => sinkSlots.has(slot) && modeOf(value, slot) !== 'infer')
+
+    returnedBy.set(sourceId(value), [...(returnedBy.get(sourceId(value)) ?? []), ...sinks])
+  }
+
+  returnedBy.forEach((sinks) => sinks.slice(1).forEach((sink) => {
+    if (labelRoot(sink) !== labelRoot(sinks[0])) {
+      labelParent.set(labelRoot(sink), labelRoot(sinks[0]))
     }
   }))
 
@@ -936,8 +959,6 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   let fresh = 0
 
   /** Часть типа значения: куда оно течёт (без формы) */
-  // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
-  const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
 
   // значение более глубокой стрелки, присвоенное в `let`: не слагаемое union, а его верхняя граница (`extends` напечатанным типом источников `let`)
   const letsOf = new Map<number, Array<TypeVar>>()
