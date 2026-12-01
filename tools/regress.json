@@ -462,5 +462,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "член слота с собственной переменной источника: его же несомая переменная",
+    "note": "selfKey = несомая переменная, если значение выводится в другое место (было 5 из 21; $2 нигде не объявлялось)",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  c(x)(g)\n  b(x)(c)\n  x = g\n}",
+    "expected": {
+      "truth": 2,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 1
+    }
   }
 ]

@@ -740,7 +740,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const resultKey = (shape: Shape): string => `ret:${shape.source.key}:${shape.index}`
 
   // собственная переменная члена слота: значение — именованная переменная источника, результат — переменная результата вызова
-  const selfKey = (value: Value): string => value.shape === undefined ? namedKey(value.source) : resultKey(value.shape)
+  const selfKey = (value: Value): string => {
+    if (value.shape !== undefined) {
+      return resultKey(value.shape)
+    }
+
+    // значение, которое уже выводит переменную в другое место, несёт её же: отдельное имя нигде не объявлено (`let x = b; c(x)(g); b(x)(c)`)
+    const inferSlot = value.dests.find((slot) => modeOf(value, slot) === 'infer')
+
+    return inferSlot === undefined ? namedKey(value.source) : ownLabel(value, inferSlot)
+  }
 
   // параметры лямбд одного места — один источник: место одно, его параметр один (`g(f => …); g(f => …)`); пересечение переменных не выводится из одного кандидата
   const placeParam = (source: Source): string | undefined => {
