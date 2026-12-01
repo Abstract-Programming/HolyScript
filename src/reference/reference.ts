@@ -723,17 +723,21 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
   const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
 
-  // слот-результат колбэка, куда течёт и позднее значение (plain): результат вызова того же уровня выводит переменную сам (`let x = b; i(e => x(d)); x = g`:
-  // `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`); иначе его переменная совпала бы с переменной слота, которую выводит и получатель, и поздний результат
+  // результат вызова в слоте-результате колбэка выводит свою переменную сам, а не делит переменную слота, которую выводит получатель (и поздний член):
+  // (1) он лежит внутри объявления владельца и позднее — тип параметра задаёт получатель, переменная результата его кандидат
+  // (2) он того же уровня (проверка), а в слот течёт и позднее значение: `let x = b; i(e => x(d)); x = g`: `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const mode = relation(value.source, ownerSource(slot))
 
-    // результат вызова параметра колбэка получателя: тип параметра задаёт сам получатель, переменная результата — его кандидат (не слот)
-    if (mode === 'plain' && value.shape !== undefined && sinkSlots.has(slot) && insideOwner(value, slot)) {
-      return 'infer'
+    if (value.shape === undefined || !sinkSlots.has(slot)) {
+      return mode
     }
 
-    return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain') ? 'infer' : mode
+    if (insideOwner(value, slot)) {
+      return mode === 'plain' ? 'infer' : mode
+    }
+
+    return mode === 'check' && everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot)) ? 'infer' : mode
   }
 
   const everyone = [...values, ...results]
