@@ -4,8 +4,6 @@
 // для длинных пересечений полный перебор порядков взрывается: порядок задаётся ключом без имён переменных (при равных ключах — как есть)
 const erased = (text) => text.replace(/\$\d+/g, '$')
 
-export const permutations = (items) => items.length > 4 ? [items.toSorted((x, y) => erased(x) < erased(y) ? -1 : erased(x) > erased(y) ? 1 : 0)] : items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
-
 const renameOnce = (text) => {
   const names = new Map()
 
@@ -60,8 +58,16 @@ const declarations = (line) => {
   return bounds.length === 0 ? result : `${result} [${bounds.toSorted((x, y) => erased(x) < erased(y) ? -1 : erased(x) > erased(y) ? 1 : 0).join(', ')}]`
 }
 
-// пересечение — множество: операнды `&` сортируются на всех уровнях (по тексту без имён переменных); результат стрелки — всё, что правее `=>`.
-// Как ещё один вариант строки: при равных ключах порядок остаётся исходным, полный перебор остаётся в `permutations`
+// пересечение — множество: операнды `&` на всех уровнях стоят в порядке ключа (текст без имён переменных); результат стрелки — всё правее `=>`.
+// Равные ключи переставляются полным перебором, но только внутри группы равных (число вариантов ограничено: при превышении сравнение консервативно)
+const limit = 48
+
+const byKey = (x, y) => erased(x) < erased(y) ? -1 : erased(x) > erased(y) ? 1 : 0
+
+const product = (lists) => lists.reduce((all, list) => all.flatMap((prefix) => list.map((item) => [...prefix, item])).slice(0, limit), [[]])
+
+const permute = (items) => items.length <= 1 ? [items] : items.flatMap((item, index) => permute([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest])).slice(0, limit)
+
 const groupEnd = (text, open) => {
   let depth = 0
 
@@ -70,28 +76,6 @@ const groupEnd = (text, open) => {
   }
 
   return text.length - 1
-}
-
-const byKey = (x, y) => erased(x) < erased(y) ? -1 : erased(x) > erased(y) ? 1 : 0
-
-const sortGroups = (text) => {
-  let result = ''
-
-  for (let index = 0; index < text.length; index++) {
-    if (!'(<'.includes(text[index])) { result += text[index]; continue }
-
-    const close = groupEnd(text, index)
-    const items = splitComma(text.slice(index + 1, close)).map((item) => {
-      const head = /^(?:\$?\w+: |\$\d+ extends )/.exec(item)?.[0] ?? ''
-
-      return head + sortType(item.slice(head.length))
-    })
-
-    result += text[index] + items.join(', ') + text[close]
-    index = close
-  }
-
-  return result
 }
 
 const topArrow = (text) => {
@@ -104,80 +88,79 @@ const topArrow = (text) => {
   return -1
 }
 
-const sortType = (text) => {
+// операнды — списки вариантов (ключ у всех вариантов один): сортировка по ключу, внутри групп равных ключей — все порядки
+const intersections = (operands) => {
+  const runs = []
+
+  operands.toSorted((x, y) => byKey(x[0], y[0])).forEach((operand) => {
+    const last = runs.at(-1)
+
+    if (last !== undefined && erased(last[0][0]) === erased(operand[0])) {
+      last.push(operand)
+    } else {
+      runs.push([operand])
+    }
+  })
+
+  return product(runs.map((run) => permute(run).flatMap((order) => product(order)))).map((chosen) => chosen.flat().join(' & '))
+}
+
+const typeVariants = (text) => {
   const arrow = topArrow(text)
 
   if (arrow !== -1 && splitTop(text.slice(0, arrow)).length === 1) {
-    return sortGroups(text.slice(0, arrow)) + '=> ' + sortType(text.slice(arrow + 3))
+    return product([groupVariants(text.slice(0, arrow)), typeVariants(text.slice(arrow + 3))]).map(([head, tail]) => `${head}=> ${tail}`)
   }
 
-  return splitTop(text).map(sortGroups).toSorted(byKey).join(' & ')
+  return intersections(splitTop(text).map(groupVariants))
 }
 
-const sortedLine = (line) => {
-  const member = /^(\s+\w+: )(.*)$/.exec(line)
+const groupVariants = (text) => {
+  const pieces = []
+  let literal = ''
 
-  return member ? member[1] + sortType(member[2]) : line.startsWith('export const') ? sortType(line) : line
+  for (let index = 0; index < text.length; index++) {
+    if (!'(<'.includes(text[index])) {
+      literal += text[index]
+      continue
+    }
+
+    const close = groupEnd(text, index)
+
+    const items = splitComma(text.slice(index + 1, close)).map((item) => {
+      const head = /^(?:\$?\w+: |\$\d+ extends )/.exec(item)?.[0] ?? ''
+
+      return typeVariants(item.slice(head.length)).map((variant) => head + variant)
+    })
+
+    pieces.push([literal], product(items).map((chosen) => text[index] + chosen.join(', ') + text[close]))
+    literal = ''
+    index = close
+  }
+
+  return product([...pieces, [literal]]).map((chosen) => chosen.join(''))
+}
+
+// строка → варианты порядка операндов; хвост `[границы]` не трогается (его сортирует `sortBounds` после переименования)
+const lineVariants = (line) => {
+  const tail = /( \[[^\]\n]*\])$/.exec(line)?.[1] ?? ''
+  const body = line.slice(0, line.length - tail.length)
+  const member = /^(\s+\w+: )(.*)$/.exec(body)
+
+  if (member) {
+    return typeVariants(member[2]).map((variant) => member[1] + variant + tail)
+  }
+
+  return body.startsWith('export const') ? typeVariants(body).map((variant) => variant + tail) : [line]
 }
 
 export const canonicals = (header) => {
-  const lines = header.split('\n').map(declarations).map((line) => line.replace(/<(\$\d+(, )?)+>/g, ''))
-
-  const baseVariants = (line) => {
-    const match = /^(\s+\w+: )(.*)$/.exec(line)
-
-    if (line.startsWith('export const')) {
-      return permuteConst(line)
-    }
-
-    const parts = match ? splitTop(match[2]) : []
-
-    return match && parts.length > 1 ? permutations(parts).map((order) => match[1] + order.join(' & ')) : [line]
-  }
-
-  const variants = lines.map((line) => {
-    const extra = sortedLine(line)
-    const options = baseVariants(line)
-
-    return extra === line || options.includes(extra) ? options : [extra, ...options]
-  })
+  const variants = header.split('\n').map(declarations).map((line) => line.replace(/(\$A)<(\$\d+(, )?)+>/g, '$1')).map(lineVariants)
 
   // слишком много сочетаний порядков: берём один порядок на строку (сравнение приблизительное)
   const capped = variants.reduce((total, options) => total * options.length, 1) > 2000 ? variants.map((options) => [options[0]]) : variants
 
   return capped.reduce((all, options) => all.flatMap((prefix) => options.map((option) => [...prefix, option])), [[]]).map((chosen) => rename(chosen.join('\n')))
-}
-
-
-/** Перестановки перегрузок в параметрах стрелок: `(a: X & Y, d: Z) =>` */
-const permuteConst = (line) => {
-  const pieces = []
-  let depth = 0
-  let start = 0
-
-  for (let index = 0; index < line.length; index++) {
-    const char = line[index]
-
-    if (char === '(' && depth === 0 || char === '<' && depth === 0) { depth++; start = index + 1 } else if (char === '(' || char === '<') { depth++ } else if (char === ')' || (char === '>' && line[index - 1] !== '=')) {
-      depth--
-
-      if (depth === 0 && char === ')') { pieces.push([start, index]) }
-    }
-  }
-
-  let variants = [line]
-
-  for (const [from, to] of pieces.toReversed()) {
-    variants = variants.flatMap((variant) => {
-      const inside = variant.slice(from, to)
-      const params = splitComma(inside)
-      const options = params.map((param) => { const colon = param.indexOf(': '); const head = param.slice(0, colon + 2); const parts = splitTop(param.slice(colon + 2)); return parts.length > 1 ? permutations(parts).map((order) => head + order.join(' & ')) : [param] })
-
-      return options.reduce((all, option) => all.flatMap((prefix) => option.map((choice) => [...prefix, choice])), [[]]).map((chosen) => variant.slice(0, from) + chosen.join(', ') + variant.slice(to))
-    })
-  }
-
-  return variants
 }
 
 export const splitComma = (text) => {
