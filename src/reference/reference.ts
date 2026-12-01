@@ -720,7 +720,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const ownerSource = (slot: number): Source => (owner.get(slot) as Shape).source
   const ownerRoot = (slot: number): Source => rootSource(ownerSource(slot))
 
-  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => relation(value.source, ownerSource(slot))
+  // слот-результат колбэка, куда течёт и позднее значение (plain): результат вызова того же уровня выводит переменную сам (`let x = b; i(e => x(d)); x = g`:
+  // `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`); иначе его переменная совпала бы с переменной слота, которую выводит и получатель, и поздний результат
+  const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
+    const mode = relation(value.source, ownerSource(slot))
+
+    return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain') ? 'infer' : mode
+  }
 
   const everyone = [...values, ...results]
 
@@ -841,7 +847,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // `voidFree`; результат вызова без формы — нет (`=> void` принимает любой результат, `tolerant` = false)
   // граница собственной переменной члена (`own`) — объединение остальных членов слота: сама переменная в границе не стоит (`$3 extends … $3 …`)
   // плоское значение (`viaVariable`) имеет тип «переменная слота», остальные — текст слота
-  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && bareSink(slot)) ? slotText(slot, own) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
+  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && bareSink(slot)) ? (viaVariable && sinkSlots.has(slot) ? label(slotLabel(slot)) : slotText(slot, own)) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
 
   const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)

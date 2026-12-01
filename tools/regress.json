@@ -474,5 +474,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 1
     }
+  },
+  {
+    "name": "результат вызова того же уровня выводит переменную сам, поздний — голая переменная слота",
+    "note": "sink-слот с plain: g: => $2, i: => $2 | $3, b: => $3 (union у позднего давал void | …; было 25 из 80)",
+    "program": "const a = (b) => (c, d) => {\n  let x = b\n  i((e) => { return x(d) })\n  x = g\n}",
+    "expected": {
+      "truth": 13,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 3
+    }
   }
 ]
