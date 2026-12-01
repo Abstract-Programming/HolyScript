@@ -750,6 +750,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return callback === undefined || place === undefined ? undefined : `cb:${place}:${callback.params.findIndex(({ variable }) => `c:${variable.id}` === source.key)}`
   }
 
+  // значения параметров лямбд одного места — одно значение: места текут от всех (`g(e => e); g(e => b(e))`)
+  const groupOf = (value: Value): Array<Value> => {
+    const place = value.shape === undefined ? placeParam(value.source) : undefined
+
+    return place === undefined ? [value] : everyone.filter((other) => other.shape === undefined && placeParam(other.source) === place)
+  }
+
+  // значение, не позже получателя результата колбэка, входит в результат своей переменной (а не границей слота)
+  const carriedSink = (value: Value, slot: number) => sinkSlots.has(slot) && value.source.scope <= ownerSource(slot).scope
+
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : (placeParam(value.source) ?? value.source.key)
 
   // переменные позиций: ключ → позиция; порядок регистрации сохраняется, имена `$n` назначает слой печати
@@ -815,7 +825,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && (value.shape === undefined || value.dests.every((slot) => slot === sink)) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !value.source.key.startsWith('c:') && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
   // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
@@ -835,9 +845,19 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     if (sink !== undefined && (lambdaInside || everyone.some((value) => value.dests.includes(sink)))) {
       // результат колбэка кандидата не вносит: переменная места выводится там, где объявлено значение (иначе `void`-результат получателя вытесняет её).
       // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
-      const text = slotText(sink)
+      // значение с собственной переменной (оно ещё и источник вывода в другом месте) входит в результат своей переменной: `NoInfer<$1>`;
+      // граница `$1 extends слот` не нужна, а переменная слота без кандидата стала бы `unknown`
+      const inferKeys = (value: Value) => Array.from(new Set(groupOf(value).flatMap((owner) => owner.dests.filter((slot) => modeOf(owner, slot) === 'infer').map((slot) => ownLabel(owner, slot)))))
+      const members = everyone.filter((value) => value.dests.includes(sink) && modeOf(value, sink) !== 'infer' && carriedSink(value, sink) && inferKeys(value).length > 0)
+      const others = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value))
 
-      parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+      unique(members.flatMap((value) => inferKeys(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
+
+      if (others.length > 0 || lambdaInside) {
+        const text = slotText(sink)
+
+        parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+      }
     }
 
     if (callback.result.lowerBounds.some((bound) => bound.kind === 'void')) {
@@ -971,20 +991,22 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const checks: Array<number> = []
     const plain: Array<number> = []
 
-    for (const slot of value.dests) {
-      const mode = modeOf(value, slot)
+    for (const owner of groupOf(value)) {
+      for (const slot of owner.dests) {
+        const mode = modeOf(owner, slot)
 
-      if (mode === 'infer') {
-        carried.push(ownLabel(value, slot))
-      } else if (mode === 'check') {
-        // член слота собственного вызова (см. `selfMember`): граница на слот не нужна
-        if (selfMember(value, slot) && !fedByReceiver(slot)) {
-          continue
+        if (mode === 'infer') {
+          carried.push(ownLabel(owner, slot))
+        } else if (mode === 'check') {
+          // член слота собственного вызова (см. `selfMember`): граница на слот не нужна
+          if (selfMember(owner, slot) && !fedByReceiver(slot)) {
+            continue
+          }
+
+          checks.push(slot)
+        } else {
+          plain.push(slot)
         }
-
-        checks.push(slot)
-      } else {
-        plain.push(slot)
       }
     }
 
@@ -1003,7 +1025,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
-      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks, ...plain]))
+      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks.filter((slot) => !carriedSink(value, slot)), ...plain.filter((slot) => !carriedSink(value, slot))]))
 
       carriedKeys.set(value, Array.from(new Set(carried)))
 
@@ -1014,7 +1036,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
     // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается или несёт примитив (своя форма): `форма & void` — `never`
-    const voidTolerant = value.shape === undefined || value.primitive !== undefined || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
+    const voidTolerant = value.shape === undefined || value.primitive !== undefined || value.dests.length > 1 || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
 
     const parts = [
       ...plain.map((slot) => memberText(slot, voidTolerant, true)),

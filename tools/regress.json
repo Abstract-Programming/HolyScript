@@ -428,15 +428,39 @@
     }
   },
   {
-    "name": "открыто: две лямбды одного места, одна возвращает свой параметр, другая — результат вызова",
+    "name": "две лямбды одного места: параметр один (общая переменная), результат — NoInfer своей переменной",
     "note": "g(e => e); g(e => b(c)(e)): истина 18–22 из 600, эталон отказывает в ~половине, компилятор чаще; не самоприменение",
     "program": "const a = (b) => (c) => {\n  g((e) => { return e })\n  g((e) => { return b(c)(e) })\n}",
     "expected": {
       "truth": 10,
       "referenceUnsound": 0,
-      "referenceIncomplete": 4,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 8
+    }
+  },
+  {
+    "name": "параметр колбэка выводится в другом месте и возвращается: NoInfer своей переменной в результате",
+    "note": "g(e => { b(c)(e); return e }): g: (p0: (p0: $1) => NoInfer<$1>); было 8 из 24",
+    "program": "const a = (b) => (c) => {\n  g((e) => { b(c)(e); return e })\n}",
+    "expected": {
+      "truth": 13,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 10
+    }
+  },
+  {
+    "name": "результат вызова в sink и в другом месте: голый слот, voidFree в члене",
+    "note": "void-терпимость при нескольких местах; было 32 из 148",
+    "program": "const a = (b) => (c) => {\n  let x = c\n  g((e) => { return c(x) })\n  x(c(x))\n}",
+    "expected": {
+      "truth": 24,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
     }
   }
 ]
