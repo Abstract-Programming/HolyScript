@@ -772,8 +772,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return place === undefined ? [value] : everyone.filter((other) => other.shape === undefined && placeParam(other.source) === place)
   }
 
-  // значение, не позже получателя результата колбэка, входит в результат своей переменной (а не границей слота)
-  const carriedSink = (value: Value, slot: number) => sinkSlots.has(slot) && value.source.scope <= ownerSource(slot).scope
+  // переменные, которые значение (с остальными лямбдами своего места) выводит в другие места: они же — его собственные переменные
+  const inferKeysOf = (value: Value): Array<string> => Array.from(new Set(groupOf(value).flatMap((owner) => owner.dests.filter((slot) => modeOf(owner, slot) === 'infer').map((slot) => ownLabel(owner, slot)))))
+
+  // значение с собственной (несомой) переменной, не позже получателя результата колбэка, входит в результат своей переменной (`NoInfer<$1>`), а не границей слота:
+  // единственное место, где это решается (границы несомой переменной, `sinkParts`)
+  const carriedMember = (value: Value, slot: number) => sinkSlots.has(slot) && modeOf(value, slot) !== 'infer' && value.source.scope <= ownerSource(slot).scope && inferKeysOf(value).length > 0
 
   const sourceId = (value: Value) => value.shape ? `r:${value.source.key}:${value.shape.index}` : (placeParam(value.source) ?? value.source.key)
 
@@ -862,11 +866,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       // `NoInfer` оборачивает переменную места; форма вложенной лямбды печатает свои `NoInfer` внутри сама (иначе `NoInfer<((p0: …) => …)>`)
       // значение с собственной переменной (оно ещё и источник вывода в другом месте) входит в результат своей переменной: `NoInfer<$1>`;
       // граница `$1 extends слот` не нужна, а переменная слота без кандидата стала бы `unknown`
-      const inferKeys = (value: Value) => Array.from(new Set(groupOf(value).flatMap((owner) => owner.dests.filter((slot) => modeOf(owner, slot) === 'infer').map((slot) => ownLabel(owner, slot)))))
-      const members = everyone.filter((value) => value.dests.includes(sink) && modeOf(value, sink) !== 'infer' && carriedSink(value, sink) && inferKeys(value).length > 0)
+      const members = everyone.filter((value) => value.dests.includes(sink) && carriedMember(value, sink))
       const others = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value))
 
-      unique(members.flatMap((value) => inferKeys(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
+      unique(members.flatMap((value) => inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
 
       if (others.length > 0 || lambdaInside) {
         const text = slotText(sink)
@@ -1001,6 +1004,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const carriedKeys = new Map<Value, Array<string>>()
 
+  // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается, несёт примитив или течёт в несколько мест (своя форма или пересечение требований):
+  // `форма & void` — `never`
+  const voidTolerant = (value: Value): boolean => value.shape === undefined || value.primitive !== undefined || value.dests.length > 1 || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
+
   const flowText = (value: Value): Pos | undefined => {
     const carried: Array<string> = []
     const checks: Array<number> = []
@@ -1040,7 +1047,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // источник вывода несёт переменную во все места; остальные места (проверка, plain) — границы этой переменной
     if (carried.length > 0) {
-      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks.filter((slot) => !carriedSink(value, slot)), ...plain.filter((slot) => !carriedSink(value, slot))]))
+      Array.from(new Set(carried)).forEach((key) => bounds.set(key, [...(bounds.get(key) ?? []), ...checks.filter((slot) => !carriedMember(value, slot)), ...plain.filter((slot) => !carriedMember(value, slot))]))
 
       carriedKeys.set(value, Array.from(new Set(carried)))
 
@@ -1050,13 +1057,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
-    // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается или несёт примитив (своя форма): `форма & void` — `never`
-    const voidTolerant = value.shape === undefined || value.primitive !== undefined || value.dests.length > 1 || sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)
-
     const parts = [
-      ...plain.map((slot) => memberText(slot, voidTolerant, true)),
+      ...plain.map((slot) => memberText(slot, voidTolerant(value), true)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
-      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => memberText(slot, voidTolerant, false)),
+      ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => memberText(slot, voidTolerant(value), false)),
     ]
 
     return parts.length > 0 ? withForm(inter(unique(parts))) : value.primitive
