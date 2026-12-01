@@ -414,5 +414,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 1
     }
+  },
+  {
+    "name": "самоприменение: две формы и собственная проверка — своя переменная, формы в границе",
+    "note": "b(g); b(b) (и через let): форма₁ & форма₂ & NoInfer<$2> не выводит $2 (было 2 из 142)",
+    "program": "const a = (b) => {\n  b(g)\n  b(b)\n}",
+    "expected": {
+      "truth": 68,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 2
+    }
+  },
+  {
+    "name": "открыто: две лямбды одного места, одна возвращает свой параметр, другая — результат вызова",
+    "note": "g(e => e); g(e => b(c)(e)): истина 18–22 из 600, эталон отказывает в ~половине, компилятор чаще; не самоприменение",
+    "program": "const a = (b) => (c) => {\n  g((e) => { return e })\n  g((e) => { return b(c)(e) })\n}",
+    "expected": {
+      "truth": 10,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 4,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 8
+    }
   }
 ]

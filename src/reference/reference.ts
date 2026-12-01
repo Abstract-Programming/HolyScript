@@ -1126,7 +1126,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       const fresh = freshForms(open)
 
       // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
-      if (fresh.length === 1) {
+      if (fresh.length <= 1) {
         open.forEach((form) => limitKey(key, form))
 
         return { flow: label(key), forms: fresh }
@@ -1220,6 +1220,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       carried.forEach((key) => open.forEach((form) => limitKey(key, form)))
 
       return { flow, forms: [] }
+    }
+
+    // две и более открытые формы с голой проверкой (`b(g); b(b)`: `форма₁ & форма₂ & NoInfer<$2>`): TS не выводит `$2` (дыра 21),
+    // значение получает собственную переменную, формы — её граница, в типе остаётся одна свежая
+    if (carried === undefined && sinkKey === undefined && open.length > 1 && flow !== undefined && (flow.kind === 'noInfer' || flow.kind === 'var') && freshForms(open, value.scope).length <= 1) {
+      return named(namedKey(source), value, flow, open)
     }
 
     return { flow, forms: open }
