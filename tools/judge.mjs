@@ -1,6 +1,7 @@
 // Судья: какой из двух выводов (компилятор / эталон) принимает ровно те входы, что допускает сама программа.
 // Для случайных значений параметров и глобалов проверяются: сама программа с типизированными значениями (истина), вызов сигнатуры компилятора и вызов сигнатуры эталона.
 // node tools/dev.mjs compile 'const a = 1' (сборка); node tools/judge.mjs 'программа' [число выборок] [seed]
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -191,7 +192,7 @@ const annotateLets = (body, types = new Map()) => {
   const lambdaParams = new Set()
   const firstOf = new Map()
 
-  for (const match of body.matchAll(/\b([a-z])\(\(([^)]*)\) =>/g)) {
+  for (const match of body.matchAll(/\b([a-z])\((?:async )?\(([^)]*)\) =>/g)) {
     const names = match[2].split(',').map((part) => part.trim()).filter((part) => part !== '')
 
     if (!firstOf.has(match[1])) {
@@ -219,7 +220,7 @@ const annotateLets = (body, types = new Map()) => {
     }
 
     for (const _ of line.matchAll(/\{/g)) {
-      stack.push(/=>\s*\{\s*$/.test(line) ? /\b[a-z]\(\(.*=>\s*\{\s*$/.test(line) : null)
+      stack.push(/=>\s*\{\s*$/.test(line) ? /\b[a-z]\((?:async )?\(.*=>\s*\{\s*$/.test(line) : null)
     }
 
     return info
@@ -293,7 +294,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
   const withAliases = (entries) => entries.flatMap(([name, value]) => [[name, value], ...(assignedTo.get(name) ?? []).map((alias) => [alias, value])])
   const awaitedAt = new Map(withAliases(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length])))
   const iterated = new Map(withAliases(Array.from(body.matchAll(/for (?:await )?\(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
-  const asyncIterated = new Set(Array.from(body.matchAll(/for await \(const [a-z] of ([a-z])\)/g)).map((match) => match[1]))
+  // `for await` над значением `let` — и над присвоенными ему значениями: иначе они получали бы `Iterable`, который tsc принимает, а эталон по решению владельца — нет
+  const asyncIterated = new Set(withAliases(Array.from(body.matchAll(/for await \(const [a-z] of ([a-z])\)/g)).map((match) => [match[1], true])).map(([name]) => name))
 
   // условие `if (b)` / `if (c(…))` принимает только boolean: иначе почти все выборки не проходят само условие, и истинных входов для таких программ нет
   const conditional = new Set(Array.from(body.matchAll(/\b(?:if|while) \(([a-z])\)/g)).map((match) => match[1]))
@@ -401,6 +403,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     lines.push('}')
   }
 
+  // отладка: JUDGE_DUMP=файл — записать проверяемый TS-файл
+  if (process.env.JUDGE_DUMP) { writeFileSync(process.env.JUDGE_DUMP, lines.join('\n')) }
   const errors = errorsOf(lines.join('\n')).filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
   const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
