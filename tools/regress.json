@@ -546,5 +546,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 30
     }
+  },
+  {
+    "name": "две формы: результат вызова не фиксирован более ранним источником",
+    "note": "freshForms без scope считал переменную результата c(g) (выводимую позже, на d) зафиксированной и убирал форму в границу $3 extends …((p0:$1) => $4): $4 нельзя вывести из границы (ложное принятие 25 из 120); с scope источника обе формы остаются пересечением",
+    "program": "const a = (b, c) => (d) => (e) => {\n  c(b)\n  d(c(g))\n  return c\n}",
+    "expected": {
+      "truth": 107,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]

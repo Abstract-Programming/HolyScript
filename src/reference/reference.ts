@@ -1222,7 +1222,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // все открытые формы — граница переменной (проба `tsc`: `форма & $3` и `$3 extends форма` выводят, `форма₁ & форма₂ & $3` нет)
     // остаётся форма с переменной, которую выводит само значение (не вносимой более ранним источником: та уже зафиксирована)
     if (open.length > 1) {
-      const fresh = freshForms(open)
+      const fresh = freshForms(open, value.source.scope)
 
       // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
       if (fresh.length <= 1) {
