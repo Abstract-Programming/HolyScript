@@ -522,5 +522,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 3
     }
+  },
+  {
+    "name": "параметр колбэка не вносит кандидата в голое место-результат",
+    "note": "член слота — параметр колбэка (его тип задаёт получатель) не делает слот голым: без проверки isCallbackParameter 8 из 16 входов отвергались (охота, сид 312)",
+    "program": "const a = (b) => {\n  let x = g\n  b((e) => { return x })\n  b((e) => {\n    g(e)\n    x = e\n  })\n  return x\n}",
+    "expected": {
+      "truth": 46,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 46
+    }
   }
 ]

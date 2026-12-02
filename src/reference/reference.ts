@@ -732,21 +732,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // значение лежит внутри объявления владельца места (параметр колбэка в результате этого же колбэка): оно сама переменная места
   const insideOwner = (value: Value, slot: number) => rootSource(value.source).above?.has(ownerRoot(slot).key) ?? false
 
-  // результат вызова в слоте-результате колбэка выводит свою переменную сам, а не делит переменную слота, которую выводит получатель (и поздний член):
-  // (1) он лежит внутри объявления владельца и позднее — тип параметра задаёт получатель, переменная результата его кандидат
-  // (2) он того же уровня (проверка), а в слот течёт и позднее значение: `let x = b; i(e => x(d)); x = g`: `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`
+  // результат вызова параметра колбэка получателя (внутри объявления владельца места) в слоте-результате выводит свою переменную сам:
+  // тип параметра задаёт получатель, переменная результата — его кандидат, а не переменная слота. Остальные результаты вызовов — по `relation`
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const mode = relation(value.source, ownerSource(slot))
 
-    if (value.shape === undefined || !sinkSlots.has(slot)) {
-      return mode
-    }
-
-    if (insideOwner(value, slot)) {
-      return probe('modeOf.insideOwner', mode === 'plain') ? 'infer' : mode
-    }
-
-    return mode === 'check' && probe('modeOf.checkWithLater', everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot))) ? 'infer' : mode
+    return value.shape !== undefined && sinkSlots.has(slot) && insideOwner(value, slot) ? 'infer' : mode
   }
 
   const everyone = [...values, ...results]
@@ -870,6 +861,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // результат колбэка — место получателя: переменная места (несомая, если в него течёт источник вывода); `void` без значений — явный `void`
   // результат колбэка вносит кандидата, если в его место текут только значения вне собственного вызова получателя (значения-не-результаты могут иметь и другие места): `void` получателя им не мешает
   // (результат вызова совместим с `=> void`; у самого значения при `void` у переменной места тип `$1 extends void ? unknown : $1`, см. `voidFree`)
+  // параметр колбэка — значение из типа получателя: кандидатом в голое место-результат оно быть не может (тип места выводит получатель, а не значение)
+  const isCallbackParameter = (source: Source) => callbacks.some((callback) => callback.params.some(({ variable }) => `c:${variable.id}` === source.key))
+
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
     const callback = index === undefined ? undefined : callbacks[index]
@@ -880,7 +874,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => probe('bareSink.notCallKey', !value.source.key.startsWith('c:')) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !isCallbackParameter(value.source) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
   // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
@@ -1041,8 +1035,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // допуск `void` нужен значению и тогда, когда результат вызова ещё и вызывается, несёт примитив или течёт в несколько мест (своя форма или пересечение требований):
   // `форма & void` — `never`
   const voidTolerant = (value: Value): boolean => {
-    const reasons = [value.shape === undefined, value.primitive !== undefined, value.dests.length > 1, sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)]
-    const names = ['noShape', 'primitive', 'manyPlaces', 'hasForm']
+    const reasons = [value.primitive !== undefined, value.dests.length > 1, sources.some((source) => source.parent === value.shape && (shapesOf.get(source)?.length ?? 0) > 0)]
+    const names = ['primitive', 'manyPlaces', 'hasForm']
 
     reasons.forEach((reason, index) => reason && probe(`voidTolerant.${names[index]}.alone`, reasons.every((other, at) => at === index || !other)))
 
