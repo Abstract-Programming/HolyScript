@@ -257,7 +257,7 @@ const annotateLets = (body, types = new Map()) => {
   }).join('\n')
 }
 
-export const judge = (source, count = 200, seed = 1, extra = undefined) => {
+export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true) => {
   const { levels, body, params, globals, arities, isAsync } = parseProgram(source)
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
@@ -280,6 +280,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   // типы параметров лямбд-колбэков в текущей выборке
   let lambdaTypes = new Map()
   let sampledPlain = []
+  let loose = false
 
   // `await name(…)(…)`: промис на этом звене цепочки; `for (const e of name)`: итерируемое с типом элемента `e`
   // значения, присвоенные `let` (`let x = b`, `x = c`): `await x()` ждёт и `b()`, и `c()`
@@ -330,7 +331,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
       // параметры функций часто берут типы уже выбранных значений (и их надтипы): иначе значения почти никогда не подходят друг другу и тесты принимающих случаев редки
       const related = sampledPlain.filter((type) => type !== 'Function' && !type.includes('=>'))
       const base = receiver ? callbackTypes : body.includes('=>') ? paramTypes.filter((type) => type !== 'Function') : paramTypes
-      const pool = receiver ? base : [...base, ...related, ...related, ...related]
+      // нечётные выборки «свободные»: параметры чаще `unknown` — без них программы с многими связанными вызовами почти никогда не имеют истинных входов
+      const pool = receiver ? base : loose ? ['unknown', 'unknown', 'unknown', 'unknown', ...related, ...related] : [...base, ...related, ...related, ...related]
       // тип колбэка строится по параметрам лямбды: параметр, который лямбда вызывает, обязан быть функцией с достаточным числом параметров
       // лямбды одного получателя: форма колбэка — максимальной арности, параметры одной позиции получают один тип
       const split = (text) => text.split(',').map((part) => part.trim()).filter((part) => part !== '')
@@ -369,6 +371,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined) => {
   for (let n = 0; n < count; n++) {
     lambdaTypes = new Map()
     sampledPlain = []
+    loose = looseMode && n % 2 === 1
 
     const types = new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
 

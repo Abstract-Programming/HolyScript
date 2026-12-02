@@ -1,7 +1,7 @@
 // Поиск ошибок эталона по судье, а не по компилятору: каждая случайная программа проверяется на истинных входах.
 // Ловит то, что fuzz.mjs не видит: эталон и компилятор могут совпасть и быть оба неверны, а расхождение с компилятором — не ошибка эталона.
 //   node tools/dev.mjs snapshot tmp
-//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler]
+//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler] [--old-sampling]
 // Выход: минимальные программы, где у эталона ложные принятия (unsound) или ложные отказы (incomplete); `--compiler` — то же для компилятора.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +25,7 @@ const run = async () => {
 
   const verdict = (code) => {
     try {
-      const { examples, ...counts } = judge(code, samples, 1)
+      const { examples, ...counts } = judge(code, samples, 1, undefined, !argv.includes('--old-sampling'))
 
       return counts.unsupported === true ? undefined : counts
     } catch {
