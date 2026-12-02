@@ -4,7 +4,7 @@
     "note": "параметры лямбд одного места — один источник; пересечение $1 & $2 не выводится",
     "program": "const a = (b) => {\n  g((f) => { b(f) })\n  g((f) => { b(f) })\n}",
     "expected": {
-      "truth": 24,
+      "truth": 61,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -16,11 +16,11 @@
     "note": "слияние мест параметров лямбд одного места",
     "program": "const a = (b, c) => {\n  g((f) => { b(f) })\n  g((f) => { c(f) })\n}",
     "expected": {
-      "truth": 19,
+      "truth": 63,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 10
+      "compilerIncomplete": 6
     }
   },
   {
@@ -28,7 +28,7 @@
     "note": "результат вызова вносит кандидата (NoInfer давал ложные отказы)",
     "program": "const a = (b) => {\n  g((f) => { return b(f) })\n}",
     "expected": {
-      "truth": 35,
+      "truth": 86,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -64,11 +64,11 @@
     "note": "значение с другими местами: голый кандидат и voidFree у значения",
     "program": "const a = (b) => {\n  g((f) => { return b })\n  h(b)\n}",
     "expected": {
-      "truth": 58,
+      "truth": 99,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 23
+      "compilerIncomplete": 43
     }
   },
   {
@@ -76,7 +76,7 @@
     "note": "later — частный случай join (теория, слот с выводящим и поздним значением)",
     "program": "const a = (b) => (c) => {\n  let x = g\n  x = c\n  b(x)\n}",
     "expected": {
-      "truth": 64,
+      "truth": 178,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -88,7 +88,7 @@
     "note": "третий вклад в join слота",
     "program": "const a = (b) => {\n  let x = c\n  c(x)\n  x = b\n}",
     "expected": {
-      "truth": 53,
+      "truth": 138,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -100,7 +100,7 @@
     "note": "boolean & $1 вместо границы слота",
     "program": "const a = (b) => {\n  g(b)\n  if (b) { }\n}",
     "expected": {
-      "truth": 115,
+      "truth": 207,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -112,7 +112,7 @@
     "note": "смешанный слот",
     "program": "const a = (b, c) => {\n  g(b, c)\n  if (b) { }\n  h(c)\n}",
     "expected": {
-      "truth": 20,
+      "truth": 79,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -148,7 +148,7 @@
     "note": "пустой тип let-источника",
     "program": "const a = (b) => (c) => (d) => {\n  let x = g\n  if (i(d)) { }\n}",
     "expected": {
-      "truth": 103,
+      "truth": 141,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -168,7 +168,7 @@
     "note": "найдено hunt.mjs (--shapes --async): 3 ложных отказа из 4 истинных входов; причина не исследована",
     "program": "const a = (b, c) => (d) => async (e) => {\n  c((k) => { return d(k) })\n  await d(h)\n}",
     "expected": {
-      "truth": 27,
+      "truth": 58,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -180,7 +180,7 @@
     "note": "check-значение в слоте с источником вывода — член join со своей переменной (b: (p0: $1 | $2), c: $2); ловит ложные отказы эталона",
     "program": "const a = (b, c) => {\n  let x = c\n  b(x)\n  x = g\n}",
     "expected": {
-      "truth": 64,
+      "truth": 178,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -192,7 +192,7 @@
     "note": "то же, внешний уровень",
     "program": "const a = (b, c) => (d) => {\n  let x = c\n  x = i\n  b(x)\n}",
     "expected": {
-      "truth": 55,
+      "truth": 179,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -204,11 +204,11 @@
     "note": "то же, результат вызова в слоте",
     "program": "const a = (b, c) => {\n  let x = g\n  b(x(b))\n  x = c\n}",
     "expected": {
-      "truth": 24,
+      "truth": 164,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 9
+      "compilerIncomplete": 6
     }
   },
   {
@@ -216,7 +216,7 @@
     "note": "то же, результат-функция",
     "program": "const a = (b, c) => {\n  let x = c\n  b(g)(x)\n  x = g\n}",
     "expected": {
-      "truth": 21,
+      "truth": 164,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -228,11 +228,11 @@
     "note": "граница именованной переменной в месте-результате колбэка: extends voidFree",
     "program": "const a = (b) => (c) => {\n  g((f) => { return b })\n  c(b)\n}",
     "expected": {
-      "truth": 63,
+      "truth": 111,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 49
+      "compilerIncomplete": 65
     }
   },
   {
@@ -252,11 +252,11 @@
     "note": "то же с потребителем x",
     "program": "const a = (b, c) => {\n  let x = c\n  x = h\n  h((e) => { return x })\n  b(x)\n}",
     "expected": {
-      "truth": 34,
+      "truth": 86,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 13
+      "compilerIncomplete": 35
     }
   },
   {
@@ -264,11 +264,11 @@
     "note": "две формы и голая переменная: TS не выводит переменную формы",
     "program": "const a = (b) => (c) => {\n  let x = b\n  b(h)\n  b(c)\n  return x\n}",
     "expected": {
-      "truth": 64,
+      "truth": 178,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 2
+      "compilerIncomplete": 1
     }
   },
   {
@@ -276,11 +276,11 @@
     "note": "i: форма & $3, два вызова разного профиля",
     "program": "const a = (b) => {\n  h((e) => { return i(e) })\n  i(g(b))(b)\n}",
     "expected": {
-      "truth": 7,
+      "truth": 57,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 4
+      "compilerIncomplete": 18
     }
   },
   {
@@ -288,11 +288,11 @@
     "note": "voidFree(слот) у значения давал кандидата слоту через условный тип; ветка под NoInfer",
     "program": "const a = (b) => {\n  let x = h\n  g((e) => { return x })\n  x = g\n  g((e) => { return i(h(j)) })\n}",
     "expected": {
-      "truth": 7,
+      "truth": 25,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 4
+      "compilerIncomplete": 9
     }
   },
   {
@@ -312,11 +312,11 @@
     "note": "была общей находкой на 120 входах; на 2400 у эталона 0",
     "program": "const a = (b) => (c) => {\n  let x = c\n  x(c)\n  if (c(x)) { }\n  x = b\n}",
     "expected": {
-      "truth": 45,
+      "truth": 173,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 8
+      "compilerIncomplete": 4
     }
   },
   {
@@ -324,11 +324,11 @@
     "note": "c вызывается и с await, и без; truth 3-9 из 600, эталон отказывает вдвое реже компилятора",
     "program": "const a = async (b, c) => {\n  if (await c(h)) { }\n  g((e) => { return h(c) })\n  if (h(c(h))) { }\n}",
     "expected": {
-      "truth": 6,
+      "truth": 34,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 6
+      "compilerIncomplete": 34
     }
   },
   {
@@ -360,7 +360,7 @@
     "note": "истина 1 из 2400, эталон отказывает; не связано с членами слота",
     "program": "const a = (b) => (c) => {\n  if (h(g)(c)) { }\n  j((e) => { g(i(e)) })\n  j((e) => { return h(j)(g) })\n}",
     "expected": {
-      "truth": 1,
+      "truth": 12,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -372,7 +372,7 @@
     "note": "примитив значения с собственным именем — граница его переменной (было: 199 ложных принятий из 600)",
     "program": "const a = (b, c) => {\n  let x = c\n  g(x)\n  if (x) { }\n  return x\n}",
     "expected": {
-      "truth": 10,
+      "truth": 17,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -384,11 +384,11 @@
     "note": "примитив делает значение void-нетерпимым: boolean & void = never (было 7 из 14)",
     "program": "const a = (b) => {\n  let x = g\n  j((e) => { return i(h) })\n  if (i(x(g)(h))) { }\n}",
     "expected": {
-      "truth": 3,
+      "truth": 21,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 0
+      "compilerIncomplete": 1
     }
   },
   {
@@ -396,11 +396,11 @@
     "note": "later учитывает и результаты вызовов (plain): b: (p0: $2 | $4), c: (p0: $3) => $2 | $4 (было 6 из 15 отказов)",
     "program": "const a = (b) => (c) => {\n  let x = c\n  x = h\n  b(x(h))\n}",
     "expected": {
-      "truth": 12,
+      "truth": 157,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 6
+      "compilerIncomplete": 91
     }
   },
   {
@@ -408,7 +408,7 @@
     "note": "форма & $3 проигрывает контравариантному кандидату; граница $3 extends форма (было 2 из 39)",
     "program": "const a = (b) => (c) => {\n  let x = b\n  b(h(g))\n  c((e) => { e(x) })\n}",
     "expected": {
-      "truth": 5,
+      "truth": 40,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -420,11 +420,11 @@
     "note": "b(g); b(b) (и через let): форма₁ & форма₂ & NoInfer<$2> не выводит $2 (было 2 из 142)",
     "program": "const a = (b) => {\n  b(g)\n  b(b)\n}",
     "expected": {
-      "truth": 68,
+      "truth": 184,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 2
+      "compilerIncomplete": 0
     }
   },
   {
@@ -432,11 +432,11 @@
     "note": "g(e => e); g(e => b(c)(e)): истина 18–22 из 600, эталон отказывает в ~половине, компилятор чаще; не самоприменение",
     "program": "const a = (b) => (c) => {\n  g((e) => { return e })\n  g((e) => { return b(c)(e) })\n}",
     "expected": {
-      "truth": 10,
+      "truth": 61,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 8
+      "compilerIncomplete": 31
     }
   },
   {
@@ -444,11 +444,11 @@
     "note": "g(e => { b(c)(e); return e }): g: (p0: (p0: $1) => NoInfer<$1>); было 8 из 24",
     "program": "const a = (b) => (c) => {\n  g((e) => { b(c)(e); return e })\n}",
     "expected": {
-      "truth": 13,
+      "truth": 78,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 10
+      "compilerIncomplete": 33
     }
   },
   {
@@ -456,7 +456,7 @@
     "note": "void-терпимость при нескольких местах; было 32 из 148",
     "program": "const a = (b) => (c) => {\n  let x = c\n  g((e) => { return c(x) })\n  x(c(x))\n}",
     "expected": {
-      "truth": 24,
+      "truth": 61,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -468,11 +468,11 @@
     "note": "selfKey = несомая переменная, если значение выводится в другое место (было 5 из 21; $2 нигде не объявлялось)",
     "program": "const a = (b) => (c) => {\n  let x = b\n  c(x)(g)\n  b(x)(c)\n  x = g\n}",
     "expected": {
-      "truth": 2,
+      "truth": 150,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 1
+      "compilerIncomplete": 0
     }
   },
   {
@@ -480,11 +480,11 @@
     "note": "sink-слот с plain: g: => $2, i: => $2 | $3, b: => $3 (union у позднего давал void | …; было 25 из 80)",
     "program": "const a = (b) => (c, d) => {\n  let x = b\n  i((e) => { return x(d) })\n  x = g\n}",
     "expected": {
-      "truth": 13,
+      "truth": 47,
       "referenceUnsound": 0,
-      "referenceIncomplete": 0,
+      "referenceIncomplete": 10,
       "compilerUnsound": 0,
-      "compilerIncomplete": 3
+      "compilerIncomplete": 0
     }
   },
   {
@@ -504,7 +504,7 @@
     "note": "граница невидимого входа let проверена судьёй (truth 80, ошибок эталона 0)",
     "program": "const a = (b) => {\n  let x = b\n  g((e) => {\n    x = e\n  })\n  x(h)\n}",
     "expected": {
-      "truth": 14,
+      "truth": 59,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
@@ -516,11 +516,11 @@
     "note": "результат вызова параметра колбэка получателя — infer (получатель задаёт его тип), поздний результат b не делит с ним переменную (было 22 из 48)",
     "program": "const a = (b) => (c) => {\n  let x = b\n  g((e) => {\n    c(e)\n    x = e\n  })\n  g((e) => { return x(e) })\n}",
     "expected": {
-      "truth": 8,
+      "truth": 58,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 3
+      "compilerIncomplete": 2
     }
   },
   {
@@ -528,11 +528,23 @@
     "note": "член слота — параметр колбэка (его тип задаёт получатель) не делает слот голым: без проверки isCallbackParameter 8 из 16 входов отвергались (охота, сид 312)",
     "program": "const a = (b) => {\n  let x = g\n  b((e) => { return x })\n  b((e) => {\n    g(e)\n    x = e\n  })\n  return x\n}",
     "expected": {
-      "truth": 46,
+      "truth": 78,
       "referenceUnsound": 0,
       "referenceIncomplete": 0,
       "compilerUnsound": 0,
-      "compilerIncomplete": 46
+      "compilerIncomplete": 78
+    }
+  },
+  {
+    "name": "параметр колбэка только в результатах: своя переменная с допуском void",
+    "note": "e течёт только в результат (через let): отдельная переменная $2 extends ($3 extends void ? unknown : NoInfer<$3>), слот-результат — $3; раньше e и c делили переменную (ложный отказ 16 из 16 при результате void)",
+    "program": "const a = (b) => (c) => {\n  let x = c\n  h((e) => {\n    g(j)\n    x = e\n  })\n  h((e) => { return x })\n}",
+    "expected": {
+      "truth": 45,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 30
     }
   }
 ]

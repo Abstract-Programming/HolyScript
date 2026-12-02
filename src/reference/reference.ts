@@ -864,6 +864,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // параметр колбэка — значение из типа получателя: кандидатом в голое место-результат оно быть не может (тип места выводит получатель, а не значение)
   const isCallbackParameter = (source: Source) => callbacks.some((callback) => callback.params.some(({ variable }) => `c:${variable.id}` === source.key))
 
+  // параметр колбэка получателя, который течёт только в результаты колбэков (`x = e`, `return e`): его тип задаёт получатель, в других местах он не участвует
+  const resultOnlyParameter = (value: Value) => isCallbackParameter(value.source) && value.dests.length > 0 && value.dests.every((slot) => sinkSlots.has(slot))
+
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
     const callback = index === undefined ? undefined : callbacks[index]
@@ -874,7 +877,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     const places = Array.from(callbacksIn).filter(([, list]) => list.includes(callback)).map(([place]) => place)
 
-    return everyone.filter((value) => value.dests.includes(sink)).every((value) => !isCallbackParameter(value.source) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
+    return everyone.filter((value) => value.dests.includes(sink)).every((value) => (!isCallbackParameter(value.source) || resultOnlyParameter(value)) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
   // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
@@ -1087,6 +1090,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       carriedKeys.set(value, Array.from(new Set(carried)))
 
       return inter(Array.from(new Set(carried)).map(label))
+    }
+
+    // параметр колбэка получателя течёт только в его результаты: тип параметра задаёт получатель, переменная места выводится из результата получателя;
+    // параметр — отдельная переменная, ограниченная переменной места с допуском `void` (лямбда, возвращающая значение, подходит и колбэку с результатом `void`)
+    if (resultOnlyParameter(value) && carried.length === 0 && checks.length === 0 && plain.every((slot) => insideOwner(value, slot))) {
+      const own = ownLabel(value, plain[0])
+
+      limitKey(own, inter(unique(plain.map((slot) => memberText(slot, true, true)))) as Pos)
+
+      return label(own)
     }
 
     // значение без своей переменной: пересечение требований мест — plain берёт переменную места, проверка — `NoInfer`
