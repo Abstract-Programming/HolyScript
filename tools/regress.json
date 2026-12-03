@@ -482,7 +482,7 @@
     "expected": {
       "truth": 47,
       "referenceUnsound": 0,
-      "referenceIncomplete": 10,
+      "referenceIncomplete": 0,
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }

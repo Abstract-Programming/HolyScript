@@ -737,7 +737,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const modeOf = (value: Value, slot: number): 'check' | 'infer' | 'plain' => {
     const mode = relation(value.source, ownerSource(slot))
 
-    return value.shape !== undefined && sinkSlots.has(slot) && insideOwner(value, slot) ? 'infer' : mode
+    if (value.shape !== undefined && sinkSlots.has(slot) && insideOwner(value, slot)) {
+      return 'infer'
+    }
+
+    // результат вызова того же уровня (проверка), а в слот течёт и позднее значение (`plain` вне объявления владельца): переменная результата своя,
+    // слот — union `$own | $слот`: `let x = b; i(e => x(d)); x = g`: `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`
+    return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && probe('modeOf.checkWithLater', everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot))) ? 'infer' : mode
   }
 
   const everyone = [...values, ...results]
