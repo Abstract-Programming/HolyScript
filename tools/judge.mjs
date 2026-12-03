@@ -293,6 +293,18 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
 
   const withAliases = (entries) => entries.flatMap(([name, value]) => [[name, value], ...(assignedTo.get(name) ?? []).map((alias) => [alias, value])])
   const awaitedAt = new Map(withAliases(Array.from(body.matchAll(/await ([a-z])((?:\([a-z, ]*\))*)/g)).map((match) => [match[1], (match[2].match(/\(/g) ?? []).length])))
+  // `const c = b(x); await c` ждёт результат вызова: промис на звене `b` (по числу скобок вызова); цепочка присваиваний — до неподвижной точки
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (const match of body.matchAll(/^\s*(?:const|let) ([a-z]) = ([a-z])((?:\([a-z, ]*\))+)\s*$/gm)) {
+      if (awaitedAt.get(match[1]) === 0 && !awaitedAt.has(match[2])) {
+        awaitedAt.set(match[2], (match[3].match(/\(/g) ?? []).length)
+        changed = true
+      }
+    }
+  }
+
   const iterated = new Map(withAliases(Array.from(body.matchAll(/for (?:await )?\(const ([a-z]) of ([a-z])\)/g)).map((match) => [match[2], match[1]])))
   // `for await` над значением `let` — и над присвоенными ему значениями: иначе они получали бы `Iterable`, который tsc принимает, а эталон по решению владельца — нет
   const asyncIterated = new Set(withAliases(Array.from(body.matchAll(/for await \(const [a-z] of ([a-z])\)/g)).map((match) => [match[1], true])).map(([name]) => name))

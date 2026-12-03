@@ -570,5 +570,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 123
     }
+  },
+  {
+    "name": "await над результатом вызова через const",
+    "note": "судья распространяет await на звено вызова (дыра 27)",
+    "program": "const a = async (b) => {\n  const c = b()\n  const d = await c\n}",
+    "expected": {
+      "truth": 300,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
