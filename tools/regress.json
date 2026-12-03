@@ -558,5 +558,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "параметр неиспользуемой локальной лямбды: формы-экземпляра нет",
+    "note": "параметр лямбды, не текущей никуда, не требует от места функции-экземпляра",
+    "program": "const a = () => {\n  const b = (c) => {\n    c(e)\n    d(c)\n  }\n}",
+    "expected": {
+      "truth": 300,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 123
+    }
   }
 ]

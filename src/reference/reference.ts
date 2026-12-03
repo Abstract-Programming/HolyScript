@@ -1247,6 +1247,13 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return inter([...forms, ...(flow === undefined ? [] : [flow])])
   }
 
+  // параметр лямбды, которая никуда не передаётся: тип ему выбирает сама лямбда (пересечение требований тела), вызывающего у него нет — формы-экземпляра от него не требуется
+  const unpassedParameter = (source: Source): boolean => {
+    const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === source.key))
+
+    return callback !== undefined && !Array.from(callbacksIn.values()).some((list) => list.includes(callback))
+  }
+
   // замены места k в перегрузках формы (по порядку: сначала колбэки, затем получатели формы)
   const substitutes = (shape: Shape, source: Source): Array<{ k: number, text: Pos }> => {
     // колбэки вместе с другими значениями в одном слоте: слот заменён формой колбэка (перегрузки слота — первые, затем формы)
@@ -1259,7 +1266,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // получатель формы: функция, текущая в место вызова позже его вывода, требует от места принимать и функции любой из её форм:
     // место заменено формой-экземпляром (структура формы источника, на листьях свежие переменные)
     const instances = shape.slots.flatMap((slot, k) => {
-      const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && modeOf(candidate, slot) === 'plain')
+      const shaped = everyone.filter((candidate) => candidate.dests.includes(slot) && functionOf(candidate) !== undefined && functionOf(candidate) !== source && !unpassedParameter(functionOf(candidate) as Source) && modeOf(candidate, slot) === 'plain')
 
       // экземпляры с одной цепочкой арностей неразличимы: требуется выполнимость формы, а не число источников
       const seenForms = new Set<string>()
