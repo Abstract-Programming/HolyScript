@@ -816,6 +816,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   callbacks.forEach((callback) => destinations([callback.variable]).forEach((slot) => callbacksIn.set(slot, [...(callbacksIn.get(slot) ?? []), callback])))
 
+  // лямбда, текущая в место вызова (колбэк)
+  const passedToCall = (callback: Callback) => Array.from(callbacksIn.values()).some((list) => list.includes(callback))
+
   // источник вывода несёт одну переменную во все места, куда течёт: места-приёмники объединяются в один класс (источники проверки и позже создают по месту)
   const labelParent = new Map<number, number>()
   const labelRoot = (slot: number): number => labelParent.has(slot) ? labelRoot(labelParent.get(slot) as number) : slot
@@ -858,7 +861,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // лямбда, не текущая никуда (ни в место вызова, ни в результат): её тело ограничивает окружение, а параметры — источники без получателя, они только проверяются.
   // Значения, текущие в её результат, ведут себя как возвращаемые: у них собственные переменные (компилятор печатает возвращаемый тип лямбды)
   callbacks
-    .filter((callback) => !reachesResult.has(callback.variable.id) && !Array.from(callbacksIn.values()).some((list) => list.includes(callback)))
+    .filter((callback) => !reachesResult.has(callback.variable.id) && !passedToCall(callback))
     .forEach((callback) => {
       reachesResult.add(callback.result.id)
       reach(callback.result)
@@ -1251,7 +1254,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const unpassedParameter = (source: Source): boolean => {
     const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === source.key))
 
-    return callback !== undefined && !Array.from(callbacksIn.values()).some((list) => list.includes(callback))
+    return callback !== undefined && !passedToCall(callback)
   }
 
   // замены места k в перегрузках формы (по порядку: сначала колбэки, затем получатели формы)
