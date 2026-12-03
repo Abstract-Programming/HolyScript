@@ -582,5 +582,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "результат вызова параметра неиспользуемой лямбды: формы-экземпляра нет",
+    "note": "unpassedParameter распространяется на производные источники (результаты вызовов параметра)",
+    "program": "const a = (b) => {\n  const m = (n) => {\n    g(n(b))\n    n(g)(n)\n  }\n}",
+    "expected": {
+      "truth": 300,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 123
+    }
   }
 ]

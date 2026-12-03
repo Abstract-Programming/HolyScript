@@ -153,6 +153,13 @@ const typeLocals = (body, known) => {
               return undefined
             }
 
+            // результат используется как аргумент другого вызова (`i(n(j))`): его тип свободен, а `unknown` ложно сузил бы место
+            const before = text.slice(0, call.index)
+
+            if ((before.match(/\(/g) ?? []).length > (before.match(/\)/g) ?? []).length) {
+              return undefined
+            }
+
             requirements.push(`((${args.map((arg, i) => `p${i}: ${known.has(arg) ? `typeof ${arg}` : 'any'}`).join(', ')}) => unknown)`)
             recognized++
           } else if (known.has(call[1]) && !text.slice(call.index + call[0].length).startsWith('(')) {

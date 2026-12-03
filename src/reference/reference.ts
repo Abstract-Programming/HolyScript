@@ -1250,8 +1250,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return inter([...forms, ...(flow === undefined ? [] : [flow])])
   }
 
-  // параметр лямбды, которая никуда не передаётся: тип ему выбирает сама лямбда (пересечение требований тела), вызывающего у него нет — формы-экземпляра от него не требуется
+  // параметр лямбды, которая никуда не передаётся (и результаты его вызовов): тип ему выбирает сама лямбда (пересечение требований тела), вызывающего у него нет — формы-экземпляра от него не требуется
   const unpassedParameter = (source: Source): boolean => {
+    if (source.parent !== undefined) {
+      return unpassedParameter(source.parent.source)
+    }
+
     const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === source.key))
 
     return callback !== undefined && !passedToCall(callback)

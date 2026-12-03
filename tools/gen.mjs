@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes } — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals } — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,7 +8,7 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
   const levels = pick([1, 1, 2, 2, 3])
@@ -101,6 +101,22 @@ export const generate = ({ chance, pick, random }, options) => {
         names.pop()
         statements.splice(Math.floor(random() * (statements.length + 1)), 0, assigned ? `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => {\n    ${inner}\n    x = ${callbackName}\n  })` : `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${returned === undefined ? inner : `return ${returned}`} })`)
       }
+    }
+  }
+
+  // локальная функция `const m = (n) => { … }`: нигде не вызывается и не передаётся, параметр `n` вызывается и передаётся в вызовы (дыра 26)
+  if (options.locals === true && chance(0.5)) {
+    names.push('n')
+    arity.set('n', chance(0.2) ? 2 : 1)
+    allowAwait = false
+
+    const lines = Array.from({ length: 1 + Math.floor(random() * 2) }, () => call(0))
+
+    allowAwait = withAsync
+    names.pop()
+
+    if (lines.some((line) => /\bn\(/.test(line)) || lines.some((line) => new RegExp('\\(n[,)]|, n[,)]').test(line))) {
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `const m = (n) => {\n${lines.map((line) => `    ${line}\n`).join('')}  }`)
     }
   }
 
