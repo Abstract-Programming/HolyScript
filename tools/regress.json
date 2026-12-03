@@ -594,5 +594,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 123
     }
+  },
+  {
+    "name": "результаты разных функций соединения в одном слоте: union",
+    "note": "результаты вызова соединения в одном слоте-результате: у каждой функции своя переменная, слот — union (дыра 29)",
+    "program": "const a = (b) => {\n  let x = i\n  x = g\n  h((e) => { return x(j) })\n  h((e) => { return b })\n}",
+    "expected": {
+      "truth": 44,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 21
+    }
   }
 ]

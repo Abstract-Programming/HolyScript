@@ -743,7 +743,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // результат вызова того же уровня (проверка), а в слот течёт и позднее значение (`plain` вне объявления владельца): переменная результата своя,
     // слот — union `$own | $слот`: `let x = b; i(e => x(d)); x = g`: `i: … => $2 | $3`, `g: … => $2`, `b: … => $3`
-    return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && probe('modeOf.checkWithLater', everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot))) ? 'infer' : mode
+    // результаты разных функций в одном слоте (соединение `let x = i; x = g; x(j)`): у каждого своя переменная, слот — их union (одна общая `$2` не выводится из `string` и `number`)
+    const siblings = everyone.some((other) => other.shape !== undefined && other.dests.includes(slot) && other.shape !== value.shape)
+
+    return mode === 'check' && value.shape !== undefined && sinkSlots.has(slot) && (probe('modeOf.checkWithLater', everyone.some((other) => other.dests.includes(slot) && relation(other.source, ownerSource(slot)) === 'plain' && !insideOwner(other, slot))) || probe('modeOf.siblingResults', siblings)) ? 'infer' : mode
   }
 
   const everyone = [...values, ...results]
