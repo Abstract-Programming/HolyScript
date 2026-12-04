@@ -1370,10 +1370,18 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // форма только из уже выведенных переменных ничего не выводит из значения; `форма & $n` в типе проиграла бы приоритет вывода `$n`
     // прямому кандидату в контравариантной позиции (`let x = b; c(e => e(x))`): такие формы — граница переменной
-    if (carried !== undefined && open.length > 0 && freshForms(open, value.scope).length === 0) {
-      carried.forEach((key) => open.forEach((form) => limitKey(key, form)))
+    // то же для формы из уже выведенных переменных рядом со свежей (`c(b); c(d(c))`: `форма₁ & форма₂ & $3`, где `$1` выведена раньше): форма, идентичная источнику,
+    // «съедает» его при выводе в пересечение, и `$2` не выводится; фиксированные формы — граница, в типе остаётся одна свежая
+    if (carried !== undefined && open.length > 0) {
+      const fresh = freshForms(open, value.scope)
+      const fixed = open.filter((form) => !fresh.includes(form))
 
-      return { flow, forms: [] }
+      if (fresh.length <= 1 && fixed.length > 0) {
+        probe('textPartsOf.fixedFormsBound', fresh.length === 1)
+        carried.forEach((key) => fixed.forEach((form) => limitKey(key, form)))
+
+        return { flow, forms: fresh }
+      }
     }
 
     // две и более открытые формы с голой проверкой (`b(g); b(b)`: `форма₁ & форма₂ & NoInfer<$2>`): TS не выводит `$2` (дыра 21),

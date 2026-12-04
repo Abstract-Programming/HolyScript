@@ -690,5 +690,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "формы из выведенных переменных рядом со свежей: граница, не пересечение",
+    "note": "c(b); c(d(c)): форма с зафиксированной $1 — граница $3, в типе одна свежая (иначе идентичный источнику член съедает вывод; дыра 32)",
+    "program": "const a = (b) => (c) => (d, e) => {\n  c(b)\n  g((k) => { c(d(c)) })\n}",
+    "expected": {
+      "truth": 31,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 2
+    }
   }
 ]
