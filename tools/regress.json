@@ -714,5 +714,17 @@
       "compilerUnsound": 3,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "параметр колбэка собственного вызова: NoInfer",
+    "note": "x = b течёт в параметр e колбэка b: место NoInfer, иначе контра-кандидат unknown вытесняет член & $3 (дыра 36)",
+    "program": "const a = (b, c) => {\n  let x = b\n  x(c)(g)\n  b((e) => { return x })\n  b((e) => { return e(x) })\n  c(x)\n}",
+    "expected": {
+      "truth": 56,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 3
+    }
   }
 ]

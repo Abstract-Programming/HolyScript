@@ -895,6 +895,16 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
   const openDerived = (value: Value) => probe('bareSink.openDerived', value.shape !== undefined && derivedOf.has(value.shape) && (shapesOf.get(derivedOf.get(value.shape) as Source) ?? []).some((shape) => shape.slots.length > 0))
 
+  // значение течёт в параметр колбэка собственного вызова (`b(e => e(b))`): переменную значения выводит само оно (член `& $b` у параметра), а кандидат места
+  // (отрицательная позиция) вытеснил бы его (`unknown` от типа параметра получателя): место — `NoInfer`
+  const receiverCallbackParam = (value: Value, slot: number): boolean => {
+    const param = ownerSource(slot)
+    const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === param.key))
+    const place = callback === undefined ? undefined : Array.from(callbacksIn.entries()).find(([, list]) => list.includes(callback))?.[0]
+
+    return value.shape === undefined && place !== undefined && ownerSource(place) === value.source
+  }
+
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
     const callback = index === undefined ? undefined : callbacks[index]
@@ -1005,7 +1015,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
     const later = everyone.some((value) => value.dests.includes(slot) && modeOf(value, slot) === 'plain')
 
-    return infer.length >= 1 ? unite([...unique(infer.map((value) => label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...unique(infer.map((value) => receiverCallbackParam(value, slot) ? noInfer(label(ownLabel(value, slot))) : label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
