@@ -265,6 +265,15 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // (его уровень — уровень получателя, не больше уровня `let`, объявленного в последней стрелке цепочки) — тогда он член union; иначе — только ограничен типом `let`
   const invisibleInputs = new Map<number, Array<TypeVar>>()
 
+  // лямбда, связанная с именем (`const e = (f) => …`): контекстного типа от получателя у неё нет, её параметры — как у локальной лямбды, даже если `e` потом передана в вызов
+  const boundLambdas = new Set<Term>()
+
+  for (const term of raw.termsTypes.keys()) {
+    if (['const-declarator', 'let-declarator'].includes(term.type as string)) {
+      boundLambdas.add((term as unknown as { value: Term }).value)
+    }
+  }
+
   for (const [term, letVar] of raw.termsTypes) {
     if ((term.type as string) !== 'let-declarator') {
       continue
@@ -273,7 +282,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     for (const input of letVar.deeperInputs) {
       const owning = callbacks.find((callback) => callback.params.some((param) => param.variable === input))
 
-      if (owning !== undefined && passed(owning.variable)) {
+      if (owning !== undefined && passed(owning.variable) && !boundLambdas.has(owning.term)) {
         continue
       }
 

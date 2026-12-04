@@ -702,5 +702,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 2
     }
+  },
+  {
+    "name": "лямбда, связанная с именем и переданная в вызов: параметры невидимы",
+    "note": "const e = (f) => ...; c(e, c): у e нет контекстного типа, f ограничен типом let (b: $1, $2 extends $1), а не член union (дыра 37)",
+    "program": "const a = (b, c) => {\n  let d = b\n  const e = (f) => {\n    d = f\n  }\n  c(e, c)\n}",
+    "expected": {
+      "truth": 91,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 3,
+      "compilerIncomplete": 0
+    }
   }
 ]
