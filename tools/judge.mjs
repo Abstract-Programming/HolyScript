@@ -153,7 +153,10 @@ const typeLocals = (body, known) => {
       return members.length > 0 ? Array.from(new Set(members)) : undefined
     }
 
-    const argType = (arg) => known.has(arg) ? `typeof ${arg}` : letMembers(arg) !== undefined ? `(${letMembers(arg).map((member) => `typeof ${member}`).join(' | ')})` : 'any'
+    // источники значения имени: известное имя — оно само, `let` — его члены
+    const membersOf = (name) => known.has(name) ? [name] : letMembers(name)
+    const unionOf = (members) => members.length === 1 ? `typeof ${members[0]}` : `(${members.map((member) => `typeof ${member}`).join(' | ')})`
+    const argType = (arg) => membersOf(arg) === undefined ? 'any' : unionOf(membersOf(arg))
 
     const typeOfParameter = (name) => {
       const requirements = []
@@ -181,18 +184,11 @@ const typeLocals = (body, known) => {
 
             requirements.push(`((${args.map((arg, i) => `p${i}: ${argType(arg)}`).join(', ')}) => unknown)`)
             recognized++
-          } else if (letMembers(call[1]) !== undefined && !text.slice(call.index + call[0].length).startsWith('(')) {
-            // вызов `let`: параметр должен подойти каждому члену соединения
+          } else if (membersOf(call[1]) !== undefined && !text.slice(call.index + call[0].length).startsWith('(')) {
+            // параметр передан в вызов известной функции или `let`: подходит параметру каждого её источника в этой позиции
             args.forEach((arg, k) => {
               if (arg === name) {
-                letMembers(call[1]).forEach((member) => requirements.push(`Arg<typeof ${member}, ${k}>`))
-                recognized++
-              }
-            })
-          } else if (known.has(call[1]) && !text.slice(call.index + call[0].length).startsWith('(')) {
-            args.forEach((arg, k) => {
-              if (arg === name) {
-                requirements.push(`Arg<typeof ${call[1]}, ${k}>`)
+                membersOf(call[1]).forEach((member) => requirements.push(`Arg<typeof ${member}, ${k}>`))
                 recognized++
               }
             })
@@ -203,7 +199,7 @@ const typeLocals = (body, known) => {
         const assigned = new RegExp(`^\\s*([a-z]) = ${name}\\s*$`).exec(text)
 
         if (assigned !== null && letMembers(assigned[1]) !== undefined) {
-          requirements.push(`(${letMembers(assigned[1]).map((member) => `typeof ${member}`).join(' | ')})`)
+          requirements.push(unionOf(letMembers(assigned[1])))
           recognized++
         }
 
