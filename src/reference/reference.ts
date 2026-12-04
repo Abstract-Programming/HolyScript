@@ -878,6 +878,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // параметр колбэка получателя, который течёт только в результаты колбэков (`x = e`, `return e`): его тип задаёт получатель, в других местах он не участвует
   const resultOnlyParameter = (value: Value) => isCallbackParameter(value.source) && value.dests.length > 0 && value.dests.every((slot) => sinkSlots.has(slot))
 
+  // параметр колбэка, текущий и в слот-результат, и в другие места
+  const mixedParameter = (value: Value) => probe('mixedParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.some((slot) => sinkSlots.has(slot)) && value.dests.some((slot) => !sinkSlots.has(slot)) && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))
+  const mixedKey = (value: Value) => `m:${sourceId(value)}`
+
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
     const callback = index === undefined ? undefined : callbacks[index]
@@ -911,7 +915,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       // значение с собственной переменной (оно ещё и источник вывода в другом месте) входит в результат своей переменной: `NoInfer<$1>`;
       // граница `$1 extends слот` не нужна, а переменная слота без кандидата стала бы `unknown`
       const members = everyone.filter((value) => value.dests.includes(sink) && carriedMember(value, sink))
-      const others = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value))
+      const mixed = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value) && mixedParameter(value))
+      const others = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value) && !mixed.includes(value))
+
+      mixed.forEach((value) => parts.push(label(mixedKey(value))))
 
       unique(members.flatMap((value) => inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
 
@@ -1109,6 +1116,17 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       const own = ownLabel(value, plain[0])
 
       limitKey(own, inter(unique(plain.map((slot) => memberText(slot, true, true)))) as Pos)
+
+      return label(own)
+    }
+
+    // параметр колбэка получателя течёт и в обычные места, и в результат: тип задаёт получатель, поэтому параметр — отдельная переменная, ограниченная обычными местами;
+    // в результате получателя он член слота (`NoInfer<$слот> | $own`): значение в результате не должно ни выводить переменную слота, ни выпадать из неё
+    if (groupOf(value).some(mixedParameter) && carried.length === 0) {
+      const own = mixedKey(value)
+      const places = [...plain, ...checks].filter((slot) => !sinkSlots.has(slot))
+
+      limitKey(own, inter(unique(places.map((slot) => memberText(slot, false, true)))) as Pos)
 
       return label(own)
     }

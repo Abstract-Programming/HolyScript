@@ -606,5 +606,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 21
     }
+  },
+  {
+    "name": "параметр колбэка в обычное место и в результат: собственная переменная",
+    "note": "параметр колбэка течёт в место (h) и в слот-результат: переменная своя, ограниченная местом, в результате — член слота (дыра 28)",
+    "program": "const a = (b, c) => (d) => {\n  let x = d\n  c((e) => { return x })\n  c((e) => {\n    h(x)\n    x = e\n  })\n}",
+    "expected": {
+      "truth": 37,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 27
+    }
   }
 ]
