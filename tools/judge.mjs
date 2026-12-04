@@ -136,6 +136,25 @@ const typeLocals = (body, known) => {
     const inner = lines.slice(at + 1, end)
     const parameters = head[4].split(',').map((part) => part.trim()).filter((part) => part !== '')
 
+    // члены соединения `let x = m; x = n`: известные имена (параметры лямбд — более глубокие входы — в тип `let` не входят)
+    const isLet = (letName) => lines.some((text) => new RegExp(`^\\s*let ${letName} = `).test(text))
+
+    const letMembers = (letName) => {
+      if (!isLet(letName)) {
+        return undefined
+      }
+
+      const members = lines.flatMap((text) => {
+        const match = new RegExp(`^\\s*(?:let )?${letName} = ([a-z])\\s*$`).exec(text)
+
+        return match === null || !known.has(match[1]) ? [] : [match[1]]
+      })
+
+      return members.length > 0 ? Array.from(new Set(members)) : undefined
+    }
+
+    const argType = (arg) => known.has(arg) ? `typeof ${arg}` : letMembers(arg) !== undefined ? `(${letMembers(arg).map((member) => `typeof ${member}`).join(' | ')})` : 'any'
+
     const typeOfParameter = (name) => {
       const requirements = []
       let recognized = 0
@@ -160,8 +179,16 @@ const typeLocals = (body, known) => {
               return undefined
             }
 
-            requirements.push(`((${args.map((arg, i) => `p${i}: ${known.has(arg) ? `typeof ${arg}` : 'any'}`).join(', ')}) => unknown)`)
+            requirements.push(`((${args.map((arg, i) => `p${i}: ${argType(arg)}`).join(', ')}) => unknown)`)
             recognized++
+          } else if (letMembers(call[1]) !== undefined && !text.slice(call.index + call[0].length).startsWith('(')) {
+            // вызов `let`: параметр должен подойти каждому члену соединения
+            args.forEach((arg, k) => {
+              if (arg === name) {
+                letMembers(call[1]).forEach((member) => requirements.push(`Arg<typeof ${member}, ${k}>`))
+                recognized++
+              }
+            })
           } else if (known.has(call[1]) && !text.slice(call.index + call[0].length).startsWith('(')) {
             args.forEach((arg, k) => {
               if (arg === name) {
@@ -170,6 +197,14 @@ const typeLocals = (body, known) => {
               }
             })
           }
+        }
+
+        // `x = name`: параметр течёт в `let`, его тип — объединение известных членов
+        const assigned = new RegExp(`^\\s*([a-z]) = ${name}\\s*$`).exec(text)
+
+        if (assigned !== null && letMembers(assigned[1]) !== undefined) {
+          requirements.push(`(${letMembers(assigned[1]).map((member) => `typeof ${member}`).join(' | ')})`)
+          recognized++
         }
 
         if (new RegExp(`^\\s*return ${name}\\s*$`).test(text)) {

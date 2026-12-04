@@ -618,5 +618,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 27
     }
+  },
+  {
+    "name": "параметр локальной лямбды в вызове let: требования членов",
+    "note": "судья: параметр, переданный в вызов let, получает пересечение параметров его членов (дыра 31)",
+    "program": "const a = (b, c) => (d, e) => {\n  let x = j\n  const m = (n) => {\n    x(n)\n  }\n  x = i\n}",
+    "expected": {
+      "truth": 300,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 115
+    }
+  },
+  {
+    "name": "параметр лямбды течёт в let и вызывается с let",
+    "note": "судья: x = e даёт e ≤ тип let, e(b) — функцию от типа let (дыра 30)",
+    "program": "const a = () => {\n  let b = c\n  const d = (e) => {\n    b = e\n    e(b)\n    return e\n  }\n  a(d, a)\n}",
+    "expected": {
+      "truth": 90,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
