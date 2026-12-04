@@ -1,15 +1,17 @@
 // Поиск ошибок эталона по судье, а не по компилятору: каждая случайная программа проверяется на истинных входах.
 // Ловит то, что fuzz.mjs не видит: эталон и компилятор могут совпасть и быть оба неверны, а расхождение с компилятором — не ошибка эталона.
 //   node tools/dev.mjs snapshot tmp
-//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler] [--old-sampling]
+//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler] [--old-sampling] [--cluster] [--json файл]
 // Выход: минимальные программы, где у эталона ложные принятия (unsound) или ложные отказы (incomplete); `--compiler` — то же для компилятора.
 import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { generate, illTyped, makeRandom, optionsOf, render } from './gen.mjs'
+import { canonical, clusters, shrinkText } from './shrink.mjs'
 
 const argv = process.argv.slice(2)
 const flag = (name, fallback) => argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback
-const positional = argv.filter((arg, index) => !arg.startsWith('--') && !['--samples', '--jobs', '--shard'].includes(argv[index - 1]))
+const positional = argv.filter((arg, index) => !arg.startsWith('--') && !['--samples', '--jobs', '--shard', '--json'].includes(argv[index - 1]))
 const [countArg = '200', seedArg = '1'] = positional
 const samples = Number(flag('--samples', '120'))
 const jobs = Number(flag('--jobs', '1'))
@@ -33,26 +35,12 @@ const run = async () => {
     }
   }
 
-  const shrink = (program, kind) => {
-    let current = program
+  // сначала целые операторы, затем мелкие правки (`shrink.mjs`): ошибка того же вида на программе меньше
+  const shrink = (program, kind) => shrinkText(render(program), (code) => {
+    const counts = verdict(code)
 
-    for (let changed = true; changed;) {
-      changed = false
-
-      for (let index = 0; index < current.statements.length && current.statements.length > 1; index++) {
-        const smaller = { ...current, statements: current.statements.filter((_, other) => other !== index) }
-        const counts = verdict(render(smaller))
-
-        if (counts !== undefined && defect(counts, target) === kind) {
-          current = smaller
-          changed = true
-          break
-        }
-      }
-    }
-
-    return current
-  }
+    return counts !== undefined && defect(counts, target) === kind
+  })
 
   const rng = makeRandom(Number(seedArg) + Number(flag('--shard', '0')) * 1000003)
   const found = new Map()
@@ -86,10 +74,9 @@ const run = async () => {
     const kind = target === 'reference' ? reference : compiler
 
     if (kind !== undefined) {
-      const small = shrink(program, kind)
-      const code = render(small)
+      const code = shrink(program, kind)
 
-      if (!found.has(code)) {
+      if (!Array.from(found.keys()).some((other) => canonical(other) === canonical(code)) && !found.has(code)) {
         found.set(code, { counts: verdict(code), kind })
       }
     }
@@ -122,6 +109,19 @@ if (worker) {
 }
 
 function report(found, stats) {
+  if (flag('--json', undefined) !== undefined) {
+    writeFileSync(flag('--json', ''), JSON.stringify(Array.from(found, ([code, { counts, kind }]) => ({ code, kind, counts })), null, 1))
+  }
+
+  if (argv.includes('--cluster')) {
+    const groups = clusters(Array.from(found, ([code, { counts, kind }]) => ({ code, kind, counts })))
+
+    groups.forEach((group) => console.log(`=== ${group.key}: ${group.items.length} (${Array.from(group.kinds, ([kind, count]) => `${kind} ${count}`).join(', ')})\n${group.items[0].code}`))
+    console.log(`программ: ${stats.total}, проверено судьёй: ${stats.judged}; ошибки: эталон ${stats.referenceBad}, компилятор ${stats.compilerBad}, оба ${stats.bothBad}; уникальных: ${groups.reduce((sum, group) => sum + group.items.length, 0)}, кластеров: ${groups.length}`)
+
+    return
+  }
+
   for (const [code, { counts, kind }] of found) {
     console.log(`--- ${target === 'reference' ? 'эталон' : 'компилятор'}: ${kind}\n${code}\nистина ${counts.truth}/${counts.total}; компилятор ${counts.compilerUnsound}/${counts.compilerIncomplete}; эталон ${counts.referenceUnsound}/${counts.referenceIncomplete}\n`)
   }

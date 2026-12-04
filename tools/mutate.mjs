@@ -3,6 +3,7 @@
 //   node tools/dev.mjs snapshot tmp
 //   node tools/mutate.mjs [мутантов, 300] [seed, 1] [--samples N]
 // Правки: дубль, удаление, обмен соседних операторов, замена аргумента или головы вызова, добавление вызова, чтение аргумента через `let`, `x = имя` после `let`
+import { shrinkText } from './shrink.mjs'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -147,26 +148,11 @@ const mutations = [
   }],
 ]
 
-const shrink = (parts, kind) => {
-  let current = parts
+const shrink = (parts, kind) => shrinkText(join_(parts), (code) => {
+  const counts = verdict(code)
 
-  for (let changed = true; changed;) {
-    changed = false
-
-    for (let index = 0; index < current.statements.length && current.statements.length > 1; index++) {
-      const smaller = { ...current, statements: current.statements.filter((_, other) => other !== index) }
-      const counts = verdict(join_(smaller))
-
-      if (counts !== undefined && defect(counts) === kind) {
-        current = smaller
-        changed = true
-        break
-      }
-    }
-  }
-
-  return current
-}
+  return counts !== undefined && defect(counts) === kind
+})
 
 const found = new Map()
 const stats = { mutants: 0, judged: 0, silent: 0, bad: 0 }
@@ -216,8 +202,7 @@ for (let index = 0; index < Number(countArg); index++) {
     stats.bad++
     applied.forEach((name) => byMutation.set(name, (byMutation.get(name) ?? 0) + 1))
 
-    const small = shrink(parts, kind)
-    const text = join_(small)
+    const text = shrink(parts, kind)
 
     if (!found.has(text)) {
       found.set(text, { counts: verdict(text), kind, applied })
