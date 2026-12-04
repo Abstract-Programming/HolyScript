@@ -1247,6 +1247,21 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return kept
   }
 
+  // открытые формы носителя переменной (`keys`): TS не выводит переменные формы из пересечения двух и более форм с голой переменной, а форма из уже выведенных
+  // переменных (идентичная источнику) «съедает» его при выводе. Если свежих форм не больше одной, все формы — граница переменных, в типе остаётся свежая;
+  // иначе `undefined` — формы остаются пересечением
+  const boundedForms = (keys: ReadonlyArray<string>, open: Array<Pos>, scope: number): Array<Pos> | undefined => {
+    const fresh = freshForms(open, scope)
+
+    if (fresh.length > 1 || fresh.length === open.length) {
+      return undefined
+    }
+
+    keys.forEach((key) => open.forEach((form) => limitKey(key, form)))
+
+    return fresh
+  }
+
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
     if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
@@ -1265,15 +1280,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // TS не выводит переменные формы из пересечения двух и более открытых форм с голой переменной: в типе остаётся одна форма,
     // все открытые формы — граница переменной (проба `tsc`: `форма & $3` и `$3 extends форма` выводят, `форма₁ & форма₂ & $3` нет)
     // остаётся форма с переменной, которую выводит само значение (не вносимой более ранним источником: та уже зафиксирована)
-    if (open.length > 1) {
-      const fresh = freshForms(open, value.source.scope)
+    // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
+    const bounded = open.length > 1 ? boundedForms([key], open, value.source.scope) : undefined
 
-      // две формы со свежими переменными из пересечения с голой переменной TS не выведет, но и в границу их убрать нельзя: остаются пересечением
-      if (fresh.length <= 1) {
-        open.forEach((form) => limitKey(key, form))
-
-        return { flow: label(key), forms: fresh }
-      }
+    if (bounded !== undefined) {
+      return { flow: label(key), forms: bounded }
     }
 
     return { flow: label(key), forms: open }
@@ -1372,16 +1383,12 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // прямому кандидату в контравариантной позиции (`let x = b; c(e => e(x))`): такие формы — граница переменной
     // то же для формы из уже выведенных переменных рядом со свежей (`c(b); c(d(c))`: `форма₁ & форма₂ & $3`, где `$1` выведена раньше): форма, идентичная источнику,
     // «съедает» его при выводе в пересечение, и `$2` не выводится; фиксированные формы — граница, в типе остаётся одна свежая
-    if (carried !== undefined && open.length > 0) {
-      const fresh = freshForms(open, value.scope)
-      const fixed = open.filter((form) => !fresh.includes(form))
+    const bounded = carried !== undefined && open.length > 0 ? boundedForms(carried, open, value.scope) : undefined
 
-      if (fresh.length <= 1 && fixed.length > 0) {
-        probe('textPartsOf.fixedFormsBound', fresh.length === 1)
-        carried.forEach((key) => fixed.forEach((form) => limitKey(key, form)))
+    if (bounded !== undefined) {
+      probe('textPartsOf.fixedFormsBound', bounded.length === 1)
 
-        return { flow, forms: fresh }
-      }
+      return { flow, forms: bounded }
     }
 
     // две и более открытые формы с голой проверкой (`b(g); b(b)`: `форма₁ & форма₂ & NoInfer<$2>`): TS не выводит `$2` (дыра 21),
