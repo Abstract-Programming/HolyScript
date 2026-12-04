@@ -882,6 +882,10 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const mixedParameter = (value: Value) => probe('mixedParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.some((slot) => sinkSlots.has(slot)) && value.dests.some((slot) => !sinkSlots.has(slot)) && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))
   const mixedKey = (value: Value) => `m:${sourceId(value)}`
 
+  // результат-функция с открытой формой (`e(b)(x)`) печатается пересечением `F & $own`: TS выводит `$own` из такого пересечения лишь с низким приоритетом,
+  // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
+  const openDerived = (value: Value) => probe('bareSink.openDerived', value.shape !== undefined && derivedOf.has(value.shape) && (shapesOf.get(derivedOf.get(value.shape) as Source) ?? []).some((shape) => shape.slots.length > 0))
+
   const bareSink = (sink: number): boolean => {
     const index = sinkSlots.get(sink)
     const callback = index === undefined ? undefined : callbacks[index]
@@ -924,8 +928,19 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
       if (others.length > 0 || lambdaInside) {
         const text = slotText(sink)
+        const infer = inferSources(sink)
 
-        parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+        // у выводящих членов с открытой формой (`F & $own`) кандидата вносит само значение, а `void` получателя его вытеснил бы: `NoInfer` только на них
+        if (!lambdaInside && bareSink(sink) && infer.some(openDerived) && selfMembers(sink).length === 0) {
+          Array.from(new Set(infer.map((value) => ownLabel(value, sink)))).forEach((key) => parts.push(openDerived(infer.find((value) => ownLabel(value, sink) === key) as Value) ? noInfer(label(key)) : label(key)))
+
+          // позднее значение — переменная самого слота, как у `slotText`
+          if (others.some((value) => modeOf(value, sink) === 'plain')) {
+            parts.push(label(slotLabel(sink)))
+          }
+        } else {
+          parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+        }
       }
     }
 

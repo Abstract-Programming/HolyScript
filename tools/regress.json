@@ -666,5 +666,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 6
     }
+  },
+  {
+    "name": "результат-функция с открытой формой в слоте-результате: NoInfer",
+    "note": "результат вызова параметра колбэка с открытой формой течёт в слот-результат: слот NoInfer, иначе F & void (дыра 33)",
+    "program": "const a = (b) => {\n  g((e) => {\n    e(b)(x)\n    return e(b)\n  })\n}",
+    "expected": {
+      "truth": 100,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "слот-результат: NoInfer только на членах с открытой формой",
+    "note": "позднее значение и результат-функция с открытой формой в одном слоте: NoInfer<$2> | $3 (дыра 34)",
+    "program": "const a = (b) => {\n  let x = h\n  g((e) => { return x(e) })\n  x = b\n  h(x)(h)\n}",
+    "expected": {
+      "truth": 71,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
