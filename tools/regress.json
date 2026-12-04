@@ -642,5 +642,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "параметр локальной лямбды вызывается с let, куда течёт параметр колбэка",
+    "note": "судья: аргумент-let вызова параметра имеет тип чтения let (с типами параметров колбэков), не только известных членов",
+    "program": "const a = (b) => (c) => (d) => {\n  let x = c\n  h((e) => {\n    x = e\n  })\n  const m = (n) => {\n    n(x)\n  }\n}",
+    "expected": {
+      "truth": 100,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
+  },
+  {
+    "name": "вызов let с параметром лямбды: параметры всех источников let",
+    "note": "судья: x(n) для let с параметром колбэка среди членов — ArgAll по типу чтения let",
+    "program": "const a = (b) => {\n  let x = g\n  h((e) => {\n    b(h)\n    x = e\n  })\n  const m = (n) => {\n    x(n)\n  }\n}",
+    "expected": {
+      "truth": 66,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 6
+    }
   }
 ]

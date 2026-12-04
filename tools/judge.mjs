@@ -156,7 +156,8 @@ const typeLocals = (body, known) => {
     // источники значения имени: известное имя — оно само, `let` — его члены
     const membersOf = (name) => known.has(name) ? [name] : letMembers(name)
     const unionOf = (members) => members.length === 1 ? `typeof ${members[0]}` : `(${members.map((member) => `typeof ${member}`).join(' | ')})`
-    const argType = (arg) => membersOf(arg) === undefined ? 'any' : unionOf(membersOf(arg))
+    // тип чтения `let` — как у функции чтения (в него входят и типы параметров колбэков из выборки); остальное — известные имена
+    const argType = (arg) => isLet(arg) ? `ReturnType<typeof get_${arg}>` : membersOf(arg) === undefined ? 'any' : unionOf(membersOf(arg))
 
     const typeOfParameter = (name) => {
       const requirements = []
@@ -188,7 +189,7 @@ const typeLocals = (body, known) => {
             // параметр передан в вызов известной функции или `let`: подходит параметру каждого её источника в этой позиции
             args.forEach((arg, k) => {
               if (arg === name) {
-                membersOf(call[1]).forEach((member) => requirements.push(`Arg<typeof ${member}, ${k}>`))
+                requirements.push(isLet(call[1]) ? `ArgAll<ReturnType<typeof get_${call[1]}>, ${k}>` : `Arg<typeof ${call[1]}, ${k}>`)
                 recognized++
               }
             })
@@ -199,7 +200,7 @@ const typeLocals = (body, known) => {
         const assigned = new RegExp(`^\\s*([a-z]) = ${name}\\s*$`).exec(text)
 
         if (assigned !== null && letMembers(assigned[1]) !== undefined) {
-          requirements.push(unionOf(letMembers(assigned[1])))
+          requirements.push(`ReturnType<typeof get_${assigned[1]}>`)
           recognized++
         }
 
@@ -413,7 +414,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return build(0)
   }
 
-  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`

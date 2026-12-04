@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals } — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest } — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,7 +8,7 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), nest: argv.includes('--nest'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
   const levels = pick([1, 1, 2, 2, 3])
@@ -98,7 +98,27 @@ export const generate = ({ chance, pick, random }, options) => {
         // тело колбэка: вызов или возврат значения/вызова; возвращать `await` нельзя вне async (вызов без него)
         const returned = !assigned && options.shapes === true && chance(0.4) ? (chance(0.5) ? pick(names) : inner) : undefined
 
+        // вложенный колбэк в теле колбэка: другой получатель, свой параметр (глубина 2)
+        const second = options.nest === true && !assigned && !asyncCallback && returned === undefined ? receivers.find((other) => other !== receiver && !new RegExp(`\\b${other}\\b`).test(inner)) : undefined
+        let nested
+
+        if (second !== undefined && chance(0.5)) {
+          names.push('w')
+          arity.set('w', 1)
+          allowAwait = false
+          nested = `${second}((w) => { ${call(0)} })`
+          allowAwait = withAsync
+          names.pop()
+        }
+
         names.pop()
+
+        if (nested !== undefined) {
+          statements.splice(Math.floor(random() * (statements.length + 1)), 0, `${receiver}((${callbackName}) => {\n    ${inner}\n    ${nested}\n  })`)
+
+          continue
+        }
+
         statements.splice(Math.floor(random() * (statements.length + 1)), 0, assigned ? `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => {\n    ${inner}\n    x = ${callbackName}\n  })` : `${receiver}(${asyncCallback ? 'async ' : ''}(${callbackName}) => { ${returned === undefined ? inner : `return ${returned}`} })`)
       }
     }
