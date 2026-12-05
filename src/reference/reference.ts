@@ -941,7 +941,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
       const mixed = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value) && mixedParameter(value))
       const others = everyone.filter((value) => value.dests.includes(sink) && !members.includes(value) && !mixed.includes(value))
 
-      mixed.forEach((value) => parts.push(label(mixedKey(value))))
+      mixed.forEach((value) => parts.push(noInfer(label(mixedKey(value)))))
 
       unique(members.flatMap((value) => inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
 
@@ -1281,6 +1281,32 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     return fresh
   }
 
+  // две и более свежие формы рядом с переменной-носителем: голая переменная «съедает» источник, из форм не выводится ни одна (дыра 39).
+  // Формы одной арности и одного вида — одна сигнатура: функция принимает аргументы всех форм (параметры — union), результат удовлетворяет всем (пересечение);
+  // свежая форма одна, и голая переменная её не съедает
+  const mergedForms = (forms: Array<Pos>): Array<Pos> => {
+    const merged: Array<Pos> = []
+    const arrows = forms.filter((form): form is Extract<Pos, { kind: 'arrow' }> => form.kind === 'arrow')
+    const arities = Array.from(new Set(arrows.map((form) => form.params.length)))
+
+    arities.forEach((arity) => {
+      const group = arrows.filter((form) => form.params.length === arity)
+      const results = unique(group.map((form) => form.result)).filter((result, _, all) => all.length === 1 || !(result.kind === 'atom' && result.text === 'unknown'))
+
+      // разные результаты (`boolean & $2`) голая переменная не выводит: такие формы остаются пересечением
+      if (results.length > 1) {
+        merged.push(...group)
+
+        return
+      }
+
+
+      merged.push(arrowPos(Array.from({ length: arity }, (_, k) => ({ name: `p${k}`, type: unite(unique(group.map((form) => form.params[k].type))) as Pos })), results[0]))
+    })
+
+    return [...forms.filter((form) => form.kind !== 'arrow'), ...merged]
+  }
+
   const named = (key: string, value: Value, flow: Pos | undefined, forms: Array<Pos>): { flow: Pos, forms: Array<Pos> } => {
     if (value.primitive !== undefined && flow === value.primitive) {
       closedBound([key], [flow])
@@ -1402,7 +1428,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // прямому кандидату в контравариантной позиции (`let x = b; c(e => e(x))`): такие формы — граница переменной
     // то же для формы из уже выведенных переменных рядом со свежей (`c(b); c(d(c))`: `форма₁ & форма₂ & $3`, где `$1` выведена раньше): форма, идентичная источнику,
     // «съедает» его при выводе в пересечение, и `$2` не выводится; фиксированные формы — граница, в типе остаётся одна свежая
-    const bounded = carried !== undefined && open.length > 0 ? boundedForms(carried, open, value.scope) : undefined
+    const unmerged = carried !== undefined && open.length > 0 ? boundedForms(carried, open, value.scope) : undefined
+    const merged = carried !== undefined && unmerged === undefined && freshForms(open, value.scope).length > 1 ? mergedForms(open) : undefined
+    const bounded = merged !== undefined && merged.length < open.length ? boundedForms(carried as ReadonlyArray<string>, merged, value.scope) ?? merged : unmerged
 
     if (bounded !== undefined) {
       probe('textPartsOf.fixedFormsBound', bounded.length === 1)
