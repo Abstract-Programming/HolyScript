@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals, nest } — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest, wide } (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,13 +8,14 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), nest: argv.includes('--nest'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
-  const levels = pick([1, 1, 2, 2, 3])
+  const wide = options.wide === true
+  const levels = wide ? pick([2, 3, 3, 4]) : pick([1, 1, 2, 2, 3])
   const paramNames = ['b', 'c', 'd'].slice(0, 3)
   const levelParams = []
-  let rest = ['b', 'c', 'd', 'e']
+  let rest = wide ? ['b', 'c', 'd', 'e', 'f'] : ['b', 'c', 'd', 'e']
 
   for (let level = 0; level < levels; level++) {
     const count = chance(0.25) ? 2 : 1
@@ -27,7 +28,7 @@ export const generate = ({ chance, pick, random }, options) => {
   const plainNames = [...params, ...globals]
   const withLet = options.let === true && chance(0.6)
   const names = withLet ? [...plainNames, 'x'] : plainNames
-  const arity = new Map(names.map((name) => [name, chance(0.2) ? 2 : 1]))
+  const arity = new Map(names.map((name) => [name, wide && chance(0.1) ? 3 : chance(0.2) ? 2 : 1]))
 
   if (withLet) {
     arity.set('x', arity.get(pick(plainNames)))
@@ -41,7 +42,7 @@ export const generate = ({ chance, pick, random }, options) => {
 
   const call = (depth) => {
     const callee = pick(names)
-    const args = Array.from({ length: arity.get(callee) }, () => depth < 1 && chance(0.25) ? call(depth + 1) : pick(names))
+    const args = Array.from({ length: arity.get(callee) }, () => depth < (wide ? 2 : 1) && chance(0.25) ? call(depth + 1) : pick(names))
 
     const plain = args.includes(callee) ? `${callee}(${args.map((arg) => arg === callee ? pick(names.filter((name) => name !== callee)) : arg).join(', ')})` : `${callee}(${args.join(', ')})`
 
@@ -66,7 +67,7 @@ export const generate = ({ chance, pick, random }, options) => {
   }
 
   // условия `if (...)` и возврат значения: примитив `boolean` в графе; значение в условии не должно быть функцией
-  const statements = Array.from({ length: 1 + Math.floor(random() * 5) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
+  const statements = Array.from({ length: 1 + Math.floor(random() * (wide ? 8 : 5)) }, () => chance(0.2) ? `if (${call(0)}) { }` : call(0))
   // колбэк: `d((e) => { b(e) })`, параметр колбэка доступен внутри
   if (options.cb === true && chance(0.7)) {
     // получатель — не `let`: судья не умеет типизировать колбэк, переданный в `let` (его параметры типизируются по получателю-параметру)
@@ -178,7 +179,7 @@ export const generate = ({ chance, pick, random }, options) => {
     statements.unshift(`let x = ${pick(members)}`)
 
     for (let n = Math.floor(random() * 3); n > 0; n--) {
-      statements.splice(1 + Math.floor(random() * statements.length), 0, `x = ${pick(members)}`)
+      statements.splice(1 + Math.floor(random() * statements.length), 0, wide && chance(0.4) ? `if (${pick(names.filter((name) => name !== 'x'))}) {\n    x = ${pick(members)}\n  }` : `x = ${pick(members)}`)
     }
   }
 
