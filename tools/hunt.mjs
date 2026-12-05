@@ -21,9 +21,14 @@ const target = argv.includes('--compiler') ? 'compiler' : 'reference'
 
 // без истинных входов судья ничего не проверяет: «ложные принятия» там пусты по смыслу (программа невалидна по языку, дыра 14)
 // с `--outputs` эталон проверяется и по результату: тип результата уже истины (`result unsound`) или шире (`result wide`)
-const defect = (counts, who) => counts.truth === 0 ? undefined : counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete'
+// выходы компилятора: узкий результат при `let` с присваиванием — сужение TS по потоку (принято, журнал 1.40); остальное — дефект
+const narrowing = (code) => /^\s*let [a-z] = /m.test(code) && /^\s+[a-z] = /m.test(code)
+
+const defect = (counts, who, code = '') => counts.truth === 0 ? undefined : counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete'
   : who === 'reference' && counts.referenceOutputNarrow + counts.referenceOutputOther > 0 ? 'result unsound'
-    : who === 'reference' && counts.referenceOutputWide > 0 ? 'result wide' : undefined
+    : who === 'reference' && counts.referenceOutputWide > 0 ? 'result wide'
+      : who === 'compiler' && argv.includes('--outputs') && counts.outputWide + counts.outputOther > 0 ? 'result wide'
+        : who === 'compiler' && argv.includes('--outputs') && counts.outputNarrow > 0 && !narrowing(code) ? 'result unsound' : undefined
 
 const run = async () => {
   const { judge } = await import('./judge.mjs')
@@ -42,7 +47,7 @@ const run = async () => {
   const shrink = (program, kind) => shrinkText(render(program), (code) => {
     const counts = verdict(code)
 
-    return counts !== undefined && defect(counts, target) === kind
+    return counts !== undefined && defect(counts, target, code) === kind
   })
 
   const rng = makeRandom(Number(seedArg) + Number(flag('--shard', '0')) * 1000003)
@@ -68,7 +73,7 @@ const run = async () => {
     stats.silent += counts.truth === 0 ? 1 : 0
 
     const reference = defect(counts, 'reference')
-    const compiler = defect(counts, 'compiler')
+    const compiler = defect(counts, 'compiler', render(program))
 
     stats.referenceBad += reference === undefined ? 0 : 1
     stats.compilerBad += compiler === undefined ? 0 : 1
