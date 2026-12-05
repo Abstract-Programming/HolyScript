@@ -822,5 +822,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 5
     }
+  },
+  {
+    "name": "loop-let",
+    "note": "цикл for-of: элемент итерируемого течёт в let (судья типизирует его как элемент typeof c)",
+    "program": "const a = (b, c) => {\n  let x = b\n  for (const r of c) {\n    x = r\n  }\n  h(x)\n}",
+    "expected": {
+      "truth": 139,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]

@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals, nest, wide, ctl } (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest, wide, ctl } (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`, `for (const q of c) { x = q }`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -217,6 +217,16 @@ export const generate = ({ chance, pick, random }, options) => {
 
     for (let n = Math.floor(random() * 3); n > 0; n--) {
       statements.splice(1 + Math.floor(random() * statements.length), 0, wide && chance(0.4) ? `if (${pick(names.filter((name) => name !== 'x'))}) {\n    x = ${pick(members)}\n  }` : `x = ${pick(members)}`)
+    }
+  }
+
+  // `ctl`: `for (const q of c) { x = q }` — элемент итерируемого течёт в `let`; итерируемое — параметр или глобал, не вызываемое и не член `let` (иначе оно и функция, и итерируемое)
+  if (options.ctl === true && withLet && arity.get('x') === 1 && chance(0.5)) {
+    const joined = new Set(statements.flatMap((statement) => /^(?:let )?x = ([a-z])$/.exec(statement.trim())?.slice(1) ?? []))
+    const iterables = plainNames.filter((name) => !joined.has(name) && !statements.some((statement) => statement.includes(`${name}(`) || /\bx = /.test(statement) && statement.includes(`(${name})`)))
+
+    if (iterables.length > 0) {
+      statements.splice(1 + Math.floor(random() * statements.length), 0, `for ${withAsync && chance(0.3) ? 'await ' : ''}(const r of ${pick(iterables)}) {\n    x = r\n  }`)
     }
   }
 

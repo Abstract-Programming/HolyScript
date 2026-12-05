@@ -284,10 +284,22 @@ const annotateLets = (body, types = new Map()) => {
     return info
   })
 
+  // переменная цикла `for (const q of c)`: тип — элемент итерируемого, берётся из выборки (как у параметра колбэка), а не `typeof q`
+  const loopVars = new Map(Array.from(body.matchAll(/for (?:await )?\(const ([a-z]) of ([a-z])\)/g), (match) => [match[1], match[2]]))
   const member = (index, at) => nesting[index].depth === nesting[at].depth || (nesting[index].depth > nesting[at].depth && nesting[index].callbacks)
   const expressionType = (expression) => {
     const name = expression.trim()
     const call = /^([a-z])\(.*\)$/.exec(name)
+
+    if (loopVars.has(name)) {
+      const source = loopVars.get(name)
+
+      if (names.includes(source)) {
+        throw new Error(`неподдерживаемый источник цикла: let ${source}`)
+      }
+
+      return `(typeof ${source} extends Iterable<infer T> ? T : typeof ${source} extends AsyncIterable<infer T> ? T : never)`
+    }
 
     if (lambdaParams.has(name)) {
       return types.get(name)
