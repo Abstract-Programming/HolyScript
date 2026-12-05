@@ -1322,7 +1322,11 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
         const type = unite(members) as Pos
 
         // переменная слота перестаёт быть всем типом слота: другие её вхождения печатают объединение слитых членов (дыра 43)
-        members.forEach((member) => member.kind === 'var' && members.length > 1 && mergedUnions.set(member.key, type))
+        const vars = members.filter((member) => member.kind === 'var')
+
+        if (vars.length === 1 && members.length > 1) {
+          mergedUnions.set(vars[0].key, type)
+        }
 
         return { name: `p${k}`, type }
       }), results[0]))
@@ -1536,6 +1540,11 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
 
     for (const id of lowerVars.get(result.id) ?? []) {
       const source = sourceOfVar.get(id)
+
+      // глобал: его переменная привязана заголовком `$A<…>`, рядом с подходящей формой она «съедается» (`unknown`) — результата нет
+      if (source !== undefined && source.key.startsWith('g:')) {
+        return out('result: global')
+      }
 
       if (source !== undefined && source.parent === undefined) {
         parts.push(textOf(source) ?? atom('unknown'))

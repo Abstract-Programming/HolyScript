@@ -798,5 +798,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 1
     }
+  },
+  {
+    "name": "cycle45",
+    "note": "слот b/c/d с циклом: псевдоним слитых форм только при одной переменной",
+    "program": "const a = (b) => (c) => (d) => {\n  c(b)\n  c(d)\n  d(c)\n}",
+    "expected": {
+      "truth": 100,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 1
+    }
   }
 ]
