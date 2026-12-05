@@ -891,6 +891,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const mixedParameter = (value: Value) => probe('mixedParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.some((slot) => sinkSlots.has(slot)) && value.dests.some((slot) => !sinkSlots.has(slot)) && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))
   const mixedKey = (value: Value) => `m:${sourceId(value)}`
 
+  // параметр колбэка течёт только в обычные места как позднее значение, а в том же месте уже есть значение с проверкой (`let x = h; g(e => { x = e }); k(x)`):
+  // тип параметра задаёт получатель независимо от `h`; `let` — union, место требует каждого слагаемого по отдельности: параметр — своя переменная, ограниченная местом,
+  // иначе он равен переменной места и требует `h ≤ тип параметра` (дыра 38)
+  const laterParameter = (value: Value) => probe('laterParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.length > 0 && value.dests.every((slot) => !sinkSlots.has(slot) && modeOf(value, slot) === 'plain' && everyone.some((other) => other !== value && other.dests.includes(slot) && other.shape === undefined && !isCallbackParameter(other.source) && modeOf(other, slot) === 'check')))
+
   // результат-функция с открытой формой (`e(b)(x)`) печатается пересечением `F & $own`: TS выводит `$own` из такого пересечения лишь с низким приоритетом,
   // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
   const openDerived = (value: Value) => probe('bareSink.openDerived', value.shape !== undefined && derivedOf.has(value.shape) && (shapesOf.get(derivedOf.get(value.shape) as Source) ?? []).some((shape) => shape.slots.length > 0))
@@ -1156,7 +1161,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // параметр колбэка получателя течёт и в обычные места, и в результат: тип задаёт получатель, поэтому параметр — отдельная переменная, ограниченная обычными местами;
     // в результате получателя он член слота (`NoInfer<$слот> | $own`): значение в результате не должно ни выводить переменную слота, ни выпадать из неё
-    if (groupOf(value).some(mixedParameter) && carried.length === 0) {
+    if (groupOf(value).some((member) => mixedParameter(member) || laterParameter(member)) && carried.length === 0) {
       const own = mixedKey(value)
       const places = [...plain, ...checks].filter((slot) => !sinkSlots.has(slot))
 

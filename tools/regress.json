@@ -750,5 +750,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 27
     }
+  },
+  {
+    "name": "параметр колбэка — позднее значение рядом с проверкой: своя переменная",
+    "note": "let x = h; g(e => { x = e }); g(j)(x): e — $3 extends $2, а не равен переменной места; h ≤ место, e ≤ место по отдельности (дыра 38)",
+    "program": "const a = async (b) => {\n  let x = h\n  g((e) => {\n    g(j)(x)\n    x = e\n  })\n}",
+    "expected": {
+      "truth": 1,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
