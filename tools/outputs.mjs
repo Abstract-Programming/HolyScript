@@ -29,7 +29,7 @@ const measure = async (selected) => {
     try {
       const result = judge(source, samples, 1, undefined, true, true)
 
-      return result.unsupported === true ? { name, unsupported: true } : { name, source, truth: result.truth, narrow: result.outputNarrow, wide: result.outputWide, other: result.outputOther, example: result.outputExamples[0] }
+      return result.unsupported === true ? { name, unsupported: true } : { name, source, truth: result.truth, narrow: result.outputNarrow, wide: result.outputWide, other: result.outputOther, example: result.outputExamples[0], refResults: result.referenceResults, refNarrow: result.referenceOutputNarrow, refWide: result.referenceOutputWide, refOther: result.referenceOutputOther, refExample: result.referenceOutputExamples[0] }
     } catch (error) {
       return { name, error: String(error.message).slice(0, 60) }
     }
@@ -65,5 +65,11 @@ if (shard !== undefined) {
   const bad = judged.filter((entry) => entry.narrow + entry.wide + entry.other > 0 && !(narrowing(entry) && !deeper(entry)) && known[entry.name] === undefined)
 
   bad.forEach((entry) => console.log(`${entry.name}: narrower ${entry.narrow}, wider ${entry.wide}, unrelated ${entry.other} (истинных ${entry.truth})\n${entry.source.trim().split('\n').slice(0, 12).join('\n')}\n${JSON.stringify(entry.example)}\n`))
+  // результат эталона: сравнивается только там, где эталон его печатает (возвращаются собственные переменные источников)
+  const supported = judged.filter((entry) => entry.refResults > 0)
+  const refBad = supported.filter((entry) => entry.refNarrow + entry.refWide + entry.refOther > 0)
+
+  refBad.forEach((entry) => console.log(`эталон ${entry.name}: narrower ${entry.refNarrow}, wider ${entry.refWide}, unrelated ${entry.refOther} (из ${entry.refResults})\n${entry.source.trim().split('\n').slice(0, 12).join('\n')}\n${JSON.stringify(entry.refExample)}\n`))
+  console.log(`результат эталона печатается у ${supported.length} из ${judged.length} судимых; расхождений ${refBad.length}`)
   console.log(`судимых ${judged.length}; сужение let (принято, без вложенных присваиваний): ${accepted.filter((entry) => !deeper(entry)).length}; с присваиванием глубже объявления: ${accepted.filter(deeper).length}; разобрано вручную (outputs-known.json): ${judged.filter((entry) => known[entry.name] !== undefined && entry.narrow + entry.wide + entry.other > 0).length}; к разбору — расхождений выходов ${bad.length}: узких ${bad.filter((entry) => entry.narrow > 0).length}, широких ${bad.filter((entry) => entry.wide > 0).length}, несравнимых ${bad.filter((entry) => entry.other > 0).length}; ошибок ${results.filter((entry) => entry.error).length} (${Array.from(new Set(results.filter((entry) => entry.error).map((entry) => entry.error))).slice(0, 4).join("; ")})`)
 }

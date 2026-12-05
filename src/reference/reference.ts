@@ -112,7 +112,7 @@ const probe = (rule: string, value: boolean): boolean => {
   return value
 }
 
-export const referenceSignature = (input: RawGraph): string | undefined => {
+export const referenceSignature = (input: RawGraph, withResult = false): string | undefined => {
   const raw = translate(input)
 
   const out = (why: string): undefined => {
@@ -1492,6 +1492,59 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   const levelParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
 
+  // тип результата: объединение типов возвращаемых значений (собственные переменные источников, как у `let`); результат вызова, лямбда, примитив — вне поддержанного (`undefined`)
+  const resultPos = ((): Pos | undefined => {
+    if (!withResult || rootShape === undefined || rootShape.result.kind !== 'var') {
+      return undefined
+    }
+
+    const result = rootShape.result
+
+    const bounds = result.lowerBounds.filter((bound) => bound.kind !== 'var')
+    const origins = originSources(result.id)
+
+    // функция без `return`: результат — `void`
+    if (bounds.length > 0 && bounds.every((bound) => bound.kind === 'void') && origins.length === 0) {
+      return atom('void')
+    }
+
+    if (bounds.length > 0) {
+      return out(`result: ${bounds.map((bound) => `${bound.kind}${'name' in bound ? `:${bound.name}` : ''}`).join(',')}${origins.length > 0 ? ` +origins ${origins.length}` : ''}`)
+    }
+
+    if (origins.some((source) => source.parent !== undefined || !needsName(source))) {
+      return out(`result: origin ${origins.map((source) => `${source.key}${source.parent !== undefined ? ':call' : ''}${needsName(source) ? '' : ':unnamed'}`).join(',')}`)
+    }
+
+    if (origins.length === 0) {
+      return atom('void')
+    }
+
+    // возвращаемое значение — параметр или глобал сам (тип — его объявленный тип целиком, `форма & $переменная`) или `let` (union собственных переменных его источников)
+    const parts: Array<Pos> = []
+
+    for (const id of lowerVars.get(result.id) ?? []) {
+      const source = sourceOfVar.get(id)
+
+      if (source !== undefined && source.parent === undefined) {
+        parts.push(textOf(source) ?? atom('unknown'))
+
+        continue
+      }
+
+      const members = originSources(id)
+
+      if (members.length === 0 || members.some((member) => member.parent !== undefined || !needsName(member) || isCallbackParameter(member))) {
+        return out('result: let members')
+      }
+
+      // тип `let` в результате — объединение объявленных типов его источников целиком: голая переменная несёт значение, только если форма источника её не «съедает»
+      members.forEach((member) => parts.push(textOf(member) ?? atom('unknown')))
+    }
+
+    return unite(unique(parts)) as Pos
+  })()
+
   const alias = globals.map(([name]) => ({ name, type: textOf(sources.find((source) => source.key === `g:${name}`) as Source) ?? atom('unknown') }))
 
   if (!inFragment) {
@@ -1536,6 +1589,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
   alias.forEach((entry) => scanKeys(variablesOf(entry.type)))
   levelParams.forEach((params) => params.forEach((param) => scanKeys(variablesOf(param.type))))
+  resultPos !== undefined && scanKeys(variablesOf(resultPos))
 
   const envGenerics = envKeys.map(printed)
   const levelGenerics = chain.map((_, depth) => arrowKeys.filter((key) => levelOf(key) === depth).map(printed))
@@ -1548,7 +1602,9 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   const levels = chain.map((_, depth) => {
     const generics = levelGenerics[depth].toSorted((x, y) => rank(x) - rank(y)).map(showGeneric)
 
-    return `${depth === chain.length - 1 && chain[depth].async ? 'async ' : ''}${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${showParams(levelParams[depth])}) => `
+    const annotation = depth === chain.length - 1 && resultPos !== undefined ? `: ${show(resultPos, name)}` : ''
+
+    return `${depth === chain.length - 1 && chain[depth].async ? 'async ' : ''}${generics.length > 0 ? `<${generics.join(', ')}>` : ''}(${showParams(levelParams[depth])})${annotation} => `
   }).join('')
 
   if (globals.length === 0) {

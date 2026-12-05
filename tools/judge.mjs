@@ -93,6 +93,25 @@ export const parseProgram = (source) => {
   return { levels, body, params, globals: names.filter((name) => !params.includes(name)), arities, isAsync: match[1].includes('async ') }
 }
 
+// заголовок эталона с аннотацией результата (`): R => {`) — объявление с результатом; без аннотации — `undefined`
+const asResultDeclaration = (header, rename) => {
+  const match = /\): ([\s\S]+) => \{\s*$/.exec(header)
+
+  if (match === null) {
+    return undefined
+  }
+
+  const asyncLast = /\basync (?=[<(][^\n]*\): [^\n]* => \{\s*$)/.test(header)
+  const result = asyncLast ? `Promise<${match[1]}>` : match[1]
+
+  return header
+    .replace('export const $a = ', 'declare const $a: ')
+    .replace(/\basync (?=[<(])/g, '')
+    .replace(/\): [\s\S]+ => \{\s*$/, `) => ${result}`)
+    .replace(/\$A\b/g, `$${rename}A`)
+    .replace(/\$a\b/g, `$${rename}a`)
+}
+
 const asDeclaration = (header, rename) => header
   .replace('export const $a = ', 'declare const $a: ')
   .replace(/\basync (?=[<(])/g, '')
@@ -302,6 +321,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
   const reference = referenceSignature(raw)
+  const referenceResult = outputs ? asResultDeclaration(referenceSignature(raw, true) ?? '', 'G') : undefined
 
   if (reference === undefined) {
     return { unsupported: true }
@@ -414,7 +434,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return build(0)
   }
 
-  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}${outputs ? `\n${compiled.replace(/^export /gm, '').replace(/\$A\b/g, '$FA').replace(/\$a\b/g, '$Fa')}` : ''}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}${outputs && referenceResult !== undefined ? `\n${referenceResult}` : ''}${outputs ? `\n${compiled.replace(/^export /gm, '').replace(/\$A\b/g, '$FA').replace(/\$a\b/g, '$Fa')}` : ''}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`
@@ -454,6 +474,10 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     if (outputs) {
       lines.push(`const tr = t${apply}`, `const fr = $Fa${globals.length > 0 ? `(${env})` : ''}${apply}`, 'const o_wide: typeof tr = fr', 'const o_narrow: typeof fr = tr', 'const o_tr: never = tr', 'const o_fr: never = fr')
       outputLine = lines.length - 2
+
+      if (referenceResult !== undefined) {
+        lines.push(`const gr = $Ga${globals.length > 0 ? `(${env})` : ''}${apply}`, 'const g_wide: typeof tr = gr', 'const g_narrow: typeof gr = tr', 'const g_tr: never = tr', 'const g_gr: never = gr')
+      }
     }
 
     regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length, outputLine })
@@ -466,7 +490,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
   const rawErrors = errorsOf(lines.join('\n'))
   const errors = rawErrors.filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
-  const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [], outputNarrow: 0, outputWide: 0, outputOther: 0, outputExamples: [] }
+  const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [], outputNarrow: 0, outputWide: 0, outputOther: 0, outputExamples: [], referenceResults: 0, referenceOutputNarrow: 0, referenceOutputWide: 0, referenceOutputOther: 0, referenceOutputExamples: [] }
 
   regions.forEach((region, index) => {
     const truth = !hit(region.truthStart, region.truthEnd)
@@ -487,6 +511,23 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
         const typeAt = (line) => (rawErrors.find((error) => error.startsWith(`${line}:`)) ?? '').replace(/^\d+: Type '([\s\S]*)' is not assignable to type 'never'.*$/, '$1')
 
         result.outputExamples.push({ kind: narrow ? (wide ? 'unrelated' : 'narrower than truth') : 'wider than truth', types: Object.fromEntries(samples[index]), truthResult: typeAt(region.outputLine + 1), compilerResult: typeAt(region.outputLine + 2) })
+      }
+    }
+
+    if (outputs && referenceResult !== undefined && truth && referenceAccepts) {
+      const base = region.outputLine + 3
+      const wide = hit(base + 1, base + 1)
+      const narrow = hit(base + 2, base + 2)
+
+      result.referenceResults += 1
+      result.referenceOutputNarrow += narrow ? 1 : 0
+      result.referenceOutputWide += wide && !narrow ? 1 : 0
+      result.referenceOutputOther += wide && narrow ? 1 : 0
+
+      if (wide || narrow) {
+        const typeAt = (line) => (rawErrors.find((error) => error.startsWith(`${line}:`)) ?? '').replace(/^\d+: Type '([\s\S]*)' is not assignable to type 'never'.*$/, '$1')
+
+        result.referenceOutputExamples.push({ kind: narrow ? (wide ? 'unrelated' : 'narrower than truth') : 'wider than truth', types: Object.fromEntries(samples[index]), truthResult: typeAt(base + 3), referenceResult: typeAt(base + 4) })
       }
     }
 
@@ -519,12 +560,13 @@ if (process.argv[1].endsWith('judge.mjs')) {
   if (result.unsupported === true) {
     console.log('вне фрагмента эталона')
   } else {
-    const { examples, outputExamples, ...counts } = result
+    const { examples, outputExamples, referenceOutputExamples, ...counts } = result
 
     console.log(counts)
 
     if (outputsFlag) {
       outputExamples.slice(0, 3).forEach((example) => console.log(J(example)))
+      referenceOutputExamples.slice(0, 3).forEach((example) => console.log(`reference: ${J(example)}`))
     }
 
     for (const example of examples.filter((e) => extra === undefined ? (e.truth && !e.referenceAccepts) || (!e.truth && e.referenceAccepts) : e.extraAccepts === false).slice(0, 3)) {

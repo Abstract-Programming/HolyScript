@@ -1,7 +1,7 @@
 // Поиск ошибок эталона по судье, а не по компилятору: каждая случайная программа проверяется на истинных входах.
 // Ловит то, что fuzz.mjs не видит: эталон и компилятор могут совпасть и быть оба неверны, а расхождение с компилятором — не ошибка эталона.
 //   node tools/dev.mjs snapshot tmp
-//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler] [--old-sampling] [--cluster] [--json файл]
+//   node tools/hunt.mjs [программ] [seed] [--let] [--cb] [--async] [--shapes] [--samples N] [--jobs N] [--compiler] [--old-sampling] [--cluster] [--outputs] [--json файл]
 // Выход: минимальные программы, где у эталона ложные принятия (unsound) или ложные отказы (incomplete); `--compiler` — то же для компилятора.
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -20,14 +20,17 @@ const options = optionsOf(argv)
 const target = argv.includes('--compiler') ? 'compiler' : 'reference'
 
 // без истинных входов судья ничего не проверяет: «ложные принятия» там пусты по смыслу (программа невалидна по языку, дыра 14)
-const defect = (counts, who) => counts.truth === 0 ? undefined : counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete' : undefined
+// с `--outputs` эталон проверяется и по результату: тип результата уже истины (`result unsound`) или шире (`result wide`)
+const defect = (counts, who) => counts.truth === 0 ? undefined : counts[`${who}Unsound`] > 0 ? 'unsound' : counts[`${who}Incomplete`] > 0 ? 'incomplete'
+  : who === 'reference' && counts.referenceOutputNarrow + counts.referenceOutputOther > 0 ? 'result unsound'
+    : who === 'reference' && counts.referenceOutputWide > 0 ? 'result wide' : undefined
 
 const run = async () => {
   const { judge } = await import('./judge.mjs')
 
   const verdict = (code) => {
     try {
-      const { examples, ...counts } = judge(code, samples, 1, undefined, !argv.includes('--old-sampling'))
+      const { examples, outputExamples, referenceOutputExamples, ...counts } = judge(code, samples, 1, undefined, !argv.includes('--old-sampling'), argv.includes('--outputs'))
 
       return counts.unsupported === true ? undefined : counts
     } catch {
