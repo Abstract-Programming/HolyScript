@@ -1,7 +1,7 @@
 // Судья: какой из двух выводов (компилятор / эталон) принимает ровно те входы, что допускает сама программа.
 // Для случайных значений параметров и глобалов проверяются: сама программа с типизированными значениями (истина), вызов сигнатуры компилятора и вызов сигнатуры эталона.
 // node tools/dev.mjs compile 'const a = 1' (сборка); node tools/judge.mjs 'программа' [число выборок] [seed]
-import { writeFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -510,6 +510,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     const referenceAccepts = !hit(region.referenceLine, region.referenceLine)
 
     result.truth += truth ? 1 : 0
+
+    // отладка: JUDGE_ROWS=файл — строка JSON на выборку (сигнатура эталона, типы входов, вердикт tsc) для модели вывода TS (`tools/tsmodel.mjs`)
+    if (process.env.JUDGE_ROWS) {
+      appendFileSync(process.env.JUDGE_ROWS, `${JSON.stringify({ source, declaration: asDeclaration(reference, 'R'), compilerDeclaration: asDeclaration(headerOf(compiled), 'R'), compilerAccepts, globals, levels, types: Object.fromEntries(samples[index]), accepts: referenceAccepts, truth })}\n`)
+    }
 
     if (outputs && truth && compilerAccepts) {
       const wide = hit(region.outputLine - 1, region.outputLine - 1)
