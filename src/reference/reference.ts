@@ -894,7 +894,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // параметр колбэка течёт только в обычные места как позднее значение, а в том же месте уже есть значение с проверкой (`let x = h; g(e => { x = e }); k(x)`):
   // тип параметра задаёт получатель независимо от `h`; `let` — union, место требует каждого слагаемого по отдельности: параметр — своя переменная, ограниченная местом,
   // иначе он равен переменной места и требует `h ≤ тип параметра` (дыра 38)
-  const laterParameter = (value: Value) => probe('laterParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.length > 0 && value.dests.every((slot) => !sinkSlots.has(slot) && modeOf(value, slot) === 'plain' && everyone.some((other) => other !== value && other.dests.includes(slot) && other.shape === undefined && !isCallbackParameter(other.source) && modeOf(other, slot) === 'check')))
+  const laterParameter = (value: Value) => probe('laterParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.length > 0 && value.dests.every((slot) => !sinkSlots.has(slot) && modeOf(value, slot) === 'plain' && everyone.some((other) => other !== value && other.dests.includes(slot) && other.shape === undefined && !isCallbackParameter(other.source) && modeOf(other, slot) !== 'plain')))
 
   // результат-функция с открытой формой (`e(b)(x)`) печатается пересечением `F & $own`: TS выводит `$own` из такого пересечения лишь с низким приоритетом,
   // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
@@ -1006,6 +1006,8 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
   // в слот текут значения (не только колбэки)
   const hasValues = (slot: number): boolean => everyone.some((value) => value.dests.includes(slot))
 
+  const ownLaterAt = (value: Value, slot: number) => (laterParameter(value) || mixedParameter(value)) && value.source.scope <= ownerSource(slot).scope
+
   const slotText = (slot: number, except?: string): Pos => {
     const callbacksHere = callbacksIn.get(slot) ?? []
 
@@ -1018,9 +1020,14 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
 
     // слот с источником вывода и позднее значение (позже владельца): слот — union переменных выводящих источников и собственной переменной слота (параметр владельца целиком),
     // позднее значение печатает этот же текст; `$1 | $2` сохраняет `$1 ≤ параметр владельца`, а вычитание `$1` при выводе `$2` восстанавливается в union
-    const later = everyone.some((value) => value.dests.includes(slot) && modeOf(value, slot) === 'plain')
+    const laterValues = everyone.filter((value) => value.dests.includes(slot) && modeOf(value, slot) === 'plain')
+    const later = laterValues.length > 0
+    // позднее значение со своей переменной читается тем местом, которое не раньше значения, этой переменной (`d(x)` после `x = e`): переменная слота — параметр более раннего владельца целиком,
+    // и требовать от значения чтения большего, чем оно есть, нельзя (дыра 41); более раннее место — по-прежнему переменная слота
+    const ownLater = (value: Value) => ownLaterAt(value, slot)
+    const laterMembers = [...laterValues.filter(ownLater).map((value) => label(mixedKey(value))), ...(laterValues.some((value) => !ownLater(value)) ? [label(slotLabel(slot))] : [])]
 
-    return infer.length >= 1 ? unite([...unique(infer.map((value) => receiverCallbackParam(value, slot) ? noInfer(label(ownLabel(value, slot))) : label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...(later ? [label(slotLabel(slot))] : [])]) as Pos : label(slotLabel(slot))
+    return infer.length >= 1 ? unite([...unique(infer.map((value) => receiverCallbackParam(value, slot) ? noInfer(label(ownLabel(value, slot))) : label(ownLabel(value, slot)))), ...selfMembers(slot).filter((value) => selfKey(value) !== except).map((value) => noInfer(label(selfKey(value)))), ...laterMembers]) as Pos : label(slotLabel(slot))
   }
 
   let fresh = 0
@@ -1163,9 +1170,11 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     // в результате получателя он член слота (`NoInfer<$слот> | $own`): значение в результате не должно ни выводить переменную слота, ни выпадать из неё
     if (groupOf(value).some((member) => mixedParameter(member) || laterParameter(member)) && carried.length === 0) {
       const own = mixedKey(value)
-      const places = [...plain, ...checks].filter((slot) => !sinkSlots.has(slot))
+      const places = [...plain, ...checks].filter((slot) => !sinkSlots.has(slot) && !ownLaterAt(value, slot))
 
-      limitKey(own, inter(unique(places.map((slot) => memberText(slot, false, true)))) as Pos)
+      if (places.length > 0) {
+        limitKey(own, inter(unique(places.map((slot) => memberText(slot, false, true)))) as Pos)
+      }
 
       return label(own)
     }
@@ -1174,7 +1183,7 @@ export const referenceSignature = (input: RawGraph): string | undefined => {
     const slotChecks = checks.filter((slot) => !sinkSlots.has(slot))
 
     const parts = [
-      ...plain.map((slot) => memberText(slot, voidTolerant(value), true)),
+      ...plain.map((slot) => isCallbackParameter(value.source) ? noInfer(memberText(slot, voidTolerant(value), true)) : memberText(slot, voidTolerant(value), true)),
       ...(slotChecks.length > 0 ? [noInfer(inter(slotChecks.map(slotText)) as Pos)] : []),
       ...checks.filter((slot) => sinkSlots.has(slot)).map((slot) => memberText(slot, voidTolerant(value), false)),
     ]

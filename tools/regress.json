@@ -762,5 +762,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "параметр колбэка получателя: обычные места NoInfer",
+    "note": "x = b; x(c); b(e => { e(h); x(e) }); c(x): место x(e) в типе e — NoInfer<$2>, иначе кандидат E_a (тип e) вытесняет верхнюю границу получателя (дыра 42)",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  x(c)\n  b((e) => {\n    e(h)\n    x(e)\n  })\n  c(x)\n}",
+    "expected": {
+      "truth": 47,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 26
+    }
+  },
+  {
+    "name": "позднее значение читается более поздним местом своей переменной",
+    "note": "x = g | e; c(x) раньше, d(x) позже: место d(x) — $4 | $e (своя переменная e, ограничена $5 | $8), а не переменная слота c (дыра 41)",
+    "program": "const a = (c) => (d) => {\n  let x = g\n  c(x)\n  x(c)\n  d(x)\n  d((e) => {\n    x = e\n  })\n}",
+    "expected": {
+      "truth": 53,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 1,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 26
+    }
   }
 ]
