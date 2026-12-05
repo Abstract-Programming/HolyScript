@@ -46,9 +46,21 @@ if (shard !== undefined) {
     })))).flat()
     : await measure(cases)
 
+  // сужение `let` в TS по присваиванию — известное, принятое расхождение (`let` в истине — union независимо от потока): узкий результат у программы с `let` и присваиванием.
+  // Опасным оно становится, когда присваивание глубже объявления (замыкание, ветка, цикл): TS не видит, что оно могло сработать позже — такие случаи печатаются отдельно
+  const lines = (entry) => entry.source.split('\n')
+  const indentOf = (line) => line.length - line.trimStart().length
+  const narrowing = (entry) => entry.narrow > 0 && entry.wide === 0 && entry.other === 0 && lines(entry).some((line) => /^\s*let [a-z] = /.test(line)) && lines(entry).some((line) => /^\s*[a-z] = /.test(line))
+  const deeper = (entry) => lines(entry).some((line) => {
+    const declared = /^(\s*)let ([a-z]) = /.exec(line)
+
+    return declared !== null && lines(entry).some((other) => new RegExp(`^\\s*${declared[2]} = `).test(other) && indentOf(other) > declared[1].length)
+  })
+
   const judged = results.filter((entry) => entry.truth !== undefined)
-  const bad = judged.filter((entry) => entry.narrow + entry.wide + entry.other > 0)
+  const accepted = judged.filter(narrowing)
+  const bad = judged.filter((entry) => entry.narrow + entry.wide + entry.other > 0 && !(narrowing(entry) && !deeper(entry)))
 
   bad.forEach((entry) => console.log(`${entry.name}: narrower ${entry.narrow}, wider ${entry.wide}, unrelated ${entry.other} (истинных ${entry.truth})\n${entry.source.trim().split('\n').slice(0, 12).join('\n')}\n${JSON.stringify(entry.example)}\n`))
-  console.log(`судимых ${judged.length}; расхождений выходов ${bad.length}: узких ${judged.filter((entry) => entry.narrow > 0).length}, широких ${judged.filter((entry) => entry.wide > 0).length}, несравнимых ${judged.filter((entry) => entry.other > 0).length}; ошибок ${results.filter((entry) => entry.error).length} (${Array.from(new Set(results.filter((entry) => entry.error).map((entry) => entry.error))).slice(0, 4).join("; ")})`)
+  console.log(`судимых ${judged.length}; сужение let (принято, без вложенных присваиваний): ${accepted.filter((entry) => !deeper(entry)).length}; с присваиванием глубже объявления: ${accepted.filter(deeper).length}; к разбору — расхождений выходов ${bad.length}: узких ${bad.filter((entry) => entry.narrow > 0).length}, широких ${bad.filter((entry) => entry.wide > 0).length}, несравнимых ${bad.filter((entry) => entry.other > 0).length}; ошибок ${results.filter((entry) => entry.error).length} (${Array.from(new Set(results.filter((entry) => entry.error).map((entry) => entry.error))).slice(0, 4).join("; ")})`)
 }
