@@ -452,8 +452,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     // выходы: тип результата настоящей функции (тело компилятора) при этих входах против типа результата истины
     let outputLine
     if (outputs) {
-      lines.push(`const tr = t${apply}`, `const fr = $Fa${globals.length > 0 ? `(${env})` : ''}${apply}`, 'const o_wide: typeof tr = fr', 'const o_narrow: typeof fr = tr')
-      outputLine = lines.length
+      lines.push(`const tr = t${apply}`, `const fr = $Fa${globals.length > 0 ? `(${env})` : ''}${apply}`, 'const o_wide: typeof tr = fr', 'const o_narrow: typeof fr = tr', 'const o_tr: never = tr', 'const o_fr: never = fr')
+      outputLine = lines.length - 2
     }
 
     regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length, outputLine })
@@ -463,7 +463,8 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
 
   // отладка: JUDGE_DUMP=файл — записать проверяемый TS-файл
   if (process.env.JUDGE_DUMP) { writeFileSync(process.env.JUDGE_DUMP, lines.join('\n')) }
-  const errors = errorsOf(lines.join('\n')).filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
+  const rawErrors = errorsOf(lines.join('\n'))
+  const errors = rawErrors.filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
   const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [], outputNarrow: 0, outputWide: 0, outputOther: 0, outputExamples: [] }
 
@@ -483,7 +484,9 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
       result.outputOther += wide && narrow ? 1 : 0
 
       if (wide || narrow) {
-        result.outputExamples.push({ kind: narrow ? (wide ? 'unrelated' : 'narrower than truth') : 'wider than truth', types: Object.fromEntries(samples[index]) })
+        const typeAt = (line) => (rawErrors.find((error) => error.startsWith(`${line}:`)) ?? '').replace(/^\d+: Type '([\s\S]*)' is not assignable to type 'never'.*$/, '$1')
+
+        result.outputExamples.push({ kind: narrow ? (wide ? 'unrelated' : 'narrower than truth') : 'wider than truth', types: Object.fromEntries(samples[index]), truthResult: typeAt(region.outputLine + 1), compilerResult: typeAt(region.outputLine + 2) })
       }
     }
 

@@ -2,7 +2,7 @@
 // narrower — результат уже истины (сигнатура врёт), wider — шире (теряется точность), unrelated — несравнимы.
 // Эталон печатает только заголовок, поэтому сравнивается результат компилятора; цель — понять, насколько выходы вообще расходятся с истиной.
 //   node tools/dev.mjs snapshot tmp
-//   node tools/outputs.mjs [--jobs 2] [--samples 100] [--regress]   — корпус (или tools/regress.json)
+//   node tools/outputs.mjs [--jobs 2] [--samples 100] [--regress] [--only 199,215]   — корпус (или tools/regress.json)
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -19,10 +19,13 @@ const cases = argv.includes('--regress')
   ? (() => { const data = JSON.parse(readFileSync(join(root, 'tools/regress.json'), 'utf8')); return (data.examples ?? data).map((entry, index) => [`R${index + 1} ${entry.name}`, entry.program]) })()
   : Array.from(readFileSync(join(root, 'src/compiler.test.ts'), 'utf8').matchAll(/Deno\.test\('Case (\d+) test'[\s\S]*?const sourceCode = `([\s\S]*?)`/g), (match) => [match[1], match[2]])
 
+const known = JSON.parse(readFileSync(join(root, 'tools/outputs-known.json'), 'utf8'))
+const only = argv.includes('--only') ? flag('--only', '').split(',') : undefined
+
 const measure = async (selected) => {
   const { judge } = await import('./judge.mjs')
 
-  return selected.map(([name, source]) => {
+  return selected.filter(([name]) => only === undefined || only.includes(name)).map(([name, source]) => {
     try {
       const result = judge(source, samples, 1, undefined, true, true)
 
@@ -59,8 +62,8 @@ if (shard !== undefined) {
 
   const judged = results.filter((entry) => entry.truth !== undefined)
   const accepted = judged.filter(narrowing)
-  const bad = judged.filter((entry) => entry.narrow + entry.wide + entry.other > 0 && !(narrowing(entry) && !deeper(entry)))
+  const bad = judged.filter((entry) => entry.narrow + entry.wide + entry.other > 0 && !(narrowing(entry) && !deeper(entry)) && known[entry.name] === undefined)
 
   bad.forEach((entry) => console.log(`${entry.name}: narrower ${entry.narrow}, wider ${entry.wide}, unrelated ${entry.other} (истинных ${entry.truth})\n${entry.source.trim().split('\n').slice(0, 12).join('\n')}\n${JSON.stringify(entry.example)}\n`))
-  console.log(`судимых ${judged.length}; сужение let (принято, без вложенных присваиваний): ${accepted.filter((entry) => !deeper(entry)).length}; с присваиванием глубже объявления: ${accepted.filter(deeper).length}; к разбору — расхождений выходов ${bad.length}: узких ${bad.filter((entry) => entry.narrow > 0).length}, широких ${bad.filter((entry) => entry.wide > 0).length}, несравнимых ${bad.filter((entry) => entry.other > 0).length}; ошибок ${results.filter((entry) => entry.error).length} (${Array.from(new Set(results.filter((entry) => entry.error).map((entry) => entry.error))).slice(0, 4).join("; ")})`)
+  console.log(`судимых ${judged.length}; сужение let (принято, без вложенных присваиваний): ${accepted.filter((entry) => !deeper(entry)).length}; с присваиванием глубже объявления: ${accepted.filter(deeper).length}; разобрано вручную (outputs-known.json): ${judged.filter((entry) => known[entry.name] !== undefined && entry.narrow + entry.wide + entry.other > 0).length}; к разбору — расхождений выходов ${bad.length}: узких ${bad.filter((entry) => entry.narrow > 0).length}, широких ${bad.filter((entry) => entry.wide > 0).length}, несравнимых ${bad.filter((entry) => entry.other > 0).length}; ошибок ${results.filter((entry) => entry.error).length} (${Array.from(new Set(results.filter((entry) => entry.error).map((entry) => entry.error))).slice(0, 4).join("; ")})`)
 }
