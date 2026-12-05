@@ -297,7 +297,7 @@ const annotateLets = (body, types = new Map()) => {
   }).join('\n')
 }
 
-export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true) => {
+export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true, outputs = false) => {
   const { levels, body, params, globals, arities, isAsync } = parseProgram(source)
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
@@ -414,7 +414,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return build(0)
   }
 
-  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}${outputs ? `\n${compiled.replace(/^export /gm, '').replace(/\$A\b/g, '$FA').replace(/\$a\b/g, '$Fa')}` : ''}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`
@@ -449,7 +449,14 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
       lines.push(`$Xa${globals.length > 0 ? `(${env})` : ''}${apply}`)
     }
 
-    regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length })
+    // выходы: тип результата настоящей функции (тело компилятора) при этих входах против типа результата истины
+    let outputLine
+    if (outputs) {
+      lines.push(`const tr = t${apply}`, `const fr = $Fa${globals.length > 0 ? `(${env})` : ''}${apply}`, 'const o_wide: typeof tr = fr', 'const o_narrow: typeof fr = tr')
+      outputLine = lines.length
+    }
+
+    regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length, outputLine })
     samples.push(types)
     lines.push('}')
   }
@@ -458,7 +465,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
   if (process.env.JUDGE_DUMP) { writeFileSync(process.env.JUDGE_DUMP, lines.join('\n')) }
   const errors = errorsOf(lines.join('\n')).filter((error) => !/implicitly has an 'any' type/.test(error)).map((error) => Number(error.split(':', 1)[0]))
   const hit = (from, to) => errors.some((line) => line >= from && line <= to)
-  const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [] }
+  const result = { total: count, truth: 0, extraUnsound: 0, extraIncomplete: 0, compilerUnsound: 0, compilerIncomplete: 0, referenceUnsound: 0, referenceIncomplete: 0, examples: [], outputNarrow: 0, outputWide: 0, outputOther: 0, outputExamples: [] }
 
   regions.forEach((region, index) => {
     const truth = !hit(region.truthStart, region.truthEnd)
@@ -466,6 +473,19 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     const referenceAccepts = !hit(region.referenceLine, region.referenceLine)
 
     result.truth += truth ? 1 : 0
+
+    if (outputs && truth && compilerAccepts) {
+      const wide = hit(region.outputLine - 1, region.outputLine - 1)
+      const narrow = hit(region.outputLine, region.outputLine)
+
+      result.outputNarrow += narrow ? 1 : 0
+      result.outputWide += wide && !narrow ? 1 : 0
+      result.outputOther += wide && narrow ? 1 : 0
+
+      if (wide || narrow) {
+        result.outputExamples.push({ kind: narrow ? (wide ? 'unrelated' : 'narrower than truth') : 'wider than truth', types: Object.fromEntries(samples[index]) })
+      }
+    }
 
     if (extra !== undefined) {
       const extraAccepts = !hit(region.extraLine, region.extraLine)
@@ -489,15 +509,20 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
 }
 
 if (process.argv[1].endsWith('judge.mjs')) {
-  const [, , source, count = '200', seed = '1', extra] = process.argv
-  const result = judge(source, Number(count), Number(seed), extra)
+  const outputsFlag = process.argv.includes('--outputs')
+  const [, , source, count = '200', seed = '1', extra] = process.argv.filter((arg) => arg !== '--outputs')
+  const result = judge(source, Number(count), Number(seed), extra, true, outputsFlag)
 
   if (result.unsupported === true) {
     console.log('вне фрагмента эталона')
   } else {
-    const { examples, ...counts } = result
+    const { examples, outputExamples, ...counts } = result
 
     console.log(counts)
+
+    if (outputsFlag) {
+      outputExamples.slice(0, 3).forEach((example) => console.log(J(example)))
+    }
 
     for (const example of examples.filter((e) => extra === undefined ? (e.truth && !e.referenceAccepts) || (!e.truth && e.referenceAccepts) : e.extraAccepts === false).slice(0, 3)) {
       console.log(J(example))
