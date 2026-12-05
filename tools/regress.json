@@ -810,5 +810,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 1
     }
+  },
+  {
+    "name": "global47",
+    "note": "дыра 43 для глобала: g(b(g)) и await b(g), результат b не больше объединения слота",
+    "program": "const a = (b) => async (c) => {\n  await b(g)\n  g(b(g))\n}",
+    "expected": {
+      "truth": 120,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 5
+    }
   }
 ]

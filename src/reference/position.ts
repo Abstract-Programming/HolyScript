@@ -141,3 +141,54 @@ export const substitute = (pos: Pos, map: ReadonlyMap<string, Pos>): Pos => {
 
   return pos
 }
+
+/** Объединения с ровно одной переменной среди членов (и другими членами): переменная → всё объединение */
+export const singleVarUnions = (pos: Pos, found: Map<string, Pos>): void => {
+  if (pos.kind === 'union') {
+    const vars = pos.items.filter((item) => item.kind === 'var')
+
+    if (vars.length === 1 && pos.items.length > 1 && pos.items.every((item) => item.kind === 'var' || item.kind === 'ctor' || item.kind === 'arrow') && !found.has(vars[0].key)) {
+      found.set(vars[0].key, pos)
+    }
+
+    pos.items.forEach((item) => singleVarUnions(item, found))
+  } else if (pos.kind === 'inter') {
+    pos.items.forEach((item) => singleVarUnions(item, found))
+  } else if (pos.kind === 'arrow') {
+    pos.params.forEach((param) => singleVarUnions(param.type, found))
+    singleVarUnions(pos.result, found)
+  } else if (pos.kind === 'noInfer' || pos.kind === 'voidFree') {
+    singleVarUnions(pos.of, found)
+  } else if (pos.kind === 'ctor') {
+    singleVarUnions(pos.of, found)
+  }
+}
+
+/** Подстановка только в положениях результата функций: значение, возвращённое в слот, обязано быть не больше всего объединения слота, а не его члена-переменной */
+export const substituteResults = (pos: Pos, map: ReadonlyMap<string, Pos>, inResult = false): Pos => {
+  if (pos.kind === 'var') {
+    return inResult ? map.get(pos.key) ?? pos : pos
+  }
+
+  if (pos.kind === 'union') {
+    return union(unique(pos.items.map((item) => substituteResults(item, map, inResult)).flatMap((item) => item.kind === 'union' ? item.items : [item]))) as Pos
+  }
+
+  if (pos.kind === 'inter') {
+    return inter(pos.items.map((item) => substituteResults(item, map, inResult))) as Pos
+  }
+
+  if (pos.kind === 'arrow') {
+    return arrow(pos.params.map((param) => ({ name: param.name, type: substituteResults(param.type, map, false) })), substituteResults(pos.result, map, true))
+  }
+
+  if (pos.kind === 'noInfer' || pos.kind === 'voidFree') {
+    return { ...pos, of: substituteResults(pos.of, map, inResult) }
+  }
+
+  if (pos.kind === 'ctor') {
+    return ctor(pos.tag, substituteResults(pos.of, map, inResult))
+  }
+
+  return pos
+}

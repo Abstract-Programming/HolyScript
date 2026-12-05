@@ -1,6 +1,6 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
-import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, substitute, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
+import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, singleVarUnions, substituteResults, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
 import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
@@ -1505,7 +1505,6 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   }
 
   const rawParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
-  const levelParams = rawParams.map((params) => params.map((param) => ({ name: param.name, type: mergedUnions.size > 0 ? substitute(param.type, mergedUnions) : param.type })))
 
   // тип результата: объединение типов возвращаемых значений (собственные переменные источников, как у `let`); результат вызова, лямбда, примитив — вне поддержанного (`undefined`)
   const resultPos = ((): Pos | undefined => {
@@ -1566,6 +1565,15 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   })()
 
   const alias = globals.map(([name]) => ({ name, type: textOf(sources.find((source) => source.key === `g:${name}`) as Source) ?? atom('unknown') }))
+
+  // слот, чьи члены — переменная и другие формы (`$1 | Promise<$2>`): вывод разбирает объединение, и переменная — лишь часть слота; значения, возвращаемые в слот
+  // (результаты функций-параметров), обязаны быть не больше всего объединения (дыра 43)
+  const slotUnions = new Map<string, Pos>()
+
+  rawParams.forEach((params) => params.forEach((param) => singleVarUnions(param.type, slotUnions)))
+  alias.forEach((entry) => singleVarUnions(entry.type, slotUnions))
+
+  const levelParams = rawParams.map((params) => params.map((param) => ({ name: param.name, type: slotUnions.size > 0 ? substituteResults(param.type, slotUnions) : param.type })))
 
   if (!inFragment) {
     return out('emit')
