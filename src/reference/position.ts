@@ -112,3 +112,32 @@ export const unique = (items: ReadonlyArray<Pos>): Array<Pos> => {
     return true
   })
 }
+
+/** Однократная подстановка переменных (без рекурсии в подставленное); объединения после подстановки разворачиваются и уникализируются */
+export const substitute = (pos: Pos, map: ReadonlyMap<string, Pos>): Pos => {
+  if (pos.kind === 'var') {
+    return map.get(pos.key) ?? pos
+  }
+
+  if (pos.kind === 'union') {
+    return union(unique(pos.items.map((item) => substitute(item, map)).flatMap((item) => item.kind === 'union' ? item.items : [item]))) as Pos
+  }
+
+  if (pos.kind === 'inter') {
+    return inter(pos.items.map((item) => substitute(item, map))) as Pos
+  }
+
+  if (pos.kind === 'arrow') {
+    return arrow(pos.params.map((param) => ({ name: param.name, type: substitute(param.type, map) })), substitute(pos.result, map))
+  }
+
+  if (pos.kind === 'noInfer' || pos.kind === 'voidFree') {
+    return { ...pos, of: substitute(pos.of, map) }
+  }
+
+  if (pos.kind === 'ctor') {
+    return ctor(pos.tag, substitute(pos.of, map))
+  }
+
+  return pos
+}

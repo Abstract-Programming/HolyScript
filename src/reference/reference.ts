@@ -1,6 +1,6 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
-import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
+import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, substitute, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
 import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
@@ -1298,6 +1298,8 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   // две и более свежие формы рядом с переменной-носителем: голая переменная «съедает» источник, из форм не выводится ни одна (дыра 39).
   // Формы одной арности и одного вида — одна сигнатура: функция принимает аргументы всех форм (параметры — union), результат удовлетворяет всем (пересечение);
   // свежая форма одна, и голая переменная её не съедает
+  const mergedUnions = new Map<string, Pos>()
+
   const mergedForms = (forms: Array<Pos>): Array<Pos> => {
     const merged: Array<Pos> = []
     const arrows = forms.filter((form): form is Extract<Pos, { kind: 'arrow' }> => form.kind === 'arrow')
@@ -1315,7 +1317,15 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
       }
 
 
-      merged.push(arrowPos(Array.from({ length: arity }, (_, k) => ({ name: `p${k}`, type: unite(unique(group.map((form) => form.params[k].type))) as Pos })), results[0]))
+      merged.push(arrowPos(Array.from({ length: arity }, (_, k) => {
+        const members = unique(group.map((form) => form.params[k].type))
+        const type = unite(members) as Pos
+
+        // переменная слота перестаёт быть всем типом слота: другие её вхождения печатают объединение слитых членов (дыра 43)
+        members.forEach((member) => member.kind === 'var' && members.length > 1 && mergedUnions.set(member.key, type))
+
+        return { name: `p${k}`, type }
+      }), results[0]))
     })
 
     return [...forms.filter((form) => form.kind !== 'arrow'), ...merged]
@@ -1490,7 +1500,8 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
     return paramMemo.get(key) as Pos
   }
 
-  const levelParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
+  const rawParams = chain.map((level, depth) => level.params.map((param, index) => ({ name: param.name, type: chainParamText(depth, index) })))
+  const levelParams = rawParams.map((params) => params.map((param) => ({ name: param.name, type: mergedUnions.size > 0 ? substitute(param.type, mergedUnions) : param.type })))
 
   // тип результата: объединение типов возвращаемых значений (собственные переменные источников, как у `let`); результат вызова, лямбда, примитив — вне поддержанного (`undefined`)
   const resultPos = ((): Pos | undefined => {

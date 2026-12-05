@@ -786,5 +786,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 26
     }
+  },
+  {
+    "name": "hole43",
+    "note": "дыра 43: переменная слота со слитыми формами печатает объединение",
+    "program": "const a = (b) => (c) => async (d) => {\n  await d(c)\n  const m = (n) => { b(d(c)) }\n  c(b, g)\n}",
+    "expected": {
+      "truth": 152,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 1
+    }
   }
 ]
