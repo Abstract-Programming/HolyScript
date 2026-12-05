@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals, nest, wide } (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest, wide, ctl } (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,7 +8,7 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), ctl: argv.includes('--ctl'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
   const wide = options.wide === true
@@ -167,8 +167,40 @@ export const generate = ({ chance, pick, random }, options) => {
     statements.push(`if (${pick(notCalled)}) { }`)
   }
 
-  if (chance(0.15)) {
+  // `ctl`: ранний возврат в ветке и общий возврат (все пути возвращают значение)
+  if (options.ctl === true && chance(0.25)) {
+    statements.push(`if (${call(0)}) {\n    return ${pick(names)}\n  }`, `return ${pick(names)}`)
+  } else if (chance(0.15)) {
     statements.push(`return ${pick(names)}`)
+  }
+
+  // `ctl`: цикл `while (условие) { вызов }`; условие — не вызываемое имя (примитив)
+  const loopConditions = names.filter((name) => !statements.some((statement) => statement.includes(`${name}(`)))
+
+  if (options.ctl === true && loopConditions.length > 0 && chance(0.3)) {
+    const loopCondition = pick(loopConditions)
+    const inner = call(0)
+
+    if (!inner.includes(`${loopCondition}(`) && !inner.includes('await ')) {
+      statements.splice(Math.floor(random() * (statements.length + 1)), 0, `while (${loopCondition}) {\n    ${inner}\n  }`)
+    }
+  }
+
+  // `ctl`: `const y = вызов`, результат y — аргумент следующего за ним простого вызова
+  if (options.ctl === true && chance(0.3)) {
+    const index = statements.findIndex((statement, at) => /^[a-z]\([a-z](?:, [a-z])*\)$/.test(statement) && statements.slice(at + 1).some((later) => /^[a-z]\([a-z](?:, [a-z])*\)$/.test(later)))
+
+    if (index !== -1) {
+      const user = statements.findIndex((statement, at) => at > index && /^[a-z]\([a-z](?:, [a-z])*\)$/.test(statement))
+      const callee = statements[user][0]
+
+      statements[user] = statements[user].replace(/\(([a-z])/, '(y')
+      statements.splice(user, 0, `const y = ${statements[index]}`)
+
+      if (statements[user + 1].startsWith(`${callee}(y`) === false) {
+        statements.splice(user, 1)
+      }
+    }
   }
 
   // локальный `let`: объявление и присваивания других значений
@@ -177,6 +209,11 @@ export const generate = ({ chance, pick, random }, options) => {
     const members = plainNames.filter((name) => arity.get(name) === arity.get('x'))
 
     statements.unshift(`let x = ${pick(members)}`)
+
+    // `ctl`: `if (…) { x = m } else { x = n }`
+    if (options.ctl === true && chance(0.4)) {
+      statements.splice(1 + Math.floor(random() * statements.length), 0, `if (${pick(names.filter((name) => name !== 'x'))}) {\n    x = ${pick(members)}\n  } else {\n    x = ${pick(members)}\n  }`)
+    }
 
     for (let n = Math.floor(random() * 3); n > 0; n--) {
       statements.splice(1 + Math.floor(random() * statements.length), 0, wide && chance(0.4) ? `if (${pick(names.filter((name) => name !== 'x'))}) {\n    x = ${pick(members)}\n  }` : `x = ${pick(members)}`)
