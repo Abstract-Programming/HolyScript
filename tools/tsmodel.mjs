@@ -292,6 +292,9 @@ export const parseDeclaration = (declaration, count) => {
     }
   }
 
+  // тип результата после последней стрелки (у печати без результата — `void`)
+  const ret = p.done() ? undefined : p.parseType()
+
   let object
   let aliasGenerics = []
 
@@ -306,7 +309,7 @@ export const parseDeclaration = (declaration, count) => {
     object = ap.parseObject()
   }
 
-  return { levels, alias: object, aliasGenerics }
+  return { levels, alias: object, aliasGenerics, ret }
 }
 
 // ---------- подстановка ----------
@@ -840,7 +843,7 @@ export const modelWith = (row, original) => {
 
   void aliasGenerics
 
-  return { accepts: true }
+  return { accepts: true, result: parsed.ret === undefined ? undefined : evaluate(subst(parsed.ret, fixed)) }
 }
 
 const showT = (type) => {

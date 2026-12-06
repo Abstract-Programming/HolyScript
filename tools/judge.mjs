@@ -339,6 +339,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return { unsupported: true }
   }
 
+  // `extra` может быть функцией от печати эталона: вариант печати для сравнения с истиной tsc на тех же входах
+  if (typeof extra === 'function') {
+    extra = extra(reference)
+  }
+
   let state = seed >>> 0
   const random = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const pick = (items) => items[Math.floor(random() * items.length)]
@@ -513,7 +518,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
 
     // отладка: JUDGE_ROWS=файл — строка JSON на выборку (сигнатура эталона, типы входов, вердикт tsc) для модели вывода TS (`tools/tsmodel.mjs`)
     if (process.env.JUDGE_ROWS) {
-      appendFileSync(process.env.JUDGE_ROWS, `${JSON.stringify({ source, declaration: asDeclaration(reference, 'R'), compilerDeclaration: asDeclaration(headerOf(compiled), 'R'), compilerAccepts, globals, levels, types: Object.fromEntries(samples[index]), accepts: referenceAccepts, truth })}\n`)
+      const resultBase = region.outputLine + 3
+      const typeOfLine = (line) => (rawErrors.find((error) => error.startsWith(`${line}:`)) ?? '').replace(/^\d+: Type '([\s\S]*)' is not assignable to type 'never'.*$/, '$1')
+      const withResult = outputs && referenceResult !== undefined && truth && referenceAccepts
+
+      appendFileSync(process.env.JUDGE_ROWS, `${JSON.stringify({ source, declaration: asDeclaration(reference, 'R'), compilerDeclaration: asDeclaration(headerOf(compiled), 'R'), compilerAccepts, globals, levels, types: Object.fromEntries(samples[index]), accepts: referenceAccepts, truth, ...(withResult ? { resultDeclaration: referenceResult.replace(/\$G(A|a)\b/g, '$$R$1'), truthResult: typeOfLine(resultBase + 3), referenceResult: typeOfLine(resultBase + 4), resultWide: hit(resultBase + 1, resultBase + 1), resultNarrow: hit(resultBase + 2, resultBase + 2) } : {}) })}\n`)
     }
 
     if (outputs && truth && compilerAccepts) {

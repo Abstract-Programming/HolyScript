@@ -3,7 +3,7 @@
 // Дерево решений обучается на сигнатурах одной выгрузки и проверяется на сигнатурах другой (`JUDGE_ROWS`). Использование:
 //   node tools/table-spike.mjs обучение.jsonl проверка.jsonl [--depth N] [--leaf N] [--compiler]
 import { readFileSync } from 'node:fs'
-import { parsedOf, modelWith } from './tsmodel.mjs'
+import { parsedOf, modelWith, assignable, parseType } from './tsmodel.mjs'
 
 const argv = process.argv.slice(2)
 const files = argv.filter((arg) => arg.endsWith('.jsonl'))
@@ -11,6 +11,7 @@ const value = (flag, fallback) => argv.includes(flag) ? Number(argv[argv.indexOf
 const maxDepth = value('--depth', 5)
 const minLeaf = value('--leaf', 6)
 const compiler = argv.includes('--compiler')
+const withResults = argv.includes('--results') // цель — и принятие, и точность результата (строки с `resultDeclaration`)
 const forced = argv.includes('--forced') // метки из модели: вынужденно ли текущее решение (переключение ухудшает согласие с tsc)
 const target = argv.includes('--decl') ? 'decl' : 'noinfer'
 
@@ -18,10 +19,17 @@ const crossed = argv.includes('--cross') // обучение по эталону
 const allRows = new Map()
 const signatures = (file, useCompiler = compiler) => {
   const seen = new Map()
+  const lines = readFileSync(file, 'utf8').trim().split('\n')
+  // печать с результатом общая для всех строк программы (в строках с отвергнутым входом результата нет)
+  const resultOf = new Map(lines.map((text) => JSON.parse(text)).filter((raw) => raw.resultDeclaration !== undefined).map((raw) => [raw.source, raw.resultDeclaration]))
 
-  for (const line of readFileSync(file, 'utf8').trim().split('\n')) {
+  for (const line of lines) {
     const raw = JSON.parse(line)
-    const row = useCompiler ? { ...raw, declaration: raw.compilerDeclaration } : raw
+    const row = useCompiler ? { ...raw, declaration: raw.compilerDeclaration } : (withResults ? (resultOf.has(raw.source) ? { ...raw, declaration: resultOf.get(raw.source) } : undefined) : raw)
+
+    if (row === undefined) {
+      continue
+    }
 
     if (!seen.has(row.declaration)) {
       seen.set(row.declaration, row)
@@ -95,7 +103,19 @@ const toggled = (parsed, target) => {
 
 const mismatches = (rows, parsed) => rows.slice(0, value('--rows', 12)).reduce((sum, row) => {
   try {
-    return sum + (modelWith(row, parsed).accepts === row.truth ? 0 : 1)
+    const verdict = modelWith(row, parsed)
+
+    if (verdict.accepts !== row.truth) {
+      return sum + 1
+    }
+
+    if (withResults && row.truth && verdict.result !== undefined && row.truthResult !== undefined) {
+      const truthType = parseType(row.truthResult.replace(/;\s*}/g, ' }').replace(/; /g, ', '))
+
+      return sum + (assignable(verdict.result, truthType) && assignable(truthType, verdict.result) ? 0 : 1)
+    }
+
+    return sum
   } catch {
     return sum + 1
   }
