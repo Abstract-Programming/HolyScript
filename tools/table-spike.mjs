@@ -13,12 +13,13 @@ const minLeaf = value('--leaf', 6)
 const compiler = argv.includes('--compiler')
 const target = argv.includes('--decl') ? 'decl' : 'noinfer'
 
-const signatures = (file) => {
+const crossed = argv.includes('--cross') // обучение по эталону, проверка по компилятору
+const signatures = (file, useCompiler = compiler) => {
   const seen = new Map()
 
   for (const line of readFileSync(file, 'utf8').trim().split('\n')) {
     const raw = JSON.parse(line)
-    const row = compiler ? { ...raw, declaration: raw.compilerDeclaration } : raw
+    const row = useCompiler ? { ...raw, declaration: raw.compilerDeclaration } : raw
 
     if (!seen.has(row.declaration)) {
       seen.set(row.declaration, row)
@@ -137,9 +138,9 @@ const sitesOf = (row) => {
   })
 }
 
-const gather = (file) => signatures(file).flatMap((row) => { try { return sitesOf(row) } catch { return [] } })
-const train = gather(files[0])
-const test = gather(files[1])
+const gather = (file, useCompiler) => signatures(file, useCompiler).flatMap((row) => { try { return sitesOf(row) } catch { return [] } })
+const train = gather(files[0], false)
+const test = gather(files[1], compiler || crossed)
 const count = (items) => items.reduce((map, item) => map.set(item.label, (map.get(item.label) ?? 0) + 1), new Map())
 const majority = (items) => Array.from(count(items)).sort((a, b) => b[1] - a[1])[0]?.[0]
 const entropy = (items) => Array.from(count(items).values()).reduce((sum, n) => sum - (n / items.length) * Math.log2(n / items.length), 0)
