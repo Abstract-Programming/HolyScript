@@ -15,11 +15,43 @@ const validationFiles = validateAt === -1 ? [] : argv.slice(validateAt + 1).filt
 const depth = Number(argv.includes('--depth') ? argv[argv.indexOf('--depth') + 1] : 3)
 const shown = Number(argv.includes('--show') ? argv[argv.indexOf('--show') + 1] : 3)
 const UNKNOWN = { k: 'atom', n: 'unknown' }
+const sameKey = (a, b) => showType(a) === showType(b)
+const unique = (types) => types.filter((type, i) => types.findIndex((other) => sameKey(other, type)) === i)
 
-// обход вхождений (переменная или NoInfer) в порядке параметров уровней, затем полей псевдонима; применяет мутацию к вхождению с номером `target`
+// слияние двух стрелок одной арности из пересечения в одну: параметры объединяются по позициям, результат — общий или объединение
+const mergePair = (type) => {
+  const arrows = type.ts.map((member, index) => ({ member, index })).filter((entry) => entry.member.k === 'arrow')
+
+  for (let a = 0; a < arrows.length; a++) {
+    for (let b = a + 1; b < arrows.length; b++) {
+      const x = arrows[a].member
+      const y = arrows[b].member
+
+      if (x.params.length === y.params.length) {
+        const merged = {
+          k: 'arrow',
+          params: x.params.map((param, i) => {
+            const members = unique([param, y.params[i]].flatMap((member) => member.k === 'union' ? member.ts : [member]))
+
+            return members.length === 1 ? members[0] : { k: 'union', ts: members }
+          }),
+          ret: sameKey(x.ret, y.ret) ? x.ret : { k: 'union', ts: unique([x.ret, y.ret]) },
+        }
+        const rest = type.ts.filter((_, index) => index !== arrows[a].index && index !== arrows[b].index)
+        const ts = [...rest, merged]
+
+        return ts.length === 1 ? ts[0] : { ...type, ts }
+      }
+    }
+  }
+
+  return undefined
+}
+
+// обход одного семейства ходов: `state.family` ∈ var | drop | merge; `state.target` — номер места внутри семейства; `state.n` считает места
 const rewrite = (type, state) => {
-  if (type.k === 'var' || type.k === 'noinfer') {
-    const index = state.index++
+  if (state.family === 'var' && (type.k === 'var' || type.k === 'noinfer')) {
+    const index = state.n++
 
     if (index === state.target) {
       if (state.op === 'expand' && !state.unions.has(type.n)) {
@@ -35,24 +67,50 @@ const rewrite = (type, state) => {
   }
 
   switch (type.k) {
-    case 'union': case 'inter': return { ...type, ts: type.ts.map((member) => rewrite(member, state)) }
+    case 'union': case 'inter': {
+      if (state.family === 'merge' && type.k === 'inter') {
+        const index = state.n++
+
+        if (index === state.target) {
+          const merged = mergePair(type)
+
+          if (merged !== undefined) {
+            state.applied = true
+
+            return merged
+          }
+        }
+      }
+
+      const members = []
+
+      type.ts.forEach((member) => {
+        if (state.family === 'drop') {
+          const index = state.n++
+
+          if (index === state.target && type.ts.length > 1) {
+            state.applied = true
+
+            return
+          }
+        }
+
+        members.push(rewrite(member, state))
+      })
+
+      return members.length === 1 ? members[0] : { ...type, ts: members }
+    }
+
     case 'ref': return { ...type, args: type.args.map((arg) => rewrite(arg, state)) }
     case 'obj': return { ...type, props: new Map(Array.from(type.props, ([name, prop]) => [name, rewrite(prop, state)])) }
     case 'arrow': return { ...type, params: type.params.map((param) => rewrite(param, state)), ret: rewrite(type.ret, state) }
-    case 'cond': return { ...type, check: type.check, a: rewrite(type.a, state), b: rewrite(type.b, state) }
+    case 'noinfer': return { k: 'noinfer', t: rewrite(type.t, state) }
+    case 'cond': return { ...type, a: rewrite(type.a, state), b: rewrite(type.b, state) }
     default: return type
   }
 }
 
-const mutate = (parsed, target, op) => {
-  const state = { index: 0, target, op, applied: false, unions: unionsOf(parsed) }
-  const levels = parsed.levels.map((level) => ({ ...level, params: level.params.map((param) => ({ ...param, type: rewrite(param.type, state) })) }))
-  const alias = parsed.alias === undefined ? undefined : rewrite(parsed.alias, state)
-
-  return state.applied ? { ...parsed, levels, alias } : undefined
-}
-
-// объединения с ровно одной переменной и остальными членами-формами: переменная → всё объединение (операция `expand`)
+// объединения с ровно одной переменной и остальными членами-формами: переменная → всё объединение (ход `expand`)
 const unionsOf = (parsed) => {
   const found = new Map()
   const walk = (type) => {
@@ -87,83 +145,157 @@ const unionsOf = (parsed) => {
   return found
 }
 
-// число вхождений и вид каждого (для выбора операций)
-const kinds = (parsed) => {
-  const found = []
-  const walk = (type) => {
+const apply = (parsed, state) => {
+  const levels = parsed.levels.map((level) => ({ ...level, params: level.params.map((param) => ({ ...param, type: rewrite(param.type, state) })) }))
+  const alias = parsed.alias === undefined ? undefined : rewrite(parsed.alias, state)
+
+  return { ...parsed, levels, alias }
+}
+
+// число мест семейства и вид места (для var)
+const sites = (parsed, family) => {
+  const kinds = []
+  const walkKinds = (type) => {
     if (type.k === 'var') {
-      found.push('var')
+      kinds.push('var')
     } else if (type.k === 'noinfer') {
-      found.push('noinfer')
-      walk(type.t)
+      kinds.push('noinfer')
+      walkKinds(type.t)
     } else if (type.k === 'union' || type.k === 'inter') {
-      type.ts.forEach(walk)
+      type.ts.forEach(walkKinds)
     } else if (type.k === 'ref') {
-      type.args.forEach(walk)
+      type.args.forEach(walkKinds)
     } else if (type.k === 'obj') {
-      type.props.forEach(walk)
+      type.props.forEach(walkKinds)
     } else if (type.k === 'arrow') {
-      type.params.forEach(walk)
-      walk(type.ret)
+      type.params.forEach(walkKinds)
+      walkKinds(type.ret)
     } else if (type.k === 'cond') {
-      walk(type.a)
-      walk(type.b)
+      walkKinds(type.a)
+      walkKinds(type.b)
     }
   }
 
-  parsed.levels.forEach((level) => level.params.forEach((param) => walk(param.type)))
+  if (family === 'var') {
+    parsed.levels.forEach((level) => level.params.forEach((param) => walkKinds(param.type)))
 
-  if (parsed.alias !== undefined) {
-    walk(parsed.alias)
+    if (parsed.alias !== undefined) {
+      walkKinds(parsed.alias)
+    }
+
+    return kinds
   }
 
-  return found
+  const state = { family, target: -1, n: 0, applied: false, unions: new Map() }
+
+  apply(parsed, state)
+
+  return Array.from({ length: state.n }, () => family)
 }
 
-const neighbours = (parsed) => kinds(parsed).flatMap((kind, target) => (kind === 'var' ? ['noinfer', 'unknown', 'expand'] : ['unwrap', 'unknown']).map((op) => ({ target, op })))
-  .map((move) => ({ move, parsed: mutate(parsed, move.target, move.op) })).filter((entry) => entry.parsed !== undefined)
+const lossy = (move) => move.op === 'unknown' || move.op === 'drop'
 
-const score = (rows, parsed) => rows.reduce((sum, row) => {
-  try {
-    return sum + (modelWith(row, parsed).accepts === row.truth ? 0 : 1)
-  } catch {
-    return sum + 1
+const neighbours = (parsed) => {
+  const result = []
+  const unions = unionsOf(parsed)
+
+  sites(parsed, 'var').forEach((kind, target) => (kind === 'var' ? ['noinfer', 'unknown', 'expand'] : ['unwrap', 'unknown']).forEach((op) => {
+    const state = { family: 'var', target, op, n: 0, applied: false, unions }
+    const mutated = apply(parsed, state)
+
+    if (state.applied) {
+      result.push({ move: { op, target }, parsed: mutated })
+    }
+  }))
+
+  for (const family of ['drop', 'merge']) {
+    sites(parsed, family).forEach((_, target) => {
+      const state = { family, target, op: family, n: 0, applied: false, unions }
+      const mutated = apply(parsed, state)
+
+      if (state.applied) {
+        result.push({ move: { op: family, target }, parsed: mutated })
+      }
+    })
   }
-}, 0)
+
+  // перенос обобщённого параметра на соседний уровень (место объявления)
+  parsed.levels.forEach((level, l) => level.generics.forEach((generic, g) => [-1, 1].forEach((direction) => {
+    const to = l + direction
+
+    if (to >= 0 && to < parsed.levels.length) {
+      const levels = parsed.levels.map((entry, index) => index === l ? { ...entry, generics: entry.generics.filter((_, i) => i !== g) } : index === to ? { ...entry, generics: [...entry.generics, generic] } : entry)
+
+      result.push({ move: { op: direction < 0 ? 'up' : 'down', target: `${l}:${generic.name}` }, parsed: { ...parsed, levels } })
+    }
+  })))
+
+  // ходы без потерь (обёртка, развёртка, объединение, слияние, перенос) раньше снимающих информацию (`unknown`, `drop`)
+  return result.sort((a, b) => Number(lossy(a.move)) - Number(lossy(b.move)))
+}
+
+// число расхождений модели с истиной; считает не дальше `limit` (досрочный выход)
+const score = (rows, parsed, limit = Infinity) => {
+  let sum = 0
+
+  for (const row of rows) {
+    try {
+      sum += modelWith(row, parsed).accepts === row.truth ? 0 : 1
+    } catch {
+      sum += 1
+    }
+
+    if (sum >= limit) {
+      return sum
+    }
+  }
+
+  return sum
+}
+
+const budgetArgument = argv.indexOf('--budget')
+const budget = budgetArgument === -1 ? 60000 : Number(argv[budgetArgument + 1])
 
 const search = (rows, parsed) => {
   let best = { parsed, score: score(rows, parsed), moves: [] }
   const start = best.score
+  let spent = 0
+  const improve = (candidate, moves) => {
+    spent += rows.length
 
-  // жадный спуск, затем пары из двух ходов, пока есть улучшение
+    const value = score(rows, candidate, best.score)
+
+    if (value < best.score) {
+      best = { parsed: candidate, score: value, moves }
+
+      return true
+    }
+
+    return false
+  }
+
+  // жадный спуск; когда одиночные ходы не помогают — пары ходов в пределах бюджета
   for (let step = 0; step < depth && best.score > 0; step++) {
     let improved = false
+    const firsts = neighbours(best.parsed)
 
-    for (const first of neighbours(best.parsed)) {
-      const value = score(rows, first.parsed)
-
-      if (value < best.score) {
-        best = { parsed: first.parsed, score: value, moves: [...best.moves, first.move] }
+    for (const first of firsts) {
+      if (improve(first.parsed, [...best.moves, first.move])) {
         improved = true
 
         break
       }
     }
 
-    if (!improved) {
-      for (const first of neighbours(best.parsed)) {
-        for (const second of neighbours(first.parsed)) {
-          const value = score(rows, second.parsed)
+    for (let a = 0; !improved && a < firsts.length && spent < budget; a++) {
+      for (const second of neighbours(firsts[a].parsed)) {
+        if (improve(second.parsed, [...best.moves, firsts[a].move, second.move])) {
+          improved = true
 
-          if (value < best.score) {
-            best = { parsed: second.parsed, score: value, moves: [...best.moves, first.move, second.move] }
-            improved = true
-
-            break
-          }
+          break
         }
 
-        if (improved) {
+        if (spent >= budget) {
           break
         }
       }
@@ -207,6 +339,8 @@ let stuck = 0
 let printed = 0
 const sizes = []
 const validated = []
+const operations = new Map()
+let lossless = 0
 
 for (const rows of defective) {
   const parsed = parsedOf(rows[0])
@@ -215,6 +349,8 @@ for (const rows of defective) {
   if (result.score === 0) {
     repaired++
     sizes.push(result.moves.length)
+    result.moves.forEach((move) => operations.set(move.op, (operations.get(move.op) ?? 0) + 1))
+    lossless += result.moves.some(lossy) ? 0 : 1
 
     const heldOut = validation.get(`${rows[0].source}\n${rows[0].declaration}`)
 
@@ -241,7 +377,8 @@ for (const rows of defective) {
   }
 }
 
-console.log(`\nсигнатур с дефектом: ${defective.length}; починено до нуля: ${repaired}; улучшено: ${partial}; без улучшения: ${stuck}; ходов у починенных: ${sizes.join(',') || '—'}`)
+console.log(`\nходы починенных: ${Array.from(operations, ([op, count]) => `${op} ${count}`).join(', ')}`)
+console.log(`сигнатур с дефектом: ${defective.length}; починено до нуля: ${repaired} (без снятия информации: ${lossless}); улучшено: ${partial}; без улучшения: ${stuck}; ходов у починенных: ${sizes.join(',') || '—'}`)
 
 if (validated.length > 0) {
   console.log(`на новых выборках (расхождений после починки / до неё, из выборок): ${validated.map(([wrong, total, before]) => `${wrong}/${before} из ${total}`).join('; ')}`)
