@@ -11,6 +11,7 @@ const value = (flag, fallback) => argv.includes(flag) ? Number(argv[argv.indexOf
 const maxDepth = value('--depth', 5)
 const minLeaf = value('--leaf', 6)
 const compiler = argv.includes('--compiler')
+const target = argv.includes('--decl') ? 'decl' : 'noinfer'
 
 const signatures = (file) => {
   const seen = new Map()
@@ -80,6 +81,35 @@ const sitesOf = (row) => {
   const base = (level) => ({ level, depth: 0, polarity: 1, inResult: false, noInfer: false, parent: 'top', sibArrow: false, sibVars: 0, sibForm: false, sibNoInfer: false, size: 1 })
 
   parsed.levels.forEach((level, index) => level.params.forEach((param) => walk(param.type === undefined ? param : (param.name === '$' && parsed.alias !== undefined ? parsed.alias : param.type), base(index))))
+
+  if (target === 'decl') {
+    // решение «на каком уровне объявлена переменная» — по одной записи на переменную
+    return Array.from(declared, ([name, decl]) => {
+      const own = sites.filter((site) => site.name === name)
+      const levels = own.map((site) => site.context.level)
+      const first = Math.min(...levels, 99)
+      const last = Math.max(...levels, -1)
+      const where = decl.level < first ? 'раньше первого' : decl.level === first ? 'на первом' : 'позже первого'
+
+      return {
+        label: own.length === 0 ? 'не используется' : where,
+        features: {
+          вхождений: String(cap(own.length, 5)),
+          уровней_использования: String(cap(new Set(levels).size, 3)),
+          есть_граница: String(decl.bound),
+          в_результате: String(own.some((site) => site.context.inResult)),
+          минус: String(own.some((site) => site.context.polarity < 0)),
+          плюс: String(own.some((site) => site.context.polarity > 0)),
+          в_NoInfer: String(own.some((site) => site.context.noInfer)),
+          родитель_первого: own[0]?.context.parent ?? '-',
+          первый_уровень: String(cap(first === 99 ? 0 : first, 3)),
+          уровень_объявления: String(cap(decl.level, 3)),
+          в_объединении: String(own.some((site) => site.context.parent === 'union')),
+          в_пересечении: String(own.some((site) => site.context.parent === 'inter')),
+        },
+      }
+    })
+  }
 
   return sites.map((site) => {
     const decl = declared.get(site.name)
