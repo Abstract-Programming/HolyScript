@@ -775,7 +775,32 @@ export const parsedOf = (row) => parseDeclaration(row.declaration, row.levels.le
 export const model = (row) => modelWith(row, parsedOf(row))
 
 // то же по готовому разбору (поиск мутирует разбор, не печатая текст)
-export const modelWith = (row, parsed) => {
+// имя без объявления (сломанная печать компилятора): tsc даёт тип ошибки, он совместим со всем — целиком заменяем содержащий его тип на `unknown`
+const undeclaredFree = (parsed) => {
+  const declared = new Set([...parsed.levels.flatMap((level) => level.generics.map((generic) => generic.name)), ...(parsed.aliasGenerics ?? []).map((generic) => generic.name ?? generic)])
+  const has = (type) => {
+    switch (type.k) {
+      case 'var': return !declared.has(type.n)
+      case 'noinfer': return has(type.t)
+      case 'union': case 'inter': return type.ts.some(has)
+      case 'ref': return type.args.some(has)
+      case 'obj': return Array.from(type.props.values()).some(has)
+      case 'arrow': return type.params.some(has) || has(type.ret)
+      case 'cond': return has(type.a) || has(type.b)
+      default: return false
+    }
+  }
+  const clean = (type) => has(type) ? { k: 'atom', n: 'unknown' } : type
+
+  return {
+    ...parsed,
+    levels: parsed.levels.map((level) => ({ ...level, params: level.params.map((param) => ({ ...param, type: clean(param.type) })) })),
+    alias: parsed.alias === undefined ? undefined : parsed.alias.k === 'obj' ? { ...parsed.alias, props: new Map(Array.from(parsed.alias.props, ([name, prop]) => [name, clean(prop)])) } : parsed.alias,
+  }
+}
+
+export const modelWith = (row, original) => {
+  const parsed = undeclaredFree(original)
   const { levels, alias, aliasGenerics } = parsed
   const types = Object.fromEntries(Object.entries(row.types).map(([name, text]) => [name, parseType(text)]))
   let fixed = new Map()
