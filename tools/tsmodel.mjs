@@ -247,6 +247,7 @@ const parser = (text) => {
   return { parseType, parseGenerics, peek, next, expect, parseParams, done: () => at >= tokens.length, parseObject }
 }
 
+export const showType = (type) => showT(type)
 export const parseType = (text) => parser(text).parseType()
 
 // объявление: `export type $RA<…> = {…}` (необязательно) и `declare const $Ra: [<…>]($: $RA<…>) => … => …`
@@ -769,8 +770,13 @@ const covariant = (info, inference, bound) => {
 const contravariant = (info) => info.contra.reduce((s, t) => assignable(t, s) ? t : s)
 
 // ---------- вердикт ----------
-export const model = (row) => {
-  const { levels, alias, aliasGenerics } = parseDeclaration(row.declaration, row.levels.length + (row.globals.length > 0 ? 1 : 0))
+export const parsedOf = (row) => parseDeclaration(row.declaration, row.levels.length + (row.globals.length > 0 ? 1 : 0))
+
+export const model = (row) => modelWith(row, parsedOf(row))
+
+// то же по готовому разбору (поиск мутирует разбор, не печатая текст)
+export const modelWith = (row, parsed) => {
+  const { levels, alias, aliasGenerics } = parsed
   const types = Object.fromEntries(Object.entries(row.types).map(([name, text]) => [name, parseType(text)]))
   let fixed = new Map()
   let index = 0
@@ -810,4 +816,19 @@ export const model = (row) => {
   void aliasGenerics
 
   return { accepts: true }
+}
+
+const showT = (type) => {
+  switch (type.k) {
+    case 'atom': return type.n
+    case 'var': return type.n
+    case 'noinfer': return `NoInfer<${showT(type.t)}>`
+    case 'union': return type.ts.every((member) => member.k === 'atom' && (member.n === 'true' || member.n === 'false')) && type.ts.length === 2 ? 'boolean' : type.ts.map((member) => member.k === 'arrow' || member.k === 'cond' ? `(${showT(member)})` : showT(member)).join(' | ')
+    case 'inter': return type.ts.map((member) => member.k === 'union' || member.k === 'arrow' || member.k === 'cond' ? `(${showT(member)})` : showT(member)).join(' & ')
+    case 'ref': return `${type.n}<${type.args.map(showT).join(', ')}>`
+    case 'obj': return `{ ${Array.from(type.props, ([name, prop]) => `${name}: ${showT(prop)}`).join('; ')} }`
+    case 'arrow': return `(${type.params.map((param, i) => `p${i}: ${showT(param)}`).join(', ')}) => ${showT(type.ret)}`
+    case 'cond': return `${showT(type.check)} extends ${showT(type.ext)} ? ${showT(type.a)} : ${showT(type.b)}`
+    default: return '?'
+  }
 }
