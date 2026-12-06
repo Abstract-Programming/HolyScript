@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals, nest, wide, ctl } (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`, `for (const q of c) { x = q }`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest, wide, ctl, ret } (`ret`: в одном месте две лямбды — первая возвращает `let`, вторая присваивает ему свой параметр: пара, на которой работают места `NoInfer` результата колбэка, смешанного параметра и параметра колбэка получателя, журнал 1.67) (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`, `for (const q of c) { x = q }`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,7 +8,7 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), ctl: argv.includes('--ctl'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), ctl: argv.includes('--ctl'), ret: argv.includes('--ret'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
   const wide = options.wide === true
@@ -78,13 +78,14 @@ export const generate = ({ chance, pick, random }, options) => {
       const callbackName = names.includes('e') ? 'k' : 'e'
       const receiver = pick(receivers)
       // `shapes`: несколько лямбд в одном месте и `return` значения из колбэка (дыры 16 и 18)
-      const lambdas = options.shapes === true && chance(0.4) ? 2 : 1
+      const paired = options.ret === true && withLet && names.includes('x') && chance(0.5)
+      const lambdas = paired || (options.shapes === true && chance(0.4)) ? 2 : 1
 
       for (let lambda = 0; lambda < lambdas; lambda++) {
         names.push(callbackName)
 
         // `x = e` в теле колбэка: параметр глубже `let` — невидимый вход соединения (его граница, дыра 8); арность члена `let` одна
-        const assigned = withLet && options.shapes === true && chance(0.3)
+        const assigned = paired ? lambda === 1 : withLet && options.shapes === true && chance(0.3)
 
         arity.set(callbackName, assigned ? arity.get('x') : chance(0.2) ? 2 : 1)
         // async-колбэк: `await` внутри допустим и не делает async внешнюю стрелку
@@ -97,7 +98,7 @@ export const generate = ({ chance, pick, random }, options) => {
         allowAwait = withAsync
 
         // тело колбэка: вызов или возврат значения/вызова; возвращать `await` нельзя вне async (вызов без него)
-        const returned = !assigned && options.shapes === true && chance(0.4) ? (chance(0.5) ? pick(names) : inner) : undefined
+        const returned = paired && lambda === 0 ? (chance(0.7) ? 'x' : `${pick(names.filter((name) => name !== callbackName && arity.get(name) === 1)) ?? 'x'}(x)`) : !assigned && options.shapes === true && chance(0.4) ? (chance(0.5) ? pick(names) : inner) : undefined
 
         // вложенный колбэк в теле колбэка: другой получатель, свой параметр (глубина 2)
         const second = options.nest === true && !assigned && !asyncCallback && returned === undefined ? receivers.find((other) => other !== receiver && !new RegExp(`\\b${other}\\b`).test(inner)) : undefined

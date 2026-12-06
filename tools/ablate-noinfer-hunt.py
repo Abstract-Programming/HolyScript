@@ -11,10 +11,11 @@ sites={
  'callbackParam':("isCallbackParameter(value.source) ? noInfer(memberText(slot, voidTolerant(value), true)) : memberText(slot, voidTolerant(value), true)","memberText(slot, voidTolerant(value), true)"),
  'openDerived':("? noInfer(label(key)) : label(key)))","? label(key) : label(key)))"),
 }
-HUNT='node tools/hunt.mjs 150 %s --let --cb --shapes --locals --nest --ctl --wide --jobs 2 --samples 60 | tail -2'
+HUNT='node tools/hunt.mjs 150 %s --let --cb --shapes --locals --nest --ctl --wide --ret --jobs 2 --samples 60 | tail -2'
 import sys
-for seed in (4200,):
-    for name,(a,b) in sites.items():
+sites['baseline']=("? noInfer(label(key)) : label(key)))","? noInfer(label(key)) : label(key)))")
+for seed in (4400,):
+    for name,(a,b) in ([('baseline',sites['baseline'])]+[(k,v) for k,v in sites.items() if k in ('mixed','result','receiver','callbackParam','openDerived')]):
         assert orig.count(a)==1,(name,orig.count(a))
         open(base+'src/reference/reference.ts','w').write(orig.replace(a,b))
         subprocess.run('node tools/dev.mjs snapshot tmp',shell=True,cwd=base,capture_output=True)

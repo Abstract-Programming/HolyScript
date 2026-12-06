@@ -834,5 +834,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole48",
+    "note": "дыра 48: voidFree над union распределяется по членам; сирота-переменная без вхождений не объявляется",
+    "program": "const a = (b) => (c) => (d, e) => {\n  let x = g\n  e((k) => {\n    x = k\n  })\n  e((k) => { return x })\n  return x\n}",
+    "expected": {
+      "truth": 109,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 96
+    }
   }
 ]

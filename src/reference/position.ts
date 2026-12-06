@@ -59,6 +59,11 @@ export const show = (pos: Pos, name: (key: string) => string): string => {
   }
 
   if (pos.kind === 'voidFree') {
+    // объединение: `void` одного члена снимает требование только с него, поэтому условный тип — на каждом члене (дыра 48: `$1 | $3 extends void`, `$3` = `void`, большего от `$2` не требует)
+    if (pos.of.kind === 'union' && pos.of.items.length > 1) {
+      return `(${pos.of.items.map((item) => show(voidFree(item), name)).join(' | ')})`
+    }
+
     const text = show(pos.of, name)
 
     return `(${text} extends void ? unknown : NoInfer<${text}>)`

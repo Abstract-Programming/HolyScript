@@ -1606,7 +1606,23 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
 
   // generic значения объявляется на стрелке, в параметрах которой он упомянут первым
   const levelOf = (key: string) => Math.max(0, levelParams.findIndex((params) => params.some((param) => variablesOf(param.type).includes(key))))
-  const arrowKeys = allKeys.filter((key) => !mentioned.has(key))
+  // переменная, которой нет ни в одном параметре и ни в одной границе используемой переменной, не объявляется (иначе сирота с границей на переменную позднего уровня, дыра 48)
+  const usedKeys = new Set([...levelParams.flatMap((params) => params.flatMap((param) => variablesOf(param.type))), ...(resultPos === undefined ? [] : variablesOf(resultPos))])
+
+  for (let changed = true; changed;) {
+    changed = false
+
+    for (const key of Array.from(usedKeys)) {
+      printed(key).limit.flatMap(variablesOf).forEach((name) => {
+        if (!usedKeys.has(name)) {
+          usedKeys.add(name)
+          changed = true
+        }
+      })
+    }
+  }
+
+  const arrowKeys = allKeys.filter((key) => !mentioned.has(key) && usedKeys.has(key))
 
   // нумерация переменных — по порядку первого появления в теле (псевдоним, затем параметры стрелок); только в границах — после, в порядке появления
   const numbering = new Map<string, number>()
