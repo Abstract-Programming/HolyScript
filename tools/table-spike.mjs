@@ -3,7 +3,7 @@
 // Дерево решений обучается на сигнатурах одной выгрузки и проверяется на сигнатурах другой (`JUDGE_ROWS`). Использование:
 //   node tools/table-spike.mjs обучение.jsonl проверка.jsonl [--depth N] [--leaf N] [--compiler]
 import { readFileSync } from 'node:fs'
-import { parsedOf } from './tsmodel.mjs'
+import { parsedOf, modelWith } from './tsmodel.mjs'
 
 const argv = process.argv.slice(2)
 const files = argv.filter((arg) => arg.endsWith('.jsonl'))
@@ -11,9 +11,11 @@ const value = (flag, fallback) => argv.includes(flag) ? Number(argv[argv.indexOf
 const maxDepth = value('--depth', 5)
 const minLeaf = value('--leaf', 6)
 const compiler = argv.includes('--compiler')
+const forced = argv.includes('--forced') // метки из модели: вынужденно ли текущее решение (переключение ухудшает согласие с tsc)
 const target = argv.includes('--decl') ? 'decl' : 'noinfer'
 
 const crossed = argv.includes('--cross') // обучение по эталону, проверка по компилятору
+const allRows = new Map()
 const signatures = (file, useCompiler = compiler) => {
   const seen = new Map()
 
@@ -24,12 +26,80 @@ const signatures = (file, useCompiler = compiler) => {
     if (!seen.has(row.declaration)) {
       seen.set(row.declaration, row)
     }
+
+    allRows.set(row.declaration, [...(allRows.get(row.declaration) ?? []), row])
   }
 
   return Array.from(seen.values())
 }
 
 const cap = (n, limit) => Math.min(n, limit)
+
+// переключатель обёртки `NoInfer` на i-м вхождении переменной (порядок обхода — как в `sitesOf`)
+const toggled = (parsed, target) => {
+  let n = 0
+  let hit = false
+  const walk = (type) => {
+    switch (type.k) {
+      case 'var': {
+        const index = n++
+
+        if (index === target) {
+          hit = true
+
+          return { k: 'noinfer', t: type }
+        }
+
+        return type
+      }
+
+      case 'noinfer': {
+        if (type.t.k === 'var') {
+          const index = n++
+
+          if (index === target) {
+            hit = true
+
+            return type.t
+          }
+
+          return type
+        }
+
+        return { ...type, t: walk(type.t) }
+      }
+
+      case 'union': case 'inter': return { ...type, ts: type.ts.map(walk) }
+      case 'ref': return { ...type, args: type.args.map(walk) }
+      case 'obj': return { ...type, props: new Map(Array.from(type.props, ([name, prop]) => [name, walk(prop)])) }
+      case 'arrow': return { ...type, params: type.params.map(walk), ret: walk(type.ret) }
+      case 'cond': return { ...type, a: walk(type.a), b: walk(type.b) }
+      default: return type
+    }
+  }
+  const aliasHere = parsed.alias !== undefined
+  let alias = parsed.alias
+  // порядок как в sitesOf: параметр `$` заменяется псевдонимом на своём месте
+  const levels = parsed.levels.map((level) => ({ ...level, params: level.params.map((param) => {
+    if (param.name === '$' && aliasHere) {
+      alias = walk(parsed.alias)
+
+      return param
+    }
+
+    return { ...param, type: walk(param.type) }
+  }) }))
+
+  return hit ? { ...parsed, levels, alias } : undefined
+}
+
+const mismatches = (rows, parsed) => rows.slice(0, value('--rows', 12)).reduce((sum, row) => {
+  try {
+    return sum + (modelWith(row, parsed).accepts === row.truth ? 0 : 1)
+  } catch {
+    return sum + 1
+  }
+}, 0)
 
 // вхождения переменных одной сигнатуры с признаками и меткой
 const sitesOf = (row) => {
@@ -112,12 +182,23 @@ const sitesOf = (row) => {
     })
   }
 
-  return sites.map((site) => {
+  const baseline0 = forced ? mismatches(allRows.get(row.declaration), parsed) : 0
+
+  return sites.map((site, siteIndex) => {
     const decl = declared.get(site.name)
     const relation = decl === undefined ? 'нет' : decl.level < site.context.level ? 'раньше' : decl.level === site.context.level ? 'тот же' : 'позже'
 
     return {
-      label: site.context.noInfer ? 'NoInfer' : 'голая',
+      label: forced ? (() => {
+        const current = site.context.noInfer ? 'NoInfer' : 'голая'
+        const variant = toggled(parsed, siteIndex)
+
+        if (variant === undefined) {
+          return 'не переключается'
+        }
+
+        return mismatches(allRows.get(row.declaration), variant) > baseline0 ? current : 'свободно'
+      })() : (site.context.noInfer ? 'NoInfer' : 'голая'),
       features: {
         относительный_уровень: relation,
         родитель: site.context.parent,
@@ -138,7 +219,7 @@ const sitesOf = (row) => {
   })
 }
 
-const gather = (file, useCompiler) => signatures(file, useCompiler).flatMap((row) => { try { return sitesOf(row) } catch { return [] } })
+const gather = (file, useCompiler) => signatures(file, useCompiler).slice(0, value('--sigs', 100000)).flatMap((row) => { try { return sitesOf(row) } catch { return [] } })
 const train = gather(files[0], false)
 const test = gather(files[1], compiler || crossed)
 const count = (items) => items.reduce((map, item) => map.set(item.label, (map.get(item.label) ?? 0) + 1), new Map())
@@ -201,6 +282,7 @@ const accuracy = (tree, items) => items.filter((item) => predict(tree, item.feat
 const tree = build(train, maxDepth, new Set())
 const baseline = (items) => (count(items).get(majority(train)) ?? 0) / Math.max(1, items.length)
 
+console.log(`метки обучения: ${Array.from(count(train), ([k, n]) => `${k} ${n}`).join(", ")}`)
 console.log(`вхождений: обучение ${train.length} (NoInfer ${count(train).get('NoInfer') ?? 0}), проверка ${test.length} (NoInfer ${count(test).get('NoInfer') ?? 0})`)
 console.log(`доля большинства (${majority(train)}): обучение ${(100 * baseline(train)).toFixed(2)}%, проверка ${(100 * baseline(test)).toFixed(2)}%`)
 console.log(`дерево: обучение ${(100 * accuracy(tree, train)).toFixed(2)}%, проверка ${(100 * accuracy(tree, test)).toFixed(2)}%`)
