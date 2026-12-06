@@ -309,6 +309,106 @@ const search = (rows, parsed) => {
   return { ...best, start }
 }
 
+// потеря информации: `unknown` и выброшенные члены считаются дорого, обёртки `NoInfer` — как усложнение; чем меньше, тем точнее и проще печать
+const shape = (parsed) => {
+  const found = { unknown: 0, members: 0, noinfer: 0 }
+  const walk = (type) => {
+    if (type.k === 'atom' && type.n === 'unknown') {
+      found.unknown++
+    } else if (type.k === 'union' || type.k === 'inter') {
+      found.members += type.ts.length
+      type.ts.forEach(walk)
+    } else if (type.k === 'noinfer') {
+      found.noinfer++
+      walk(type.t)
+    } else if (type.k === 'ref') {
+      type.args.forEach(walk)
+    } else if (type.k === 'obj') {
+      type.props.forEach(walk)
+    } else if (type.k === 'arrow') {
+      type.params.forEach(walk)
+      walk(type.ret)
+    } else if (type.k === 'cond') {
+      walk(type.a)
+      walk(type.b)
+    }
+  }
+
+  parsed.levels.forEach((level) => level.params.forEach((param) => walk(param.type)))
+
+  if (parsed.alias !== undefined) {
+    walk(parsed.alias)
+  }
+
+  return found
+}
+
+const loss = (parsed, origin) => {
+  const now = shape(parsed)
+  const was = shape(origin)
+
+  return 4 * Math.max(0, now.unknown - was.unknown) + 4 * Math.max(0, was.members - now.members) + Math.max(0, now.noinfer - was.noinfer)
+}
+
+// отполировать починку: (1) выкинуть лишние ходы повторным проигрыванием подмножеств; (2) спуск по одиночным ходам, пока цена падает при нуле расхождений
+const polish = (rows, origin, found) => {
+  let best = { parsed: found.parsed, moves: found.moves, loss: loss(found.parsed, origin) }
+  const replay = (moves) => {
+    let current = origin
+
+    for (const move of moves) {
+      const hit = neighbours(current).find((entry) => entry.move.op === move.op && String(entry.move.target) === String(move.target))
+
+      if (hit === undefined) {
+        return undefined
+      }
+
+      current = hit.parsed
+    }
+
+    return current
+  }
+
+  const count = found.moves.length
+
+  for (let mask = 0; mask < (1 << count) - 1; mask++) {
+    const moves = found.moves.filter((_, i) => (mask >> i) & 1)
+    const candidate = replay(moves)
+
+    if (candidate !== undefined && score(rows, candidate, 1) === 0) {
+      const cost = loss(candidate, origin)
+
+      if (cost < best.loss || (cost === best.loss && moves.length < best.moves.length)) {
+        best = { parsed: candidate, moves, loss: cost }
+      }
+    }
+  }
+
+  let changed = true
+  let descents = 0
+
+  while (changed) {
+    changed = false
+
+    for (const entry of neighbours(best.parsed)) {
+      const cost = loss(entry.parsed, origin)
+
+      if (cost < best.loss && score(rows, entry.parsed, 1) === 0) {
+        best = { parsed: entry.parsed, moves: [...best.moves, entry.move], loss: cost }
+        changed = true
+        descents++
+
+        break
+      }
+    }
+  }
+
+  // неподвижная точка: ни один одиночный ход не уменьшает цену при нуле расхождений
+  const fixed = neighbours(best.parsed).every((entry) => loss(entry.parsed, origin) >= best.loss || score(rows, entry.parsed, 1) > 0)
+
+  return { ...best, score: 0, start: found.start, before: loss(found.parsed, origin), movesBefore: found.moves.length, descents, fixed }
+}
+
 const load = (list) => {
   const result = new Map()
 
@@ -341,10 +441,22 @@ const sizes = []
 const validated = []
 const operations = new Map()
 let lossless = 0
+let polished = 0
+let fixedPoints = 0
+let lossBefore = 0
+let lossAfter = 0
 
 for (const rows of defective) {
   const parsed = parsedOf(rows[0])
-  const result = search(rows, parsed)
+  let result = search(rows, parsed)
+
+  if (result.score === 0) {
+    result = polish(rows, parsed, result)
+    polished += result.loss < result.before || result.moves.length < result.movesBefore ? 1 : 0
+    fixedPoints += result.fixed ? 1 : 0
+    lossBefore += result.before
+    lossAfter += result.loss
+  }
 
   if (result.score === 0) {
     repaired++
@@ -379,6 +491,8 @@ for (const rows of defective) {
 
 console.log(`\nходы починенных: ${Array.from(operations, ([op, count]) => `${op} ${count}`).join(', ')}`)
 console.log(`сигнатур с дефектом: ${defective.length}; починено до нуля: ${repaired} (без снятия информации: ${lossless}); улучшено: ${partial}; без улучшения: ${stuck}; ходов у починенных: ${sizes.join(',') || '—'}`)
+
+console.log(`полировка: цена потерь ${lossBefore} → ${lossAfter} (улучшено сигнатур: ${polished}); неподвижных точек: ${fixedPoints} из ${repaired}`)
 
 if (validated.length > 0) {
   console.log(`на новых выборках (расхождений после починки / до неё, из выборок): ${validated.map(([wrong, total, before]) => `${wrong}/${before} из ${total}`).join('; ')}`)
