@@ -197,3 +197,20 @@ export const substituteResults = (pos: Pos, map: ReadonlyMap<string, Pos>, inRes
 
   return pos
 }
+
+/** Дыра 49: параметр стрелки на уровне входа, чья переменная больше нигде не встречается (положительная позиция без нижней границы), сворачивается в `never` (simple-sub); вложенные стрелки не затрагиваются */
+export const neverParameters = (pos: Pos, keys: ReadonlySet<string>): Pos => {
+  if (pos.kind === 'arrow') {
+    return arrow(pos.params.map((param) => ({ name: param.name, type: param.type.kind === 'var' && keys.has(param.type.key) ? atom('never') : param.type })), pos.result)
+  }
+
+  if (pos.kind === 'inter') {
+    return inter(pos.items.map((item) => neverParameters(item, keys))) as Pos
+  }
+
+  if (pos.kind === 'noInfer') {
+    return noInfer(neverParameters(pos.of, keys))
+  }
+
+  return pos
+}

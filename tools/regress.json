@@ -846,5 +846,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 96
     }
+  },
+  {
+    "name": "hole49",
+    "note": "дыра 49: слот, в который текут лишь параметры неиспользуемой лямбды, — never, а не переменная-сирота",
+    "program": "const a = (b) => (c) => (d, e) => {\n  let x = e\n  b(e(c))\n  const m = (n) => {\n    x(n)\n  }\n  d(e)\n}",
+    "expected": {
+      "truth": 111,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 6
+    }
   }
 ]

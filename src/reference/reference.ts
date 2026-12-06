@@ -1,6 +1,6 @@
 import type { Term } from '../terms.ts'
 import type { Type, TypeVar } from '../types.ts'
-import { atom, arrow as arrowPos, ctor, inter, isClosed, noInfer, show, singleVarUnions, substituteResults, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
+import { atom, arrow as arrowPos, neverParameters, ctor, inter, isClosed, noInfer, show, singleVarUnions, substituteResults, union as unite, unique, variable, variablesOf, voidFree } from './position.ts'
 import type { Pos } from './position.ts'
 
 // MODULE Reference signatures
@@ -1573,7 +1573,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   rawParams.forEach((params) => params.forEach((param) => singleVarUnions(param.type, slotUnions)))
   alias.forEach((entry) => singleVarUnions(entry.type, slotUnions))
 
-  const levelParams = rawParams.map((params) => params.map((param) => ({ name: param.name, type: slotUnions.size > 0 ? substituteResults(param.type, slotUnions) : param.type })))
+  let levelParams = rawParams.map((params) => params.map((param) => ({ name: param.name, type: slotUnions.size > 0 ? substituteResults(param.type, slotUnions) : param.type })))
 
   if (!inFragment) {
     return out('emit')
@@ -1599,6 +1599,40 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
       })
     }
   }
+
+  // переменная параметра входной стрелки, не встречающаяся больше нигде (ни в параметрах, ни в результате, ни в границах), — `never` (дыра 49)
+  const occurrences = new Map<string, number>()
+  const countIn = (pos: Pos) => variablesOf(pos).forEach((key) => occurrences.set(key, (occurrences.get(key) ?? 0) + 1))
+
+  alias.forEach((entry) => countIn(entry.type))
+  levelParams.forEach((params) => params.forEach((param) => countIn(param.type)))
+  resultPos !== undefined && countIn(resultPos)
+  names.forEach((key) => printed(key).limit.forEach(countIn))
+
+  // слот, в который текут только параметры никуда не передаваемых лямбд (они лишь проверяются): ничьего значения у него нет, переменная — сирота
+  const unfedKeys = new Set<string>()
+  const fedKeys = new Set<string>()
+
+  // параметр лямбды, которая никуда не передаётся и не возвращается: возвращаемая лямбда печатает свой тип, её параметры остаются значениями
+  const unreturnedParameter = (source: Source): boolean => {
+    if (source.parent !== undefined) {
+      return unreturnedParameter(source.parent.source)
+    }
+
+    const callback = callbacks.find((candidate) => candidate.params.some(({ variable }) => `c:${variable.id}` === source.key))
+
+    return callback !== undefined && !passedToCall(callback) && !reachesResult.has(callback.variable.id)
+  }
+
+  everyone.forEach((value) => value.dests.forEach((slot) => (unreturnedParameter(value.source) ? unfedKeys : fedKeys).add(slotLabel(slot))))
+
+  const loneKeys = new Set(Array.from(occurrences).filter(([key, count]) => count === 1 && unfedKeys.has(key) && !fedKeys.has(key)).map(([key]) => key))
+
+  if (loneKeys.size > 0) {
+    levelParams = levelParams.map((params) => params.map((param) => ({ name: param.name, type: neverParameters(param.type, loneKeys) })))
+    alias.forEach((entry) => void (entry.type = neverParameters(entry.type, loneKeys)))
+  }
+
   const genericVars = (generic: Generic) => [generic.key, ...generic.limit.flatMap(variablesOf)]
 
   const allKeys = Array.from(names)
