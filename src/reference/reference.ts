@@ -968,7 +968,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
 
       mixed.forEach((value) => parts.push(noInfer(label(mixedKey(value)))))
 
-      unique(members.flatMap((value) => inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
+      unique(members.flatMap((value) => value.shape !== undefined ? [noInfer(label(resultKey(value.shape)))] : inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
 
       if (others.length > 0 || lambdaInside) {
         const text = slotText(sink)

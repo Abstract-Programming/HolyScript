@@ -870,5 +870,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole50",
+    "note": "дыра 50: результат вызова, текущий в обычное место и в результат колбэка, входит в результат своей переменной результата, а не переменной соседнего места",
+    "program": "const a = (b) => {\n  let x = g\n  g((e) => { return x(b) })\n  b(x(b))\n}",
+    "expected": {
+      "truth": 62,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 3,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 58
+    }
   }
 ]
