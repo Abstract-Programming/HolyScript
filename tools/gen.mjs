@@ -1,5 +1,5 @@
 // Генератор случайных программ из фрагмента эталона: общий для fuzz.mjs (сравнение с компилятором) и hunt.mjs (сравнение с судьёй).
-// Опции: { let, cb, async, shapes, locals, nest, wide, ctl, ret } (`ret`: в одном месте две лямбды — первая возвращает `let`, вторая присваивает ему свой параметр: пара, на которой работают места `NoInfer` результата колбэка, смешанного параметра и параметра колбэка получателя, журнал 1.67) (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`, `for (const q of c) { x = q }`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
+// Опции: { let, cb, async, shapes, locals, nest, wide, ctl, ret, join } (`ret`: в одном месте две лямбды — первая возвращает `let`, вторая присваивает ему свой параметр: пара, на которой работают места `NoInfer` результата колбэка, смешанного параметра и параметра колбэка получателя, журнал 1.67) (`ctl`: `if/else` с присваиваниями, ранний `return` в ветке, `const y = вызов` с использованием, `while`, `for (const q of c) { x = q }`) (`wide`: до 4 уровней и 5 параметров, арность 3, вложенность вызовов 2, до 8 операторов, присваивания под `if`) — как флаги fuzz.mjs (`--shapes` включает `--cb`); тот же seed даёт те же программы.
 
 export const makeRandom = (seed) => {
   let state = Number(seed) >>> 0
@@ -8,7 +8,7 @@ export const makeRandom = (seed) => {
   return { chance: (p) => random() < p, pick: (items) => items[Math.floor(random() * items.length)], random }
 }
 
-export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), ctl: argv.includes('--ctl'), ret: argv.includes('--ret'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
+export const optionsOf = (argv) => ({ async: argv.includes('--async'), cb: argv.includes('--cb') || argv.includes('--shapes'), let: argv.includes('--let'), locals: argv.includes('--locals'), ctl: argv.includes('--ctl'), ret: argv.includes('--ret'), join: argv.includes('--join'), nest: argv.includes('--nest'), wide: argv.includes('--wide'), shapes: argv.includes('--shapes') })
 
 export const generate = ({ chance, pick, random }, options) => {
   const wide = options.wide === true
@@ -214,6 +214,20 @@ export const generate = ({ chance, pick, random }, options) => {
     // `ctl`: `if (…) { x = m } else { x = n }`
     if (options.ctl === true && chance(0.4)) {
       statements.splice(1 + Math.floor(random() * statements.length), 0, `if (${pick(names.filter((name) => name !== 'x'))}) {\n    x = ${pick(members)}\n  } else {\n    x = ${pick(members)}\n  }`)
+    }
+
+    // `join`: соединение двух функций и вызов результата внутри колбэка-возврата рядом со вторым возвращающим колбэком (дыра 29, `modeOf.fedByOthers`):
+    // `let x = m; x = n; r((e) => { return x(a) }); r((k) => { return b })`
+    const receivers = plainNames.filter((name) => name !== 'x' && arity.get(name) === 1)
+
+    if (options.join === true && members.length >= 2 && receivers.length > 0 && !names.includes('e') && !names.includes('k')) {
+      const [first, second] = [pick(members), pick(members)]
+      const receiver = pick(receivers)
+
+      statements.splice(1, 0, `x = ${second === first ? pick(members.filter((name) => name !== first).concat(first)) : second}`)
+      const args = Array.from({ length: arity.get('x') }, () => pick(plainNames.filter((name) => name !== 'x'))).join(', ')
+
+      statements.splice(2, 0, `${receiver}((e) => { return x(${args}) })`, `${receiver}((k) => { return ${pick(plainNames)} })`)
     }
 
     for (let n = Math.floor(random() * 3); n > 0; n--) {
