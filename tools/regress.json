@@ -858,5 +858,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 6
     }
+  },
+  {
+    "name": "hole29",
+    "note": "",
+    "program": "const a = (i, g, h, j, b) => {\n  let x = i\n  x = g\n  h((e) => { return x(j) })\n  h((e) => { return b })\n}",
+    "expected": {
+      "truth": 64,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
