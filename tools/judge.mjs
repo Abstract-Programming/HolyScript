@@ -328,7 +328,12 @@ const annotateLets = (body, types = new Map()) => {
   }).join('\n')
 }
 
-export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true, outputs = false) => {
+export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true, outputs = false, forced = undefined, samplesOnly = false) => {
+  // `forced` — готовые входы (массив `{ имя: тип }`) вместо случайных: проверка конкретных входов по tsc (журнал 1.69)
+  if (forced !== undefined) {
+    count = forced.length
+  }
+
   const { levels, body, params, globals, arities, isAsync } = parseProgram(source)
   let raw
   const compiled = compileSourceCode(source, { debug: false, onRawGraph: (graph) => { raw = graph } })
@@ -463,7 +468,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     sampledPlain = []
     loose = looseMode && n % 2 === 1
 
-    const types = new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
+    const types = forced !== undefined ? new Map(Object.entries(forced[n])) : new Map([...params, ...globals].map((name) => [name, typeOf(name)]))
 
     lines.push('{')
     lines.push(...globals.map((name) => `const ${name} = null as unknown as ${types.get(name)}`))
@@ -500,6 +505,11 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     regions.push({ truthStart, truthEnd, compilerLine, referenceLine, extraLine: lines.length, outputLine })
     samples.push(types)
     lines.push('}')
+  }
+
+  // только входы (без tsc): для поиска различающих входов моделью (журнал 1.69)
+  if (samplesOnly) {
+    return samples.map((types) => Object.fromEntries(types))
   }
 
   // отладка: JUDGE_DUMP=файл — записать проверяемый TS-файл
