@@ -344,7 +344,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return { unsupported: true }
   }
 
-  // `extra` может быть функцией от печати эталона: вариант печати для сравнения с истиной tsc на тех же входах
+  // `extra` — вариант печати для сравнения с истиной tsc на тех же входах: функция от печати эталона, строка заголовка или `{ declaration }` (готовое объявление `$Xa`)
   if (typeof extra === 'function') {
     extra = extra(reference)
   }
@@ -456,7 +456,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     return build(0)
   }
 
-  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : `\n${asDeclaration(extra, 'X')}`}${outputs && referenceResult !== undefined ? `\n${referenceResult}` : ''}${outputs ? `\n${compiled.replace(/^export /gm, '').replace(/\$A\b/g, '$FA').replace(/\$a\b/g, '$Fa')}` : ''}`.split('\n')
+  const lines = `declare const cond: (x: boolean) => boolean\ntype Arg<F, K extends number> = F extends (...a: infer A) => unknown ? A[K] : never\ntype ArgAll<F, K extends number> = (F extends unknown ? (x: Arg<F, K>) => void : never) extends (x: infer I) => void ? I : never\n${asDeclaration(headerOf(compiled), 'C')}\n${asDeclaration(reference, 'R')}${extra === undefined ? '' : typeof extra === 'object' ? `\n${extra.declaration}` : `\n${asDeclaration(extra, 'X')}`}${outputs && referenceResult !== undefined ? `\n${referenceResult}` : ''}${outputs ? `\n${compiled.replace(/^export /gm, '').replace(/\$A\b/g, '$FA').replace(/\$a\b/g, '$Fa')}` : ''}`.split('\n')
   const regions = []
   const samples = []
   const env = `{ ${globals.join(', ')} }`

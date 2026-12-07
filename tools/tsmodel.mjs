@@ -860,3 +860,14 @@ const showT = (type) => {
     default: return '?'
   }
 }
+
+// Печать разобранной сигнатуры обратно в объявление TS (журнал 1.70): параметры, уровни, псевдоним глобальных; `prefix` — буква имён (`R` → `$Ra`, `$RA`).
+export const showDeclaration = (parsed, prefix = 'R') => {
+  const generics = (list) => list.length === 0 ? '' : `<${list.map((generic) => generic.bound === undefined ? generic.name : `${generic.name} extends ${showType(generic.bound)}`).join(', ')}>`
+  const aliasName = `$${prefix}A`
+  const constName = `$${prefix}a`
+  const aliasLines = parsed.alias === undefined ? '' : `export type ${aliasName}${generics(parsed.aliasGenerics ?? [])} = {\n${Array.from(parsed.alias.props, ([name, type]) => `  ${name}: ${showType(type)}`).join('\n')}\n}\n\n`
+  const levels = parsed.levels.map((level) => `${generics(level.generics)}(${level.params.map((param) => `${param.name}: ${param.name === '$' && parsed.alias !== undefined ? `${aliasName}${parsed.aliasGenerics.length === 0 ? '' : `<${parsed.aliasGenerics.map((generic) => generic.name).join(', ')}>`}` : showType(param.type)}`).join(', ')}) => `).join('')
+
+  return `${aliasLines}declare const ${constName}: ${levels}${showType(parsed.ret ?? { k: 'atom', n: 'void' })}`
+}
