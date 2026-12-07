@@ -884,17 +884,37 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   // параметр колбэка — значение из типа получателя: кандидатом в голое место-результат оно быть не может (тип места выводит получатель, а не значение)
   const isCallbackParameter = (source: Source) => callbacks.some((callback) => callback.params.some(({ variable }) => `c:${variable.id}` === source.key))
 
-  // параметр колбэка получателя, который течёт только в результаты колбэков (`x = e`, `return e`): его тип задаёт получатель, в других местах он не участвует
-  const resultOnlyParameter = (value: Value) => isCallbackParameter(value.source) && value.dests.length > 0 && value.dests.every((slot) => sinkSlots.has(slot))
+  // параметр колбэка `p` — переменная получателя, не свидетель (теория v2, правило P): режим определяют места `p` и наличие другого свидетеля в месте
+  // `result` — течёт только в результаты колбэков (`x = e`, `return e`): тип задаёт получатель, в других местах он не участвует
+  // `mixed` — течёт и в результат, и в обычные места, ни в одном не выводится: своя переменная, ограниченная местами
+  // `later` — течёт только в обычные места как позднее значение, а в том же месте уже есть значение с проверкой (`let x = h; g(e => { x = e }); k(x)`):
+  // `let` — union, место требует каждого слагаемого по отдельности: параметр — своя переменная, ограниченная местом, иначе он равен переменной места и требует `h ≤ тип параметра` (дыра 38)
+  const parameterMode = (value: Value): 'result' | 'mixed' | 'later' | undefined => {
+    if (!isCallbackParameter(value.source) || value.dests.length === 0) {
+      return undefined
+    }
 
-  // параметр колбэка, текущий и в слот-результат, и в другие места
-  const mixedParameter = (value: Value) => probe('mixedParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.some((slot) => sinkSlots.has(slot)) && value.dests.some((slot) => !sinkSlots.has(slot)) && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))
+    const toSink = value.dests.filter((slot) => sinkSlots.has(slot))
+
+    if (toSink.length === value.dests.length) {
+      return 'result'
+    }
+
+    if (needsName(value.source)) {
+      return undefined
+    }
+
+    if (toSink.length > 0) {
+      return value.dests.every((slot) => modeOf(value, slot) !== 'infer') ? 'mixed' : undefined
+    }
+
+    return value.dests.every((slot) => modeOf(value, slot) === 'plain' && everyone.some((other) => other !== value && other.dests.includes(slot) && other.shape === undefined && !isCallbackParameter(other.source) && modeOf(other, slot) !== 'plain')) ? 'later' : undefined
+  }
+
+  const resultOnlyParameter = (value: Value) => parameterMode(value) === 'result'
+  const mixedParameter = (value: Value) => probe('mixedParameter', parameterMode(value) === 'mixed')
   const mixedKey = (value: Value) => `m:${sourceId(value)}`
-
-  // параметр колбэка течёт только в обычные места как позднее значение, а в том же месте уже есть значение с проверкой (`let x = h; g(e => { x = e }); k(x)`):
-  // тип параметра задаёт получатель независимо от `h`; `let` — union, место требует каждого слагаемого по отдельности: параметр — своя переменная, ограниченная местом,
-  // иначе он равен переменной места и требует `h ≤ тип параметра` (дыра 38)
-  const laterParameter = (value: Value) => probe('laterParameter', isCallbackParameter(value.source) && !needsName(value.source) && value.dests.length > 0 && value.dests.every((slot) => !sinkSlots.has(slot) && modeOf(value, slot) === 'plain' && everyone.some((other) => other !== value && other.dests.includes(slot) && other.shape === undefined && !isCallbackParameter(other.source) && modeOf(other, slot) !== 'plain')))
+  const laterParameter = (value: Value) => probe('laterParameter', parameterMode(value) === 'later')
 
   // результат-функция с открытой формой (`e(b)(x)`) печатается пересечением `F & $own`: TS выводит `$own` из такого пересечения лишь с низким приоритетом,
   // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
