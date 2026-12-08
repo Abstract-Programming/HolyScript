@@ -894,5 +894,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole52",
+    "note": "дыра 52: переменная слота позднего значения не сливается через выводящий источник (место параметра c и результат колбэка g — разные владельцы)",
+    "program": "const a = (c) => (d) => {\n  let x = h\n  g((e) => { return x(d) })\n  x = d\n  c(x(d))\n}",
+    "expected": {
+      "truth": 46,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 1
+    }
   }
 ]

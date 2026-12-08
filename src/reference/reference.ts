@@ -858,13 +858,21 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
     returnedBy.set(sourceId(value), [...(returnedBy.get(sourceId(value)) ?? []), ...sinks])
   }
 
+  // переменная слота (позднего значения) сливается только через результаты одного места: выводящий источник у мест разных владельцев — разные кандидаты получателей
+  const slotParent = new Map<number, number>()
+  const slotRoot = (slot: number): number => slotParent.has(slot) ? slotRoot(slotParent.get(slot) as number) : slot
+
   returnedBy.forEach((sinks) => sinks.slice(1).forEach((sink) => {
     if (probe('returnedBy.merge', labelRoot(sink) !== labelRoot(sinks[0]))) {
       labelParent.set(labelRoot(sink), labelRoot(sinks[0]))
     }
+
+    if (slotRoot(sink) !== slotRoot(sinks[0])) {
+      slotParent.set(slotRoot(sink), slotRoot(sinks[0]))
+    }
   }))
 
-  const slotLabel = (slot: number) => `s:${labelRoot(slot)}`
+  const slotLabel = (slot: number) => `s:${slotRoot(slot)}`
   // метка источника вывода — по классу его слотов: источник несёт одну переменную во все места, даже если в месте несколько источников
   const ownLabel = (value: Value, slot: number) => `v:${sourceId(value)}:${labelRoot(slot)}`
 
