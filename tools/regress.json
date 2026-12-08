@@ -930,5 +930,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole54",
+    "note": "дыра 54: метки мест-результатов одного значения сливаются только у одного получателя (g и h — разные кандидаты void и Function)",
+    "program": "const a = (b) => {\n  let x = h\n  x = b\n  g((k) => { return b })\n  h((e) => { return x })\n}",
+    "expected": {
+      "truth": 63,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 39
+    }
   }
 ]

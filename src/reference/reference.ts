@@ -862,15 +862,21 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   const slotParent = new Map<number, number>()
   const slotRoot = (slot: number): number => slotParent.has(slot) ? slotRoot(slotParent.get(slot) as number) : slot
 
-  returnedBy.forEach((sinks) => sinks.slice(1).forEach((sink) => {
-    if (probe('returnedBy.merge', labelRoot(sink) !== labelRoot(sinks[0]))) {
-      labelParent.set(labelRoot(sink), labelRoot(sinks[0]))
-    }
+  // только места одного получателя: у `g((k) => b)` и `h((e) => x)` разные кандидаты (`void` у одного, `Function` у другого), общая переменная их смешала бы
+  returnedBy.forEach((all) => {
+    const owners = new Map<string, Array<number>>()
 
-    if (slotRoot(sink) !== slotRoot(sinks[0])) {
-      slotParent.set(slotRoot(sink), slotRoot(sinks[0]))
-    }
-  }))
+    all.forEach((sink) => owners.set(ownerSource(sink).key, [...(owners.get(ownerSource(sink).key) ?? []), sink]))
+    owners.forEach((sinks) => sinks.slice(1).forEach((sink) => {
+      if (probe('returnedBy.merge', labelRoot(sink) !== labelRoot(sinks[0]))) {
+        labelParent.set(labelRoot(sink), labelRoot(sinks[0]))
+      }
+
+      if (slotRoot(sink) !== slotRoot(sinks[0])) {
+        slotParent.set(slotRoot(sink), slotRoot(sinks[0]))
+      }
+    }))
+  })
 
   const slotLabel = (slot: number) => `s:${slotRoot(slot)}`
   // метка источника вывода — по классу его слотов: источник несёт одну переменную во все места, даже если в месте несколько источников
