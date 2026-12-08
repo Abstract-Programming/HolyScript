@@ -918,5 +918,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "judge_lambda_names",
+    "note": "судья: одно имя параметра колбэка у разных получателей — разные типы (раньше истина брала тип последнего получателя и отвергала допустимые входы)",
+    "program": "const a = (b) => {\n  let x = b\n  j((e) => { })\n  b((e) => {\n    x = e\n  })\n}",
+    "expected": {
+      "truth": 30,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]

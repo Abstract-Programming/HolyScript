@@ -287,7 +287,20 @@ const annotateLets = (body, types = new Map()) => {
   // переменная цикла `for (const q of c)`: тип — элемент итерируемого, берётся из выборки (как у параметра колбэка), а не `typeof q`
   const loopVars = new Map(Array.from(body.matchAll(/for (?:await )?\(const ([a-z]) of ([a-z])\)/g), (match) => [match[1], match[2]]))
   const member = (index, at) => nesting[index].depth === nesting[at].depth || (nesting[index].depth > nesting[at].depth && nesting[index].callbacks)
-  const expressionType = (expression) => {
+  // тип параметра колбэка по ближайшей выше лямбде получателя, объявившей это имя (одно имя `e` у лямбд разных получателей — разные типы)
+  const lambdaTypeAt = (name, at) => {
+    for (let index = at; index >= 0; index--) {
+      const head = /\b([a-z])\((?:async )?\(([^)]*)\) =>/.exec(lines[index])
+
+      if (head !== null && head[2].split(',').map((part) => part.trim()).includes(name)) {
+        return types.get(`${head[1]}:${name}`) ?? types.get(name)
+      }
+    }
+
+    return types.get(name)
+  }
+
+  const expressionType = (expression, at) => {
     const name = expression.trim()
     const call = /^([a-z])\(.*\)$/.exec(name)
 
@@ -302,10 +315,10 @@ const annotateLets = (body, types = new Map()) => {
     }
 
     if (lambdaParams.has(name)) {
-      return types.get(name)
+      return lambdaTypeAt(name, at)
     }
 
-    return call !== null && lambdaParams.has(call[1]) ? `(${types.get(call[1])} extends (...a: any[]) => infer R ? R : never)` : typeOfExpression(expression)
+    return call !== null && lambdaParams.has(call[1]) ? `(${lambdaTypeAt(call[1], at)} extends (...a: any[]) => infer R ? R : never)` : typeOfExpression(expression)
   }
 
   return lines.map((line, at) => {
@@ -314,8 +327,8 @@ const annotateLets = (body, types = new Map()) => {
 
     if (declaration !== null) {
       const name = declaration[2]
-      const assigned = lines.map((other, index) => !member(index, at) ? null : new RegExp(`^\\s*${name} = (.*)$`).exec(other)).filter((m) => m !== null).map((m) => m[1])
-      const union = [declaration[3], ...assigned].map(expressionType).join(' | ')
+      const assigned = lines.map((other, index) => !member(index, at) ? null : { index, match: new RegExp(`^\\s*${name} = (.*)$`).exec(other) }).filter((m) => m !== null && m.match !== null).map((m) => ({ at: m.index, text: m.match[1] }))
+      const union = [{ at, text: declaration[3] }, ...assigned].map((item) => expressionType(item.text, item.at)).join(' | ')
 
       return `${declaration[1]}let box_${name}: ${union} = ${use(declaration[3])}; const get_${name} = (): ${union} => box_${name}; const set_${name} = (value: ${union}) => { box_${name} = value }`
     }
@@ -441,7 +454,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
       const typeOfGroup = (group) => {
         const type = typeOf(group.find((lambdaName) => arities.has(lambdaName)) ?? group[0]).replace(/^Function$/, 'number')
 
-        group.forEach((lambdaName) => lambdaTypes.set(lambdaName, type))
+        group.forEach((lambdaName) => { lambdaTypes.set(lambdaName, type); lambdaTypes.set(`${name}:${lambdaName}`, type) })
 
         return type
       }
