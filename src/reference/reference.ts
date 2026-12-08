@@ -932,7 +932,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
 
   // результат-функция с открытой формой (`e(b)(x)`) печатается пересечением `F & $own`: TS выводит `$own` из такого пересечения лишь с низким приоритетом,
   // поэтому слот-результат не должен ещё и получать кандидата `void` получателя (`F & void`) — этот член слота `NoInfer`
-  const openDerived = (value: Value) => probe('bareSink.openDerived', value.shape !== undefined && derivedOf.has(value.shape) && (shapesOf.get(derivedOf.get(value.shape) as Source) ?? []).some((shape) => shape.slots.length > 0))
+  const openDerived = (value: Value) => probe('bareSink.openDerived', value.shape !== undefined && derivedOf.has(value.shape))
 
   // значение течёт в параметр колбэка собственного вызова (`b(e => e(b))`): переменную значения выводит само оно (член `& $b` у параметра), а кандидат места
   // (отрицательная позиция) вытеснил бы его (`unknown` от типа параметра получателя): место — `NoInfer`
