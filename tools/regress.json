@@ -882,5 +882,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 58
     }
+  },
+  {
+    "name": "hole51",
+    "note": "дыра 51: слот-результат колбэка с выводящим значением своего вызова и поздним результатом вызова — NoInfer<$свидетель> | $слот, позднее значение терпит void",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  x = g\n  g((e) => { return x(c) })\n  c(x)\n  b(c)(h)\n}",
+    "expected": {
+      "truth": 51,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]

@@ -943,11 +943,20 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
     return everyone.filter((value) => value.dests.includes(sink)).every((value) => (!isCallbackParameter(value.source) || resultOnlyParameter(value)) && places.every((place) => ownerSource(place) !== value.source || selfMember(value, sink)))
   }
 
+  // слот-результат с выводящим значением собственного вызова и поздним результатом вызова (значение уровня глубже владельца слота, `g(e => x(c)); b(c)(h)`):
+  // переменную позднего значения на уровне владельца вывести нельзя (она бы осталась `unknown`), поэтому слот — `NoInfer<$свидетель> | $слот`, кандидата вносит получатель,
+  // а позднее значение терпит `void` получателя, как у `bareSink` (E6)
+  const laterShapeSink = (sink: number): boolean => {
+    const values = everyone.filter((value) => value.dests.includes(sink))
+
+    return sinkSlots.has(sink) && (callbacksIn.get(sink)?.length ?? 0) === 0 && !bareSink(sink) && inferSources(sink).length > 0 && values.some((value) => modeOf(value, sink) === 'plain' && value.shape !== undefined)
+  }
+
   // тип члена слота: «переменная слота». В слоте результата колбэка, где кандидата вносит получатель (`bareSink`), член терпит `void` получателя:
   // `voidFree`; результат вызова без формы — нет (`=> void` принимает любой результат, `tolerant` = false)
   // граница собственной переменной члена (`own`) — объединение остальных членов слота: сама переменная в границе не стоит (`$3 extends … $3 …`)
   // плоское значение (`viaVariable`) имеет тип «переменная слота», остальные — текст слота
-  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && bareSink(slot)) ? (viaVariable && sinkSlots.has(slot) ? label(slotLabel(slot)) : slotText(slot, own)) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
+  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && (bareSink(slot) || laterShapeSink(slot))) ? (viaVariable && sinkSlots.has(slot) ? label(slotLabel(slot)) : slotText(slot, own)) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
 
   const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)
@@ -983,7 +992,12 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
             parts.push(label(slotLabel(sink)))
           }
         } else {
-          parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+          if (laterShapeSink(sink)) {
+            Array.from(new Set(infer.map((value) => ownLabel(value, sink)))).forEach((key) => parts.push(noInfer(label(key))))
+            parts.push(label(slotLabel(sink)))
+          } else {
+            parts.push(lambdaInside || bareSink(sink) ? text : noInfer(text))
+          }
         }
       }
     }
