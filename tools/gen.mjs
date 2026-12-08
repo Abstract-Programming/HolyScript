@@ -254,7 +254,11 @@ export const illTyped = ({ statements }) => {
   const awaited = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/await ([a-z])\(/g)).flatMap(([, name]) => aliases(name))))
   const called = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/\b([a-z])\((?:[^()]|\([^()]*\))*\)\(/g)).flatMap(([, name]) => aliases(name))))
 
-  return Array.from(awaited).some((name) => called.has(name))
+  // имя, которое и вызывают, и подставляют в условие / обходят циклом (или присвоено значению, которое вызывают): у такой программы нет истинных входов
+  const callee = new Set(statements.flatMap((statement) => Array.from(statement.matchAll(/\b([a-z])\(/g)).flatMap(([, name]) => aliases(name))))
+  const plain = new Set(statements.flatMap((statement) => [...Array.from(statement.matchAll(/\b(?:if|while) \(([a-z])\)/g)), ...Array.from(statement.matchAll(/\bfor (?:await )?\(const [a-z] of ([a-z])\)/g))].flatMap(([, name]) => aliases(name))))
+
+  return Array.from(awaited).some((name) => called.has(name)) || Array.from(plain).some((name) => callee.has(name))
 }
 
 export const render = ({ levelParams, statements }) => `const a = ${levelParams.map((names, depth) => `${depth === levelParams.length - 1 && statements.some((statement) => statement.includes('await ') && !/^[a-z]\(async \(/.test(statement)) ? 'async ' : ''}(${names.join(', ')}) => `).join('')}{\n${statements.map((statement) => `  ${statement}\n`).join('')}}`
