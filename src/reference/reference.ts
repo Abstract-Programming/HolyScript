@@ -1294,14 +1294,17 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   // открытая форма остаётся пересечением — TS выводит её переменные из самого значения, но не из границы `extends`
   // замкнутая форма (без переменных) — граница переменных, которые значение несёт; возвращает остаток — открытые формы, они остаются пересечением.
   // Пересечение `Promise<unknown> & $1` не годится: TS не выводит `$1` из источника, совпавшего с формой, а `$1 extends Promise<unknown>` выводит всегда
-  const closedBound = (keys: ReadonlyArray<string>, forms: Array<Pos>): Array<Pos> => {
-    const closed = forms.filter(isClosed)
+  // замкнутая на уровне значения (`scope`): все переменные формы вносят источники более раннего уровня — они уже выведены, форма для значения как замкнутая
+  // (`c: ((p0: $2) => unknown) & $4` при `$2`, выведенной глобалом: тип `c` совпадает с формой, и TS не выводит `$4` — слот `d` требовал `unknown`)
+  const closedBound = (keys: ReadonlyArray<string>, forms: Array<Pos>, scope?: number): Array<Pos> => {
+    const isClosedHere = (form: Pos) => isClosed(form) || (scope !== undefined && freshForms([form], scope).length === 0)
+    const closed = forms.filter(isClosedHere)
 
     if (closed.length > 0) {
       keys.forEach((key) => closed.forEach((form) => limitKey(key, form)))
     }
 
-    return forms.filter((form) => !isClosed(form))
+    return forms.filter((form) => !isClosedHere(form))
   }
 
   // формы со свежими переменными: не вносимыми более ранним источником (та переменная уже зафиксирована)
@@ -1390,7 +1393,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
       closedBound([key], [value.primitive])
     }
 
-    const open = closedBound([key], forms)
+    const open = closedBound([key], forms, value.source.scope)
 
     // TS не выводит переменные формы из пересечения двух и более открытых форм с голой переменной: в типе остаётся одна форма,
     // все открытые формы — граница переменной (проба `tsc`: `форма & $3` и `$3 extends форма` выводят, `форма₁ & форма₂ & $3` нет)

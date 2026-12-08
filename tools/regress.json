@@ -906,5 +906,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 1
     }
+  },
+  {
+    "name": "hole53",
+    "note": "дыра 53: форма, все переменные которой вносит источник более раннего уровня, для значения замкнута — c: $4 extends форма, а не форма & $4 (TS не выводит $4, если тип значения совпал с формой)",
+    "program": "const a = (c, d) => {\n  let x = c\n  x = h\n  d(x)\n  x(h(g))\n}",
+    "expected": {
+      "truth": 156,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
