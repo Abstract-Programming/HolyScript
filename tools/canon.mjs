@@ -154,8 +154,46 @@ const lineVariants = (line) => {
   return body.startsWith('export const') ? typeVariants(body).map((variant) => variant + tail) : [line]
 }
 
+// нормальная форма `NoInfer` (теория v2, E9): на переменной; через объединение и пересечение выносится на члены (`NoInfer<$1 | $2>` → `NoInfer<$1> | NoInfer<$2>`)
+export const normalizeNoInfer = (text) => {
+  const at = text.indexOf('NoInfer<')
+
+  if (at < 0) {
+    return text
+  }
+
+  let depth = 0
+  let end = at + 'NoInfer'.length
+
+  for (; end < text.length; end++) {
+    if (text[end] === '<') { depth++ } else if (text[end] === '>' && text[end - 1] !== '=') { depth--; if (depth === 0) { break } }
+  }
+
+  const inner = normalizeNoInfer(text.slice(at + 'NoInfer<'.length, end))
+  const unions = splitOn(inner, ' | ')
+  const inters = splitOn(inner, ' & ')
+  const wrap = (member) => /^\$\d+$/.test(member.trim()) ? `NoInfer<${member.trim()}>` : member.trim().startsWith('NoInfer<') ? member.trim() : `NoInfer<${member.trim()}>`
+  const replaced = unions.length > 1 ? unions.map(wrap).join(' | ') : inters.length > 1 ? inters.map(wrap).join(' & ') : `NoInfer<${inner}>`
+
+  return text.slice(0, at) + replaced + normalizeNoInfer(text.slice(end + 1))
+}
+
+const splitOn = (text, separator) => {
+  const parts = []
+  let depth = 0
+  let start = 0
+
+  for (let index = 0; index < text.length; index++) {
+    if ('(<'.includes(text[index])) { depth++ } else if (text[index] === ')' || (text[index] === '>' && text[index - 1] !== '=')) { depth-- } else if (depth === 0 && text.startsWith(separator, index)) { parts.push(text.slice(start, index)); start = index + separator.length; index += separator.length - 1 }
+  }
+
+  parts.push(text.slice(start))
+
+  return parts
+}
+
 export const canonicals = (header) => {
-  const variants = header.split('\n').map(declarations).map((line) => line.replace(/(\$A)<(\$\d+(, )?)+>/g, '$1')).map(lineVariants)
+  const variants = header.split('\n').map(normalizeNoInfer).map(declarations).map((line) => line.replace(/(\$A)<(\$\d+(, )?)+>/g, '$1')).map(lineVariants)
 
   // слишком много сочетаний порядков: берём один порядок на строку (сравнение приблизительное)
   const capped = variants.reduce((total, options) => total * options.length, 1) > 2000 ? variants.map((options) => [options[0]]) : variants

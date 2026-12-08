@@ -19,7 +19,27 @@ export type Pos =
 
 export const atom = (text: string): Pos => ({ kind: 'atom', text })
 export const variable = (key: string): Pos => ({ key, kind: 'var' })
-export const noInfer = (of: Pos): Pos => ({ kind: 'noInfer', of })
+// нормальная форма (теория v2, E9): `NoInfer` стоит только на переменной; объединения, пересечения, формы и конструкторы выносят его на вхождения внутри
+// (`NoInfer<A | B>` ≡ `NoInfer<A> | NoInfer<B>`, `NoInfer<(p: A) => B>` ≡ `(p: NoInfer<A>) => NoInfer<B>`; проверено на tsc), закрытый тип — без обёртки
+export const noInfer = (of: Pos): Pos => {
+  if (of.kind === 'noInfer') {
+    return of
+  }
+
+  if (of.kind === 'union' || of.kind === 'inter') {
+    return { items: of.items.map(noInfer), kind: of.kind }
+  }
+
+  if (of.kind === 'arrow') {
+    return { kind: 'arrow', params: of.params.map((param) => ({ name: param.name, type: noInfer(param.type) })), result: noInfer(of.result) }
+  }
+
+  if (of.kind === 'ctor') {
+    return { kind: 'ctor', of: noInfer(of.of), tag: of.tag }
+  }
+
+  return of.kind === 'var' || of.kind === 'voidFree' ? { kind: 'noInfer', of } : of
+}
 export const voidFree = (of: Pos): Pos => ({ kind: 'voidFree', of })
 export const arrow = (params: ReadonlyArray<{ name: string, type: Pos }>, result: Pos): Pos => ({ kind: 'arrow', params, result })
 export const ctor = (tag: string, of: Pos): Pos => ({ kind: 'ctor', of, tag })
