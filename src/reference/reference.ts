@@ -1300,6 +1300,14 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
         inFragment = false
       }
 
+      // результат-функция, который и сам член слота собственного вызова (`NoInfer<$результат>` в слоте): переменную результата выводит форма (`F & $результат`)
+      if (namesResult(value)) {
+        const parts = textPartsOf(derived)
+        const own = named(resultKey(shape), value, parts.flow, parts.forms)
+
+        return inter([...own.forms, own.flow])
+      }
+
       return textOf(derived) ?? atom('unknown')
     }
 
