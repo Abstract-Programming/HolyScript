@@ -622,7 +622,10 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   })
 
   // вызовы с разным набором мест, получающих источник вывода (из более раннего источника), — разные перегрузки
-  const modesOf = (call: Call, source: Source) => call.params.map((param) => originSources((param as TypeVar).id).some((origin) => relation(origin, source) === 'infer') ? 'i' : '-').join('')
+  // параметр вызова, общий с вызовом другого источника (`let x = j; x = r; x(i)`: один вызов `x(i)` — у `j` и у `r`): слот этого места общий, и слияние с другими вызовами источника захватило бы чужое место
+  const sharedParam = (param: TypeVar) => sources.filter((other) => other.calls.some((call) => call.params.some((candidate) => (candidate as TypeVar).id === param.id))).length > 1
+
+  const modesOf = (call: Call, source: Source) => call.params.map((param) => (originSources((param as TypeVar).id).some((origin) => relation(origin, source) === 'infer') ? 'i' : '-') + (sharedParam(param as TypeVar) ? 's' : '')).join('')
 
   let converged = false
 

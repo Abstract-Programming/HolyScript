@@ -966,5 +966,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 34
     }
+  },
+  {
+    "name": "hole57",
+    "note": "",
+    "program": "const a = (b) => {\n  let x = j\n  for (const r of h) {\n    x = r\n  }\n  x(i)\n  j(h)\n}",
+    "expected": {
+      "truth": 84,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
