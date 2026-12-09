@@ -1306,6 +1306,16 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
       return named(resultKey(shape), value, text, []).flow
     }
 
+    // результат формы (элемент `Iterable<…>`, результат функции), который только проверяется местом: переменную места он не выводит — `NoInfer`
+    if (text !== undefined && value.dests.length > 0 && value.dests.every((slot) => modeOf(value, slot) === 'check')) {
+      return value.dests.some((slot) => sinkSlots.has(slot)) && text.kind === 'var' ? voidFree(text) : noInfer(text)
+    }
+
+    // более поздний результат формы в месте-результате получателя: переменная места голая, но `void` получателя принимает любое значение
+    if (text !== undefined && text.kind === 'var' && value.dests.some((slot) => sinkSlots.has(slot)) && value.dests.every((slot) => modeOf(value, slot) !== 'infer')) {
+      return voidFree(text)
+    }
+
     return text ?? atom('unknown')
   }
 

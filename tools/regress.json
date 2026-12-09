@@ -978,5 +978,29 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole60",
+    "note": "",
+    "program": "const a = (b) => {\n  let x = g\n  for (const r of c) {\n    x = r\n  }\n  h((k) => { return x })\n}",
+    "expected": {
+      "truth": 122,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 50
+    }
+  },
+  {
+    "name": "hole59",
+    "note": "",
+    "program": "const a = (b) => (c, d) => (e) => {\n  let x = c\n  b((k) => { return x })\n  for (const r of d) {\n    x = r\n  }\n}",
+    "expected": {
+      "truth": 108,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 40
+    }
   }
 ]
