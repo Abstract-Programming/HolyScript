@@ -988,7 +988,10 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   // `voidFree`; результат вызова без формы — нет (`=> void` принимает любой результат, `tolerant` = false)
   // граница собственной переменной члена (`own`) — объединение остальных членов слота: сама переменная в границе не стоит (`$3 extends … $3 …`)
   // плоское значение (`viaVariable`) имеет тип «переменная слота», остальные — текст слота
-  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && (bareSink(slot) || laterShapeSink(slot))) ? (viaVariable && sinkSlots.has(slot) ? label(slotLabel(slot)) : slotText(slot, own)) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
+  // переменная слота общая у мест одного получателя (`slotRoot`): `void` получателя принимает кандидатом любое из них, допуск — свойство класса мест
+  const voidSink = (slot: number) => Array.from(sinkSlots.keys()).filter((other) => slotRoot(other) === slotRoot(slot)).some((other) => bareSink(other) || laterShapeSink(other))
+
+  const memberText = (slot: number, tolerant: boolean, viaVariable: boolean, own?: string): Pos => !(tolerant && voidSink(slot)) ? (viaVariable && sinkSlots.has(slot) ? label(slotLabel(slot)) : slotText(slot, own)) : voidFree(viaVariable ? label(slotLabel(slot)) : slotText(slot, own))
 
   const sinkParts = (callback: Callback): Array<Pos> => {
     const index = callbacks.indexOf(callback)

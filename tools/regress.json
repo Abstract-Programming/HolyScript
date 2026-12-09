@@ -1002,5 +1002,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 40
     }
+  },
+  {
+    "name": "hole58",
+    "note": "",
+    "program": "const a = (b) => {\n  let x = b\n  x = g\n  g((k) => { return g })\n  g((e) => {\n    g(e)\n    x = e\n  })\n  x(b)\n  g((e) => { return x })\n}",
+    "expected": {
+      "truth": 58,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 44
+    }
   }
 ]
