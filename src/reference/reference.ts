@@ -774,6 +774,21 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   // собственная переменная результата вызова (возвращаемого или члена слота собственного вызова)
   const resultKey = (shape: Shape): string => `ret:${shape.source.key}:${shape.index}`
 
+  // результат, который возвращается или течёт в слот собственного вызова (`d(x(c))` при `x = d`), несёт собственную переменную, ограниченную местами
+  // (то же правило имени, что у источников); источник вывода уже несёт переменную мест
+  const namesResult = (value: Value): boolean => {
+    const shape = value.shape
+
+    if (shape === undefined) {
+      return false
+    }
+
+    const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
+    const inOwnCall = value.dests.some((slot) => selfMember(value, slot))
+
+    return inOwnCall || (returned && (value.dests.length === 0 || (value.primitive === undefined && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))))
+  }
+
   // собственная переменная члена слота: значение — именованная переменная источника, результат — переменная результата вызова
   const selfKey = (value: Value): string => {
     if (value.shape !== undefined) {
@@ -991,7 +1006,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
 
       mixed.forEach((value) => parts.push(noInfer(label(mixedKey(value)))))
 
-      unique(members.flatMap((value) => value.shape !== undefined ? [noInfer(label(resultKey(value.shape)))] : inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
+      unique(members.flatMap((value) => value.shape !== undefined && namesResult(value) ? [noInfer(label(resultKey(value.shape)))] : inferKeysOf(value).map((key) => noInfer(label(key))))).forEach((part) => parts.push(part))
 
       if (others.length > 0 || lambdaInside) {
         const text = slotText(sink)
@@ -1283,13 +1298,8 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
     }
 
     const text = flowText(value)
-    const returned = shape.calls.some((call) => reachesResult.has((call.result as TypeVar).id))
 
-    // результат, который возвращается или течёт в слот собственного вызова (`d(x(c))` при `x = d`), несёт собственную переменную, ограниченную местами
-    // (то же правило имени, что у источников); источник вывода уже несёт переменную мест
-    const inOwnCall = value.dests.some((slot) => selfMember(value, slot))
-
-    if (inOwnCall || (returned && (value.dests.length === 0 || (value.primitive === undefined && value.dests.every((slot) => modeOf(value, slot) !== 'infer'))))) {
+    if (namesResult(value)) {
       return named(resultKey(shape), value, text, []).flow
     }
 

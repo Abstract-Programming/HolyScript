@@ -942,5 +942,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 39
     }
+  },
+  {
+    "name": "hole56",
+    "note": "дыра 56: член слота-результата со shape — переменная, которую печатает сам результат (namesResult), а не безусловно resultKey",
+    "program": "const a = (b) => {\n  let x = h\n  i((e) => { return x(g) })\n  b(h(g))\n}",
+    "expected": {
+      "truth": 61,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 0
+    }
   }
 ]
