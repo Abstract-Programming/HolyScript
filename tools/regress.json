@@ -954,5 +954,17 @@
       "compilerUnsound": 0,
       "compilerIncomplete": 0
     }
+  },
+  {
+    "name": "hole55",
+    "note": "",
+    "program": "const a = (b) => (c) => {\n  let x = b\n  for (const r of i) {\n    x = r\n  }\n  c((e) => { return x(i) })\n  x(i)(g)\n}",
+    "expected": {
+      "truth": 61,
+      "referenceUnsound": 0,
+      "referenceIncomplete": 0,
+      "compilerUnsound": 0,
+      "compilerIncomplete": 34
+    }
   }
 ]

@@ -1328,6 +1328,29 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
   const freshForms = (forms: Array<Pos>, scope?: number): Array<Pos> => {
     const fixed = new Set(everyone.filter((other) => scope === undefined || other.scope < scope).flatMap((other) => other.dests.filter((slot) => modeOf(other, slot) === 'infer').map((slot) => ownLabel(other, slot))))
 
+    // переменная места в форме источника более раннего уровня стоит в этой форме голой: её выводит сам источник на своём уровне (`i: Iterable<(p0: $1) => …>`)
+    if (scope !== undefined) {
+      const seen = new Set<Source>()
+      const visit = (source: Source) => {
+        if (seen.has(source)) {
+          return
+        }
+
+        seen.add(source)
+        ;(shapesOf.get(source) ?? []).forEach((shape) => {
+          shape.slots.forEach((slot) => fixed.add(slotLabel(slot)))
+
+          const derived = derivedOf.get(shape)
+
+          if (derived !== undefined) {
+            visit(derived)
+          }
+        })
+      }
+
+      everyone.filter((other) => other.source.scope < scope).forEach((other) => visit(other.source))
+    }
+
     const kept = forms.filter((form) => variablesOf(form).some((name) => !fixed.has(name)))
 
     probe('freshForms.dropsFixed', kept.length < forms.length)
@@ -1511,7 +1534,7 @@ export const referenceSignature = (input: RawGraph, withResult = false): string 
     // результат вызова, текущий только в место-результат колбэка (`g(e => b(c)); await b(c)`): его замкнутая форма — граница переменной этого места
     const sinkKey = carried === undefined && value.shape !== undefined && flow !== undefined && flow.kind === 'var' && value.dests.length > 0 && value.dests.every(bareSink) ? flow.key : undefined
 
-    const open = carried !== undefined ? closedBound(carried, parts) : sinkKey !== undefined ? closedBound([sinkKey], parts) : parts
+    const open = carried !== undefined ? closedBound(carried, parts, value.source.scope) : sinkKey !== undefined ? closedBound([sinkKey], parts) : parts
 
     // форма только из уже выведенных переменных ничего не выводит из значения; `форма & $n` в типе проиграла бы приоритет вывода `$n`
     // прямому кандидату в контравариантной позиции (`let x = b; c(e => e(x))`): такие формы — граница переменной
