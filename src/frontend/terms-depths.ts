@@ -82,7 +82,11 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'await-expression': {
       traverseTerm(state, term.expression)
 
-      state.termsDepths.set(term, state.currentDepth)
+      const expressionDepth = state.termsDepths.get(term.expression)
+
+      assert(O.isSome(expressionDepth))
+
+      state.termsDepths.set(term, expressionDepth)
 
       break
     }
@@ -173,7 +177,13 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
     case 'for-await-of-statement':
     case 'for-of-statement': {
       traverseTerm(state, term.iterable)
-      traverseTerm(state, term.declarator)
+
+      const iterableDepth = state.termsDepths.get(term.iterable)
+
+      assert(O.isSome(iterableDepth))
+
+      state.termsDepths.set(term.declarator, iterableDepth)
+
       traverseTerm(state, term.body)
 
       break
