@@ -79,6 +79,7 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
       break
     }
 
+    // цикл (кроме `do … while`) не делает стрелку полной: тело может не выполниться ни разу, и управление пройдёт мимо `return`
     case 'basic-for-statement': {
       if (O.isSome(term.init)) {
         if (isArray(term.init)) {
@@ -106,10 +107,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       if (state.returnContainingStatements.has(term.body)) {
         state.returnContainingStatements.add(term)
-      }
-
-      if (state.returningStatements.has(term.body)) {
-        state.returningStatements.add(term)
       }
 
       break
@@ -195,10 +192,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       if (state.returnContainingStatements.has(term.body)) {
         state.returnContainingStatements.add(term)
-      }
-
-      if (state.returningStatements.has(term.body)) {
-        state.returningStatements.add(term)
       }
 
       break
@@ -299,10 +292,6 @@ const traverseTerm = (state: TraverseState, term: TraversableTerm) => {
 
       if (state.returnContainingStatements.has(term.body)) {
         state.returnContainingStatements.add(term)
-      }
-
-      if (state.returningStatements.has(term.body)) {
-        state.returningStatements.add(term)
       }
 
       break

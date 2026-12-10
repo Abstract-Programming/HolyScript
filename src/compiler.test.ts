@@ -6946,3 +6946,39 @@ Deno.test('Case 246 test', async () => {
     $a({ c: 1, f: (p: string) => 0 })
   `)
 })
+
+Deno.test('Case 247 test', async () => {
+  const sourceCode = `
+    const a = (c) => {
+      for (const r of c) {
+        return r
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
+})
+
+Deno.test('Case 248 test', async () => {
+  const sourceCode = `
+    const a = (c, d) => {
+      while (d) {
+        return c
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
+})
+
+Deno.test('Case 249 test', async () => {
+  const sourceCode = `
+    const a = (c) => {
+      for (let x = c; x; x = c) {
+        return c
+      }
+    }
+  `
+
+  assertThrows(() => compileSourceCode(sourceCode), Error, 'Arrow must be total or return nothing')
+})
