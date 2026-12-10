@@ -26,11 +26,13 @@ type InferState = {
   readonly refsDeclarations: ReadonlyMap<RefExpression, Nullable<Declaration>>
   readonly result: Option<TypeVar>
   readonly termsDepths: ReadonlyMap<TraversableTerm, number>
+  readonly termsTypes: Map<TraversableTerm, Type>
 }
 
 export type Inferred = {
   readonly globals: ReadonlyMap<string, TypeVar>
   readonly graph: Graph
+  readonly termsTypes: ReadonlyMap<TraversableTerm, Type>
   readonly type: Type
 }
 
@@ -75,6 +77,7 @@ const inferArrow = (state: InferState, expression: ArrowExpression): Type => {
     const type = newVar(state.graph, level)
 
     state.declarationsTypes.set(param, type)
+    state.termsTypes.set(param, type)
 
     return type
   })
@@ -104,6 +107,14 @@ const inferArrow = (state: InferState, expression: ArrowExpression): Type => {
 }
 
 const inferExpression = (state: InferState, expression: Expression): Type => {
+  const type = inferExpressionType(state, expression)
+
+  state.termsTypes.set(expression, type)
+
+  return type
+}
+
+const inferExpressionType = (state: InferState, expression: Expression): Type => {
   switch (expression.type) {
     case 'and-expression':
     case 'or-expression': {
@@ -205,7 +216,10 @@ const inferStatement = (state: InferState, statement: Statement): void => {
 
     case 'const-statement': {
       statement.declarators.forEach((declarator) => {
-        state.declarationsTypes.set(declarator, inferExpression(state, declarator.value))
+        const type = inferExpression(state, declarator.value)
+
+        state.declarationsTypes.set(declarator, type)
+        state.termsTypes.set(declarator, type)
       })
 
       break
@@ -240,6 +254,7 @@ const inferStatement = (state: InferState, statement: Statement): void => {
       constrain(state.graph, iterable, form(statement.type === 'for-of-statement' ? 'iterable' : 'async-iterable', item))
 
       state.declarationsTypes.set(statement.declarator, item)
+      state.termsTypes.set(statement.declarator, item)
 
       inferStatement(state, statement.body)
 
@@ -264,6 +279,7 @@ const inferStatement = (state: InferState, statement: Statement): void => {
         constrain(state.graph, inferExpression(state, declarator.value), variable)
 
         state.declarationsTypes.set(declarator, variable)
+        state.termsTypes.set(declarator, variable)
       })
 
       break
@@ -305,7 +321,12 @@ export const inferRootConst = (rootConst: RootConstStatement): Inferred => {
     refsDeclarations,
     result: O.none,
     termsDepths: getTermsDepths(refsDeclarations, rootConst),
+    termsTypes: new Map(),
   }
 
-  return { globals: state.globals, graph: state.graph, type: inferArrow(state, rootConst.value) }
+  const type = inferArrow(state, rootConst.value)
+
+  state.termsTypes.set(rootConst.value, type)
+
+  return { globals: state.globals, graph: state.graph, termsTypes: state.termsTypes, type }
 }
