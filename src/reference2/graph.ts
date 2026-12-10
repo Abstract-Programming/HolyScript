@@ -11,7 +11,7 @@ export type FormKind = 'promise' | 'iterable' | 'async-iterable'
 export type TypeVar = {
   readonly kind: 'var'
   readonly id: number
-  readonly level: number
+  level: number
   readonly lower: Array<Type>
   readonly upper: Array<Type>
 }
@@ -53,6 +53,13 @@ export type Graph = {
 export const newGraph = (): Graph => ({ nextId: 0, cache: new Map() })
 
 export const newVar = (graph: Graph, level: number): TypeVar => ({ kind: 'var', id: graph.nextId++, level, lower: [], upper: [] })
+
+// D3/D4: место результата стрелки не извлекает переменные возвращаемых стрелок, а поднимается до уровня содержимого (вложенный ∀: переменные `(c) => …` остаются на своём уровне, а не сливаются с уровнем внешней стрелки)
+export const constrainResult = (graph: Graph, value: Type, result: TypeVar): void => {
+  result.level = Math.max(result.level, levelOf(value))
+
+  constrain(graph, value, result)
+}
 
 export const arrow = (params: ReadonlyArray<Type>, result: Type): ArrowType => ({ kind: 'arrow', params, result })
 
