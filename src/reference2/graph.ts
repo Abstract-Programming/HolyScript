@@ -35,7 +35,13 @@ export type VoidType = {
   readonly kind: 'void'
 }
 
-export type Type = TypeVar | ArrowType | FormType | BooleanType | VoidType
+// Внутренний верхний предел переменной: всё, что в неё придёт, разворачивается как `Awaited` и течёт в `target` (см. `awaitInto`); в сигнатурах не встречается
+export type AwaitSink = {
+  readonly kind: 'await-sink'
+  readonly target: Type
+}
+
+export type Type = TypeVar | ArrowType | FormType | BooleanType | VoidType | AwaitSink
 
 export type Graph = {
   nextId: number
@@ -51,6 +57,8 @@ export const newVar = (graph: Graph, level: number): TypeVar => ({ kind: 'var', 
 export const arrow = (params: ReadonlyArray<Type>, result: Type): ArrowType => ({ kind: 'arrow', params, result })
 
 export const form = (kind: FormKind, inner: Type): FormType => ({ kind, inner })
+
+export const awaitSink = (target: Type): AwaitSink => ({ kind: 'await-sink', target })
 
 export const booleanType: BooleanType = { kind: 'boolean' }
 
@@ -73,6 +81,10 @@ export const levelOf = (value: Type): number => {
     case 'iterable':
     case 'async-iterable': {
       return levelOf(value.inner)
+    }
+
+    case 'await-sink': {
+      return levelOf(value.target)
     }
 
     case 'boolean':
@@ -102,6 +114,10 @@ export const showType = (value: Type): string => {
     case 'iterable':
     case 'async-iterable': {
       return `${value.kind}<${showType(value.inner)}>`
+    }
+
+    case 'await-sink': {
+      return `awaited(${showType(value.target)})`
     }
 
     case 'boolean':
@@ -166,6 +182,10 @@ const extrude = (graph: Graph, value: Type, positive: boolean, level: number, ca
       return form(value.kind, extrude(graph, value.inner, positive, level, cache))
     }
 
+    case 'await-sink': {
+      return awaitSink(extrude(graph, value.target, positive, level, cache))
+    }
+
     case 'boolean':
     case 'void': {
       return value
@@ -195,6 +215,23 @@ const isConstrained = (graph: Graph, lhs: Type, rhs: Type) => {
   }
 
   return false
+}
+
+// D6: `Awaited<source> ≤ target`; промис разворачивается по внутренней форме, не-промис проходит как есть (по условию владельца), переменная откладывает развёртку до появления нижних границ
+export const awaitInto = (graph: Graph, source: Type, target: Type): void => {
+  if (source.kind === 'promise') {
+    awaitInto(graph, source.inner, target)
+
+    return
+  }
+
+  if (source.kind === 'var') {
+    constrain(graph, source, awaitSink(target))
+
+    return
+  }
+
+  constrain(graph, source, target)
 }
 
 // D2: поток `lhs ≤ rhs`; D1/D3: параметры стрелки контравариантны, результат и формы ковариантны; переменная глубже собеседника извлекается на его уровень (D4)
@@ -237,6 +274,12 @@ export const constrain = (graph: Graph, lhs: Type, rhs: Type): void => {
 
   if (rhs.kind === 'var') {
     constrain(graph, extrude(graph, lhs, true, rhs.level, new Map()), rhs)
+
+    return
+  }
+
+  if (rhs.kind === 'await-sink') {
+    awaitInto(graph, lhs, rhs.target)
 
     return
   }
