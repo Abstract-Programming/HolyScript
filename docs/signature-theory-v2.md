@@ -117,7 +117,9 @@ SuperF выражает полиморфизм типами с нескольк�
 
 ## 8. Перегрузки и `openDerived` (шаг 3 плана)
 
-**Декларативно перегрузок нет.** Параметр лямбды мономорфен (D2, как в SuperF): у `f` одна форма `(p) → r`, все вызовы `f(aᵢ)` — потоки `aᵢ ≤ p`, `r` общий. Перегрузка — артефакт кодирования: TS не умеет выразить «`p` — свидетель в одном вызове и проверка в другом» одной переменной, поэтому один вход `f` должен удовлетворять пересечению форм `F₁ & F₂ & …`.
+**Декларативно перегрузок нет.** Параметр лямбды мономорфен (D2, как в SuperF): у `f` одна форма `(p) → r`, все вызовы `f(aᵢ)` — потоки `aᵢ ≤ p`, `r` общий (слияние в стиле MLsub/Simple-sub, не SuperF; см. примечание ниже). Перегрузка — артефакт кодирования: TS не умеет выразить «`p` — свидетель в одном вызове и проверка в другом» одной переменной, поэтому один вход `f` должен удовлетворять пересечению форм `F₁ & F₂ & …`.
+
+*Note (merging of calls).* The common result `r` is the MLsub/Simple-sub merge `(τ₁→τ₂) ∧ (σ₁→σ₂) ≡ (τ₁⊔σ₁) → (τ₂⊓σ₂)` (Simple-sub §4.1, §4.4), not what SuperF does: SuperF keeps one bound per call, e.g. `((Int→a) ∧ (Bool→b)) → (a, b)` for `f => (f(1), f(true))`. The merge is sound only because of our standing constraint: inputs are never overloaded and never parametrically polymorphic (rank-1; SuperF footnote 8 gives the counterexample `id ≤ (Int→Int) ∧ (Str→Str)`). Hence layer D may merge calls freely; the split into overloads (O1–O3) exists only in the TS encoding, where intersections of arrows are not equivalent to the merged form (Simple-sub §4.1 warns about exactly this).
 
 | Правило | Что делит вызовы `f` на перегрузки | Вывод | Статус |
 |---|---|---|---|

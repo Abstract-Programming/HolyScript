@@ -312,6 +312,9 @@ Parreaux et al., «When Subtyping Constraints Liberate» (POPL 2024); Parreaux, 
 | fooLet: потеря точности через общий параметр (§2.7) | join слота; остаточные отказы |
 | неденотабельные типы (§2.7) | то, чего TS не выразит (`return b` с общим слотом) |
 | Simple-sub §3.3 коалесценция, §4 co-occurrence | simplify, схлопывание по полярности |
+| Simple-sub Fig. 7, 9: levels, `extrude`, constraint cache | `src/reference2/graph.ts` follows it closely; deviations: one cache for the whole graph, arity check on arrows |
+| SuperF distributivity (`S-Forall-Distr`, §2.5; §5: nested lambdas are not generalized, ∀ is pushed into the result instead) | `constrainResult` in `graph.ts`: the result level is raised to the level of its content instead of extruding; analytic, not yet checked against tsc (modules 3 and 6) |
+| Simple-sub §4.4 `CompactType`: all arrow bounds of a variable merged into one `fun` | groups of calls (O1, O2): merge restricted by O1, split further by O2; merging is sound because inputs are never overloaded or polymorphic (§4.1; SuperF fn. 8) |
 
 Полезное: литература указывает пределы (остаточные отказы), новых правил для компилятора не даёт; `check` аналога не имеет — подтверждает отказ от слияния режимов.
 
