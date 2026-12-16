@@ -44,7 +44,7 @@
 
 ## Статус
 
-Аудит до `traverse.ts`: готов, найденное исправлено. Модуль 1 (`src/reference2/graph.ts`, тесты `tools/reference2-graph.test.mjs`, 7 штук): готов. Модуль 2: не начат.
+Аудит до `traverse.ts`: готов, найденное исправлено. Модуль 1 (`src/reference2/graph.ts`, тесты `tools/reference2-graph.test.mjs`, 7 штук): готов. Модуль 2 (`src/reference2/infer.ts`): готов; сверка слоя D с компилятором — `tools/reference2-compare.mjs`. Модули 3–7: не начаты (модуль 3 заменён этой сверкой). Судья (`tools/judge.mjs`) проверяет под `await` и промисы, и обычные значения; `AWAIT_PLAIN=0` возвращает прежнее поведение.
 
 ## Модуль 2: `infer.ts` — таблица «конструкция → ограничения»
 

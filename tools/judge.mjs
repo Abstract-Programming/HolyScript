@@ -341,6 +341,9 @@ const annotateLets = (body, types = new Map()) => {
   }).join('\n')
 }
 
+// AWAIT_PLAIN=0 возвращает прежнее поведение: под `await` только промисы (для сравнения со старыми снимками)
+const awaitPlain = process.env.AWAIT_PLAIN !== '0'
+
 export const judge = (source, count = 200, seed = 1, extra = undefined, looseMode = true, outputs = false, forced = undefined, samplesOnly = false) => {
   // `forced` — готовые входы (массив `{ имя: тип }`) вместо случайных: проверка конкретных входов по tsc (журнал 1.69)
   if (forced !== undefined) {
@@ -415,7 +418,10 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     }
 
     if (chain === undefined && awaitedAt.get(name) === 0) {
-      return `Promise<${pick(['number', 'string', 'boolean', '{ a: number }', 'unknown'])}>`
+      const value = pick(['number', 'string', 'boolean', '{ a: number }', 'unknown'])
+
+      // `await` допускает и промис, и обычное значение (решение владельца): судья проверяет оба вида входов
+      return !awaitPlain || pick([true, false]) ? `Promise<${value}>` : value
     }
 
     if (chain === undefined) {
@@ -427,7 +433,7 @@ export const judge = (source, count = 200, seed = 1, extra = undefined, looseMod
     }
 
     const build = (level, wrapped = false) => {
-      if (awaitedAt.get(name) === level && !wrapped) {
+      if (awaitedAt.get(name) === level && !wrapped && (!awaitPlain || pick([true, false]))) {
         return `Promise<${build(level, true)}>`
       }
 
